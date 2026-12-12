@@ -45,7 +45,12 @@ function draw(){
   if(e.linked_source==='butcher'&&!e.account_id)name.append(el('small','결제수단 확인 필요 · 계좌 잔액에서 제외'));
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
   row.append(el('time',e.date),name,el('strong',won(e.amount)));
-  if(e.linked_source==='butcher')row.append(el('small','정육점에서 수정·취소'));
+  if(e.linked_source==='expense'){
+   const link=el('a','지출내역에서 수정');
+   link.href='restaurant-expenses.html?business=restaurant&v=payments-01';
+   row.append(link);
+  }
+  else if(e.linked_source==='butcher')row.append(el('small','정육점에서 수정·취소'));
   else {const cancel=el('button','취소');cancel.type='button';cancel.disabled=busy;cancel.onclick=()=>cancelEntry(e);row.append(cancel)}
   $('fund-list').append(row);
  }

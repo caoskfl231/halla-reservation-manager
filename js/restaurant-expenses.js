@@ -1,3 +1,4 @@
+import {rpc} from './cloud-session.js?v=app-20261018-working-mobile-02';
 import {business} from './business-context.js';
 const $=id=>document.getElementById(id),money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
@@ -129,15 +130,127 @@ function render(){
  const opened=new Set([...$('rows').querySelectorAll('details[open]')].map(e=>e.dataset.date));$('rows').replaceChildren();
  const days=new Map();for(const r of rows){if(!days.has(r.date))days.set(r.date,[]);days.get(r.date).push(r)}
  for(const [date,list] of days){const d=element('details','','purchase-day');d.dataset.date=date;d.open=opened.has(date);const s=element('summary','');s.append(element('span',date,'day-date'),element('span',list.length+'건','day-count'),element('span',money(list.reduce((n,r)=>n+Number(r.amount),0)),'day-total'));d.append(s);
- for(const r of list){const row=element('div','','expense-row'),name=element('div',r.itemName||r.supplierName||'—');name.append(element('small',groupLabel(r.expenseGroup||'기타')+' · '+(r.expenseItemName||'')+' · '+(r.paymentMethod||'기타')+(r.memo?' · '+r.memo:'')));const edit=element('button','수정');edit.type='button';edit.onclick=()=>open(r);row.append(element('div',groupLabel(r.expenseGroup||'기타'),'classification'),name,element('div',r.paymentMethod||'기타','payment'),element('div',money(r.amount),'amount'),edit);d.append(row)}$('rows').append(d)}
+ for(const r of list){const row=element('div','','expense-row'),name=element('div',r.itemName||r.supplierName||'—');name.append(element('small',groupLabel(r.expenseGroup||'기타')+' · '+(r.expenseItemName||'')+' · '+(r.paymentMethod||'기타')+(r.memo?' · '+r.memo:'')));const edit=element('button','수정·결제');edit.type='button';edit.onclick=()=>open(r);row.append(element('div',groupLabel(r.expenseGroup||'기타'),'classification'),name,element('div',r.paymentMethod||'기타','payment'),amountCell(r),edit);d.append(row)}$('rows').append(d)}
+ const totals=paymentTotals(rows);
+ $('paid-total').textContent=money(totals.paid);
+ $('due-total').textContent=money(totals.due);
+ $('unconfirmed').hidden=!totals.pending;
+ $('unconfirmed').textContent='기존 지출 '+totals.pending+'건은 결제 확인 후 총결제와 미지급 잔액에 포함됩니다.';
  $('total').textContent=money(rows.reduce((n,r)=>n+Number(r.amount),0));$('count').textContent=rows.length+'건';$('empty').hidden=!!rows.length;$('status').textContent='날짜를 누르면 상세내역이 펼쳐집니다.';
 }
-function open(r=null){editing=r;$('entry').reset();fillItems(r?.expenseItemCode||(r?'legacy-'+r.id:''));$('entry-date').value=r?.date||today;showExpenseGroup();$('entry-amount').value=r?.amount||'';$('entry-payment').value=r?.paymentMethod||'계좌이체';$('entry-memo').value=r?.memo||'';$('remove').hidden=!r;$('entry-error').textContent='';$('editor-title').textContent=r?'지출 수정':'지출 등록';$('editor').showModal()}
+let accounts = null;
+const methods = {bank:'계좌이체', cash:'현금', card:'카드'};
+function paidAmount(row) {
+ return row.expensePayments.reduce((sum,p)=>sum+Number(p.amount),Number(row.priorPaid||0));
+}
+function paymentTotals(rows) {
+ let paid=0, due=0, pending=0;
+ for (const row of rows) {
+  if (!Array.isArray(row.expensePayments)) { pending++; continue; }
+  const amount=paidAmount(row);
+  paid+=amount;
+  due+=Number(row.amount)-amount;
+ }
+ return {paid,due,pending};
+}
+function amountCell(row) {
+ const cell=element('div',money(row.amount),'amount');
+ if (!Array.isArray(row.expensePayments)) {
+  cell.append(element('small','결제 확인 필요'));
+ } else {
+  const paid=paidAmount(row);
+  cell.append(element('small','결제 '+money(paid)),element('small','잔액 '+money(row.amount-paid)));
+ }
+ return cell;
+}
+function readPayments() {
+ return [...$('payments').children].map(box=>({
+  id:box.dataset.id, date:box.querySelector('.pay-date').value,
+  amount:Number(box.querySelector('.pay-amount').value),
+  kind:box.querySelector('.pay-kind').value, account:box.querySelector('.pay-account').value
+ }));
+}
+function updateDue() {
+ const paid=paidAmount({expensePayments:readPayments(),priorPaid:$('prior').value});
+ const due=Number($('entry-amount').value)-paid;
+ $('due-summary').textContent=$('prior').required&&!$('prior').value?'기존 결제액을 확인해 주세요.':
+  '결제 '+money(paid)+' · '+(due<0?'초과 '+money(-due):'미지급 잔액 '+money(due));
+ return due;
+}
+function addPayment(payment={}) {
+ const box=document.createElement('fieldset');
+ box.dataset.id=payment.id||crypto.randomUUID();
+ box.innerHTML=`<legend>결제</legend>
+ <label>결제금액(원)<input class="pay-amount" type="number" min="1" step="1" inputmode="numeric" required></label>
+ <label>결제일<input class="pay-date" type="date" required></label>
+ <label>결제수단<select class="pay-kind"><option value="bank">계좌이체</option><option value="cash">현금</option><option value="card">카드</option></select></label>
+ <label>출금계좌·카드<select class="pay-account" required></select></label>
+ <button type="button">결제 삭제</button>`;
+ const kind=box.querySelector('.pay-kind'),account=box.querySelector('.pay-account');
+ const date=box.querySelector('.pay-date');
+ date.value=payment.date||(editing?today:$('entry-date').value);
+ box.querySelector('.pay-amount').value=payment.amount||'';
+ kind.value=payment.kind||'bank';
+ function fillAccounts() {
+  const choices=accounts.filter(a=>a.kind===kind.value&&(!a.archived||a.id===payment.account));
+  account.replaceChildren(new Option(choices.length?'선택해 주세요':'자금관리에서 먼저 등록',''));
+  for (const a of choices) account.add(new Option(a.name,a.id));
+  if (choices.some(a=>a.id===payment.account)) account.value=payment.account;
+  else if (choices.length===1) account.value=choices[0].id;
+  syncDate();
+ }
+ function syncDate() {
+  date.min=accounts.find(a=>a.id===account.value)?.opening_date||'';
+ }
+ kind.onchange=fillAccounts;
+ account.onchange=syncDate;
+ fillAccounts();
+ box.querySelector('button').onclick=()=>{box.remove();updateDue()};
+ $('payments').append(box);
+ updateDue();
+}
+$('entry').addEventListener('input',updateDue);
+$('full-pay').onclick=()=>{
+ const due=updateDue();
+ if ($('prior').required && !$('prior').value) { $('prior').focus(); return; }
+ if (due>0) {
+  const empty=[...$('payments').querySelectorAll('.pay-amount')].find(input=>!input.value);
+  if (empty) { empty.value=due; updateDue(); }
+  else addPayment({amount:due});
+ }
+ else $('entry-amount').focus();
+};
+$('add-pay').onclick=()=>addPayment();
+function open(r=null) {
+ if(!accounts){$('status').textContent='계좌 정보를 확인한 뒤 다시 시도해 주세요.';return}
+ editing=r;
+ $('entry').reset();
+ fillItems(r?.expenseItemCode||(r?'legacy-'+r.id:''));
+ $('entry-date').value=r?.date||today;
+ showExpenseGroup();
+ $('entry-amount').value=r?.amount||'';
+ $('entry-memo').value=r?.memo||'';
+ $('remove').hidden=!r;
+ $('entry-error').textContent='';
+ $('editor-title').textContent=r?'지출 수정 · 결제':'지출 등록';
+ const legacy=!!r&&(!Array.isArray(r.expensePayments)||r.priorPaid!==undefined);
+ $('prior-label').hidden=!legacy;
+ $('prior').required=legacy;
+ $('prior').value=legacy?(r.priorPaid??''):0;
+ $('payments').replaceChildren();
+ for(const p of r?.expensePayments||[]) addPayment(p);
+ updateDue();
+ $('editor').showModal();
+}
 async function mutate(fn){if(busy)return;busy=true;for(const b of $('entry').querySelectorAll('button'))b.disabled=true;try{await fn();$('editor').close();await reload()}catch(e){$('entry-error').textContent=e.message;$('status').textContent=e.message}finally{busy=false;for(const b of $('entry').querySelectorAll('button'))b.disabled=false}}
 $('entry').onsubmit=e=>{e.preventDefault();if(!$('entry').reportValidity())return;const amount=Number($('entry-amount').value),group=selectedExpenseGroup().trim();const item=expenseItems.find(r=>r.code===$('entry-item').value);if(!Number.isSafeInteger(amount)||amount<=0||!group||(!item&&!editing))return;
- const row={...editing,date:$('entry-date').value,type:'expense',category:'expense',expenseGroup:group,expenseItemCode:item?.code||editing?.expenseItemCode,expenseItemName:item?.name||editing?.expenseItemName||editing?.itemName,itemName:editing?.itemName||item?.name||editing?.expenseItemName,supplierName:editing?.supplierName||'',amount,paymentMethod:$('entry-payment').value,memo:$('entry-memo').value.trim(),source:'restaurant-expenses'};
+ const expensePayments=readPayments();
+ if(updateDue()<0){$('entry-error').textContent='결제 합계가 지출금액을 초과합니다.';return}
+ const paymentMethod=[...new Set(expensePayments.map(p=>methods[p.kind]))].join(' · ')||
+   (Number($('prior').value)>0?editing?.paymentMethod||'기존 결제':'미결제');
+ const row={...editing,date:$('entry-date').value,type:'expense',category:'expense',expenseGroup:group,expenseItemCode:item?.code||editing?.expenseItemCode,expenseItemName:item?.name||editing?.expenseItemName||editing?.itemName,itemName:item?.name||editing?.itemName||editing?.expenseItemName,supplierName:editing?.supplierName||'',amount,paymentMethod,expensePayments,...($('prior').required?{priorPaid:Number($('prior').value)}:{}),memo:$('entry-memo').value.trim(),source:'restaurant-expenses'};
  mutate(()=>editing?db.updateTransaction(row):db.addTransaction(row))};
-$('remove').onclick=()=>{if(editing&&confirm('이 지출내역을 삭제할까요?'))mutate(()=>db.deleteTransaction(editing.id))};
+$('remove').onclick=()=>{if(editing&&confirm('지출을 삭제하고 연결한 결제도 취소할까요?'))mutate(()=>db.deleteTransaction(editing.id))};
 $('cancel').onclick=()=>{if(!busy)$('editor').close()};$('editor').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 $('add').onclick=()=>open();$('filters').onsubmit=e=>{e.preventDefault();render()};$('search').oninput=()=>{if(db)render()};$('group').onchange=()=>{if(db)render()};
 const allDatesButton = $('refresh');
@@ -157,4 +270,6 @@ for (const field of [$('from'), $('to')]) {
   if (db && $('from').value && $('to').value) render();
  });
 }
-try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');db=await import('./db.js?v=app-20261018-working-mobile-02');await loadItems();await reload();allDatesButton.disabled=false;$('add').disabled=false;$('manage-items').disabled=false}catch(e){$('status').textContent='지출내역을 불러오지 못했습니다. '+e.message}
+try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');db=await import('./db.js?v=app-20261018-working-mobile-02');await loadItems();await reload();allDatesButton.disabled=false;
+ accounts=(await rpc('halla_restaurant_funds')).accounts;
+ $('add').disabled=false;$('manage-items').disabled=false}catch(e){$('status').textContent='지출내역을 불러오지 못했습니다. '+e.message}
