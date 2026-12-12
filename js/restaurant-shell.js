@@ -2,7 +2,7 @@ const page=location.pathname.split('/').pop();
 const paths={home:'m3 10 9-7 9 7v11h-6v-7H9v7H3z',sales:'M4 20V12m5 8V8m5 12V4m5 16V2',purchase:'M2 3h3l3 12h11l3-9H6M9 21h.01M19 21h.01',expense:'M3 5h17v15H3zM3 8h17m-6 5h6',funds:'M4 6c0-5 16-5 16 0s-16 5-16 0m0 0v12c0 5 16 5 16 0V6M4 12c0 5 16 5 16 0',prices:'M5 2h14v20H5zM8 6h8M8 11h1m6 0h1m-8 5h1m6 0h1',menus:'M5 3h14v19l-7-4-7 4z',all:'M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z',statistics:'m3 18 5-7 5 3 8-10M16 4h5v5'};
 const icon=key=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+('<path d="'+paths[key]+'"/>')+'</svg>';
 const links=[['sales','매출내역','restaurant-sales.html'],['purchase','매입내역','restaurant-purchases.html'],['expense','지출내역','restaurant-expenses.html'],['funds','자금관리','restaurant-funds.html'],['statistics','매출통계','restaurant-statistics.html'],['prices','메뉴 판매단가','restaurant-menu-prices.html'],['menus','저장한 메뉴','restaurant-menus.html']];
-const link=(key,label,file)=>'<a href="'+file+'?business=restaurant">'+icon(key)+'<span>'+label+'</span></a>';
+const link=(key,label,file)=>'<a href="'+file+'?business=restaurant'+(key==='expense'?'&v=all-dates-01':'')+'">'+icon(key)+'<span>'+label+'</span></a>';
 document.body.classList.add('restaurant-app');
 const header=document.createElement('header');header.className='app-header';
 header.innerHTML=(page==='restaurant-home.html'?'<strong>할라 식당장부</strong>':'<a class="home-back" href="restaurant-home.html?business=restaurant" aria-label="홈으로">〈</a><strong>'+ (links.find(x=>x[2]===page)?.[1]||'할라 식당장부')+'</strong>')+'<button type="button" class="all-menu-button" aria-label="전체메뉴" aria-haspopup="dialog">☰</button>';
