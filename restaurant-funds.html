@@ -45,6 +45,8 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 <section id="fund-accounts" class="fund-account-list" role="tabpanel" aria-labelledby="bank-tab"></section>
 <div class="fund-debt-line"><span>카드 미결제금</span><strong id="fund-debt-line">—</strong></div>
 <div class="fund-main-actions"><button id="entry-new" disabled>입금·출금 등록</button><button id="transfer-new" class="secondary" disabled>계좌이체</button><button id="card-payment-new" class="secondary" disabled>카드대금 납부</button></div>
+<div class="fund-section-heading"><h2>임대보증금</h2><button id="deposit-new" disabled>+ 보증금 등록</button></div>
+<section id="deposits" aria-label="보증금 내역"></section>
 <details class="fund-help"><summary>자금관리·정육점 수금 연결 안내</summary><p>현금·통장은 보유잔액, 카드는 미결제금을 관리합니다. 실제 송금·카드 결제 후 장부에 기록해 주세요.</p><p>정육점 수금은 국민통장·국민카드·매장현금으로 자동 연결됩니다. 연결된 지불은 정육점에서 수정·취소하세요.</p><p>일반 출금은 지출 비용에 자동 추가되지 않습니다.</p></details>
 <div class="fund-section-heading"><h2>입출금·지불내역</h2><button id="fund-refresh" class="secondary" type="button">새로고침</button></div>
 <form id="fund-filter" class="fund-filter"><label>시작일<input id="fund-from" type="date" required></label><label>종료일<input id="fund-to" type="date" required></label><label>계좌<select id="fund-account-filter"><option value="">전체</option></select></label><button>조회</button></form>
@@ -68,4 +70,13 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 <label>내용·메모<input id="fund-memo" maxlength="1000" placeholder="예: 운영자금 입금"></label></div>
 <p class="fund-note">자금 이동만 기록합니다. 정육점 매입대금 지불은 정육점 수금에서 자동 반영됩니다.</p>
 <p id="fund-error" role="alert"></p></div><div class="fund-actions save-dialog-actions"><button>저장</button><button id="fund-close" type="button" class="secondary">닫기</button></div></form></dialog>
-<script type="module" src="js/restaurant-funds.js?v=delete-02"></script></body></html>
+<dialog id="deposit-editor" class="fund-dialog" data-save-dialog><form id="deposit-form"><div class="save-dialog-content"><h2 id="deposit-title">보증금 등록</h2><div class="fund-fields">
+<label>보증금명<input id="deposit-name" maxlength="100" required placeholder="예: 식당 임대보증금"></label>
+<label>날짜<input id="deposit-date" type="date" required></label>
+<label>보증금 총액(원)<input id="deposit-total" type="number" inputmode="numeric" min="1" max="999999999999" step="1" required></label>
+<label>이번 지급액(원)<input id="deposit-amount" type="number" inputmode="numeric" min="0" step="1" required value="0"></label>
+<label>지급액 반영 방식<select id="deposit-mode"><option value="withdraw">선택한 계좌에서 출금</option><option value="opening">시작잔액에 이미 반영됨 · 출금 생략</option></select></label>
+<label>지급 계좌<select id="deposit-account"></select></label>
+<p>지급 후 미지급금 <strong id="deposit-remaining"></strong></p>
+</div><p id="deposit-error" role="alert"></p></div><div class="fund-actions save-dialog-actions"><button>저장</button><button id="deposit-close" type="button" class="secondary">닫기</button></div></form></dialog>
+<script type="module" src="js/restaurant-funds.js?v=deposits-01"></script></body></html>

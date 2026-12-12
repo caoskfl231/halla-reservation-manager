@@ -5,6 +5,7 @@ const $=id=>document.getElementById(id);let state,editing=null,accountId=null,en
 const kinds={in:'입금',out:'출금·카드사용',transfer:'계좌이체·카드대금 납부',purchase:'매입대금 지불'};
 $('fund-from').value=today().slice(0,7)+'-01';$('fund-to').value=today();
 function draw(){
+ drawDeposits();
  const accounts=new Map(state.accounts.map(a=>[a.id,a]));
  const available=state.accounts.filter(a=>a.kind!=='card').reduce((s,a)=>s+Number(a.balance),0);
  const debt=state.accounts.filter(a=>a.kind==='card').reduce((s,a)=>s+Math.max(0,-Number(a.balance)),0);
@@ -50,6 +51,56 @@ function draw(){
  }
  $('fund-status').textContent=entries.length?entries.length+'건 · 자동 반영된 지불은 정육점에서 수정·취소해 주세요.':'조회 기간에 내역이 없습니다.';
 }
+let deposit=null,depositRequest=null;
+function drawDeposits(){
+ const list=$('deposits');
+ list.replaceChildren();
+ $('deposit-new').disabled=false;
+ for(const d of state.deposits||[]){
+  const row=el('article','','fund-card');
+  row.append(el('strong',d.name),el('p','보증금 총액 '+won(d.total)),el('p','지급액 '+won(d.paid)+' · 미지급금 '+won(d.total-d.paid)));
+  if(d.opening_paid)row.append(el('p','시작잔액 반영분 '+won(d.opening_paid)));
+  if(d.paid<d.total){
+   const button=el('button','추가 지급');
+   button.type='button';button.onclick=()=>openDeposit(d);row.append(button);
+  }
+  list.append(row);
+ }
+}
+function updateDeposit(){
+ const amount=Number($('deposit-amount').value);
+ const due=deposit?deposit.total-deposit.paid:Number($('deposit-total').value);
+ $('deposit-amount').max=due;
+ $('deposit-remaining').textContent=won(due-amount);
+ const withdraw=amount>0&&($('deposit-mode').value==='withdraw'||deposit!==null);
+ $('deposit-account').closest('label').hidden=!withdraw;
+ $('deposit-account').required=withdraw;
+}
+function openDeposit(d=null){
+ if(busy)return;
+ deposit=d;depositRequest=crypto.randomUUID();
+ $('deposit-form').reset();$('deposit-error').textContent='';
+ $('deposit-title').textContent=d?d.name+' · 추가 지급':'보증금 등록';
+ for(const id of ['deposit-name','deposit-total','deposit-mode']){
+  $(id).disabled=!!d;$(id).closest('label').hidden=!!d;
+ }
+ $('deposit-date').value=today();$('deposit-date').max=today();$('deposit-date').min=d?.contract_date||'';
+ $('deposit-amount').min=d?1:0;
+ fillAccountSelect($('deposit-account'),state.accounts.filter(a=>a.kind!=='card'));
+ updateDeposit();$('deposit-editor').showModal();
+}
+$('deposit-new').onclick=()=>openDeposit();
+$('deposit-form').oninput=updateDeposit;
+$('deposit-close').onclick=()=>{if(!busy)$('deposit-editor').close()};
+$('deposit-editor').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+$('deposit-form').onsubmit=e=>{
+ e.preventDefault();
+ const data={id:depositRequest,date:$('deposit-date').value,amount:Number($('deposit-amount').value)};
+ if(deposit)data.deposit_id=deposit.id;
+ else Object.assign(data,{name:$('deposit-name').value.trim(),total:Number($('deposit-total').value),opening:$('deposit-mode').value==='opening'});
+ if(data.amount&&!data.opening)data.account_id=$('deposit-account').value;
+ save($('deposit-form'),'deposit-error',deposit?'deposit_pay':'deposit_create',data,$('deposit-editor'));
+};
 async function deleteAccount(a){
  if(busy)return;
  if(a.receipt_method){alert('정육점 수금과 연결된 계좌·카드는 삭제할 수 없습니다.');return;}
