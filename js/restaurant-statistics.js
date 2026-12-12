@@ -1,3 +1,4 @@
+import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {summarizeRestaurant,salesRatio} from './restaurant-statistics-calc.js?v=statistics-01';
 const $=id=>document.getElementById(id),money=n=>n.toLocaleString('ko-KR')+'원';
@@ -26,10 +27,12 @@ function render(){
  breakdown('deductions',[['매입·지출 차감 후',s.remaining],['부가세',s.vat],['카드수수료',s.fee]],s.gross);
  $('status').textContent=$('from').value+' ~ '+$('to').value+' · 매출 '+s.salesCount+'건 · 매입 '+s.purchaseCount+'건 · 지출 '+s.expenseCount+'건'+(s.gross===0?' · 매출이 없어 비율을 계산하지 않습니다.':'');
 }
-$('filters').onsubmit=e=>{e.preventDefault();render()};$('refresh').onclick=()=>location.reload();
+$('filters').onsubmit=e=>{e.preventDefault();render()};
 try{
  if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');
  const db=await import('./db.js?v=app-20261018-working-mobile-02');
  [transactions,items,groups]=await Promise.all([db.getTransactions(),db.getItems(),db.getCashflowGroups()]);
  ready=true;$('query').disabled=false;render();
+ enableAllDates($('refresh'), $('from'), $('to'), () => transactions, render);
+
 }catch(e){$('status').textContent='통계를 불러오지 못했습니다. '+e.message}

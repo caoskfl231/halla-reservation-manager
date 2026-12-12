@@ -1,3 +1,4 @@
+import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {loadFunds,paidFor,dueFor,el} from './restaurant-fund-api.js?v=receipt-sync-01';
 const $=id=>document.getElementById(id),money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
@@ -46,7 +47,7 @@ function render(){
  const history=$('purchase-receipts');history.replaceChildren();
  if(funds){
  const accounts=new Map(funds.accounts.map(a=>[a.id,a]));
- const receipts=funds.entries.filter(e=>e.linked_source==='butcher'&&e.date>=$('from').value&&e.date<=$('to').value);
+ const receipts=funds.entries.filter(e=>!e.cancelled_at&&e.linked_source==='butcher'&&e.date>=$('from').value&&e.date<=$('to').value);
  for(const e of receipts){
   const row=el('article','','fund-row');
   const account=accounts.get(e.account_id)?.name||'결제수단 확인 필요';
@@ -60,7 +61,7 @@ function render(){
  }
  $('count').textContent=shown.length+'건';$('total').textContent=money(total);$('empty').hidden=shown.length>0;$('status').textContent='날짜별 매입내역입니다. 날짜를 누르면 상세가 펼쳐집니다.';
 }
-$('refresh').onclick=()=>location.reload();
+
 $('filters').onsubmit=e=>{e.preventDefault();render()};
 $('group').onchange=render;$('search').oninput=render;
 try{
@@ -71,5 +72,7 @@ try{
  items=new Map(masters.map(r=>[String(r.id),r]));
  for(const group of [...new Set(records.map(groupOf))].sort())$('group').add(new Option(group,group));
  ready=true;render();
- try{funds=await loadFunds();render()}catch(error){$('status').textContent='지불정보를 불러오지 못했습니다. '+error.message}
+ try{funds=await loadFunds();render()}catch(error){$('status').textContent='지불정보를 불러오지 못했습니다. '+error.message};
+ enableAllDates($('refresh'), $('from'), $('to'), () => records.concat(funds?.entries.filter(e => e.linked_source === 'butcher') || []), render, [$('group'), $('search')]);
+
 }catch{$('status').textContent='식당 매입내역을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.'}

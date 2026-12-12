@@ -1,3 +1,4 @@
+import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {calculateSale} from './restaurant-sales-calc.js?v=sales-01';
 const $=id=>document.getElementById(id),money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
@@ -53,5 +54,7 @@ $('entry').onsubmit=e=>{
 $('remove').onclick=()=>{if(!busy&&editing&&confirm('이 매출내역을 삭제할까요?'))mutate(()=>db.deleteTransaction(editing.id))};
 $('cancel').onclick=()=>{if(!busy)$('editor').close()};$('editor').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 for(const id of ['entry-amount','entry-rate','entry-payment'])$(id).addEventListener('input',preview);
-$('add').onclick=()=>open();$('filters').onsubmit=e=>{e.preventDefault();render()};$('refresh').onclick=()=>location.reload();
-try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');db=await import('./db.js?v=app-20261018-working-mobile-02');await reload();$('add').disabled=false}catch(e){$('status').textContent='매출내역을 불러오지 못했습니다. '+e.message}
+$('add').onclick=()=>open();$('filters').onsubmit=e=>{e.preventDefault();render()};
+try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');db=await import('./db.js?v=app-20261018-working-mobile-02');await reload();$('add').disabled=false;
+ enableAllDates($('refresh'), $('from'), $('to'), () => records, render);
+}catch(e){$('status').textContent='매출내역을 불러오지 못했습니다. '+e.message}

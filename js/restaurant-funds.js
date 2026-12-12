@@ -1,3 +1,4 @@
+import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {requireLedgerSession,sessionIdentity} from './cloud-session.js?v=app-20261018-working-mobile-02';
 import {loadFunds,fundWrite,won,today,el,fillAccountSelect} from './restaurant-fund-api.js?v=receipt-sync-01';
@@ -199,5 +200,7 @@ for(const id of ['account-editor','fund-editor'])$(id).addEventListener('cancel'
 $('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name:$('account-name').value.trim(),kind:baseKind(),opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
 $('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const kind=$('fund-kind').value;save($('fund-form'),'fund-error','post',{id:entryId,kind,date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:$('fund-memo').value.trim()},$('fund-editor'))};
 $('fund-filter').onsubmit=e=>{e.preventDefault();if(state)draw()};$('fund-account-filter').onchange=()=>{if(state)draw()};
-$('fund-refresh').onclick=()=>location.reload();
-try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');state=await requireLedgerSession(loadFunds);draw();for(const id of ['account-new','entry-new','transfer-new','card-payment-new'])$(id).disabled=false}catch(e){$('fund-status').textContent=e.message}
+
+try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');state=await requireLedgerSession(loadFunds);draw();
+ enableAllDates($('fund-refresh'), $('fund-from'), $('fund-to'), () => state.entries, draw, [$('fund-account-filter')]);
+for(const id of ['account-new','entry-new','transfer-new','card-payment-new'])$(id).disabled=false}catch(e){$('fund-status').textContent=e.message}
