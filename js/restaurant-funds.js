@@ -1,5 +1,5 @@
 import {business} from './business-context.js';
-import {requireLedgerSession} from './cloud-session.js?v=app-20261018-working-mobile-02';
+import {requireLedgerSession,sessionIdentity} from './cloud-session.js?v=app-20261018-working-mobile-02';
 import {loadFunds,fundWrite,won,today,el,fillAccountSelect} from './restaurant-fund-api.js?v=receipt-sync-01';
 const $=id=>document.getElementById(id);let state,editing=null,accountId=null,entryId=null,busy=false,accountTab='bank';
 const kinds={in:'입금',out:'출금·카드사용',transfer:'계좌이체·카드대금 납부',purchase:'매입대금 지불'};
@@ -60,10 +60,52 @@ async function deleteAccount(a){
  catch(error){$('fund-status').textContent=error.message;alert(error.message);}
  finally{busy=false;}
 }
+const kindSelect=$('account-kind');
+const baseOptions=Array.from(kindSelect.options,option=>({name:option.text,base:option.value}));
+const kindButton=el('button','+ 추가');
+kindButton.type='button';
+kindButton.setAttribute('aria-label','종류 추가');
+const kindLabel=kindSelect.closest('label');
+kindLabel.htmlFor=kindSelect.id;
+const kindRow=el('div','');
+kindRow.style.cssText='display:flex;align-items:center;gap:8px';
+kindLabel.after(kindRow);
+kindRow.append(kindLabel,kindButton);
+kindLabel.style.flex='1';
+function kindKey(){return 'halla.restaurant.fundKinds:'+sessionIdentity()}
+function customKinds(){return JSON.parse(localStorage.getItem(kindKey())||'[]')}
+function showKinds(){
+ kindSelect.replaceChildren(...baseOptions.map(k=>new Option(k.name,k.base)));
+ for(const k of customKinds()){
+  const option=new Option(k.name,'custom:'+k.id);
+  option.dataset.base=k.base;
+  kindSelect.add(option);
+ }
+}
+function baseKind(){return kindSelect.selectedOptions[0].dataset.base||kindSelect.value}
+kindButton.onclick=()=>{
+ const base=baseKind();
+ const baseName=baseOptions.find(k=>k.base===base).name;
+ const name=prompt(baseName+' 방식으로 관리할 새 종류 이름을 입력하세요.')?.trim();
+ if(!name)return;
+ if(name.length>60){alert('종류 이름은 60자까지 입력해 주세요.');return}
+ try{
+  showKinds();
+  const existing=Array.from(kindSelect.options).find(o=>o.text===name);
+  if(existing){kindSelect.value=existing.value;return}
+  const id=crypto.randomUUID();
+  localStorage.setItem(kindKey(),JSON.stringify([...customKinds(),{id,name,base}]));
+  showKinds();kindSelect.value='custom:'+id;
+ }catch{alert('종류를 저장할 수 없습니다. 브라우저 저장 공간을 확인해 주세요.')}
+};
 function openAccount(a=null){
  if(busy)return;editing=a;accountId=a?.id||crypto.randomUUID();$('account-form').reset();
  $('account-title').textContent=a?'계좌·카드 수정':'계좌·카드 등록';
  $('account-name').value=a?.name||'';$('account-kind').value=a?.kind||(accountTab==='card'?'card':'bank');$('account-date').value=a?.opening_date||today();$('account-date').max=today();
+ showKinds();
+ kindSelect.value=a?.kind||(accountTab==='card'?'card':'bank');
+ const savedKind=a&&localStorage.getItem(kindKey()+':'+a.id);
+ if(savedKind&&Array.from(kindSelect.options).some(o=>o.value===savedKind&&o.dataset.base===a.kind))kindSelect.value=savedKind;
  $('account-opening').value=a?.opening_balance||0;$('account-active').value=a?.archived?'archived':'active';
  $('account-active').disabled=!a;$('account-error').textContent='';$('account-editor').showModal();
 }
@@ -80,7 +122,11 @@ function openEntry(kind,cardPayment=false){
 }
 async function save(form,errorId,action,data,dialog){
  if(busy)return;busy=true;for(const x of form.querySelectorAll('button'))x.disabled=true;
- try{state=await fundWrite(action,data);dialog.close();draw();$('fund-status').textContent='저장되었습니다.'}
+ try{state=await fundWrite(action,data);if(action==='account'){
+  const key=kindKey()+':'+data.id;
+  try{if(kindSelect.value.startsWith('custom:'))localStorage.setItem(key,kindSelect.value);else localStorage.removeItem(key)}
+  catch{alert('계좌는 저장됐지만 이 기기에 종류 이름을 저장할 수 없습니다.')}
+ }dialog.close();draw();$('fund-status').textContent='저장되었습니다.'}
  catch(e){$(errorId).textContent=e.message}
  finally{busy=false;for(const x of form.querySelectorAll('button'))x.disabled=false}
 }
@@ -100,7 +146,7 @@ for(const [id,kind] of [['bank-tab','bank'],['card-tab','card']]){$(id).onclick=
 $('fund-kind').onchange=updateKind;
 $('account-close').onclick=()=>{if(!busy)$('account-editor').close()};$('fund-close').onclick=()=>{if(!busy)$('fund-editor').close()};
 for(const id of ['account-editor','fund-editor'])$(id).addEventListener('cancel',e=>{if(busy)e.preventDefault()});
-$('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name:$('account-name').value.trim(),kind:$('account-kind').value,opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
+$('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name:$('account-name').value.trim(),kind:baseKind(),opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
 $('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const kind=$('fund-kind').value;save($('fund-form'),'fund-error','post',{id:entryId,kind,date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:$('fund-memo').value.trim()},$('fund-editor'))};
 $('fund-filter').onsubmit=e=>{e.preventDefault();if(state)draw()};$('fund-account-filter').onchange=()=>{if(state)draw()};
 $('fund-refresh').onclick=()=>location.reload();
