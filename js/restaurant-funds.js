@@ -47,7 +47,7 @@ function draw(){
   row.append(el('time',e.date),name,el('strong',won(e.amount)));
   if(e.linked_source==='expense'){
    const link=el('a','지출내역에서 수정');
-   link.href='restaurant-expenses.html?business=restaurant&v=payments-01';
+   link.href='restaurant-expenses.html?business=restaurant&v=payments-02';
    row.append(link);
   }
   else if(e.linked_source==='butcher')row.append(el('small','정육점에서 수정·취소'));

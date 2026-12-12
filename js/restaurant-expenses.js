@@ -171,10 +171,12 @@ function readPayments() {
  }));
 }
 function updateDue() {
- const paid=paidAmount({expensePayments:readPayments(),priorPaid:$('prior').value});
+ const paid=paidAmount({expensePayments:readPayments(),priorPaid:editing?.priorPaid});
  const due=Number($('entry-amount').value)-paid;
- $('due-summary').textContent=$('prior').required&&!$('prior').value?'기존 결제액을 확인해 주세요.':
+ $('due-summary').textContent=
   '결제 '+money(paid)+' · '+(due<0?'초과 '+money(-due):'미지급 잔액 '+money(due));
+ $('add-pay').disabled=due<=0;
+ $('full-pay').disabled=due<=0;
  return due;
 }
 function addPayment(payment={}) {
@@ -212,7 +214,6 @@ function addPayment(payment={}) {
 $('entry').addEventListener('input',updateDue);
 $('full-pay').onclick=()=>{
  const due=updateDue();
- if ($('prior').required && !$('prior').value) { $('prior').focus(); return; }
  if (due>0) {
   const empty=[...$('payments').querySelectorAll('.pay-amount')].find(input=>!input.value);
   if (empty) { empty.value=due; updateDue(); }
@@ -220,7 +221,7 @@ $('full-pay').onclick=()=>{
  }
  else $('entry-amount').focus();
 };
-$('add-pay').onclick=()=>addPayment();
+$('add-pay').onclick=()=>{ if(updateDue()>0) addPayment(); };
 function open(r=null) {
  if(!accounts){$('status').textContent='계좌 정보를 확인한 뒤 다시 시도해 주세요.';return}
  editing=r;
@@ -233,10 +234,6 @@ function open(r=null) {
  $('remove').hidden=!r;
  $('entry-error').textContent='';
  $('editor-title').textContent=r?'지출 수정 · 결제':'지출 등록';
- const legacy=!!r&&(!Array.isArray(r.expensePayments)||r.priorPaid!==undefined);
- $('prior-label').hidden=!legacy;
- $('prior').required=legacy;
- $('prior').value=legacy?(r.priorPaid??''):0;
  $('payments').replaceChildren();
  for(const p of r?.expensePayments||[]) addPayment(p);
  updateDue();
@@ -247,8 +244,8 @@ $('entry').onsubmit=e=>{e.preventDefault();if(!$('entry').reportValidity())retur
  const expensePayments=readPayments();
  if(updateDue()<0){$('entry-error').textContent='결제 합계가 지출금액을 초과합니다.';return}
  const paymentMethod=[...new Set(expensePayments.map(p=>methods[p.kind]))].join(' · ')||
-   (Number($('prior').value)>0?editing?.paymentMethod||'기존 결제':'미결제');
- const row={...editing,date:$('entry-date').value,type:'expense',category:'expense',expenseGroup:group,expenseItemCode:item?.code||editing?.expenseItemCode,expenseItemName:item?.name||editing?.expenseItemName||editing?.itemName,itemName:item?.name||editing?.itemName||editing?.expenseItemName,supplierName:editing?.supplierName||'',amount,paymentMethod,expensePayments,...($('prior').required?{priorPaid:Number($('prior').value)}:{}),memo:$('entry-memo').value.trim(),source:'restaurant-expenses'};
+   (Number(editing?.priorPaid)>0?editing?.paymentMethod||'기존 결제':'미결제');
+ const row={...editing,date:$('entry-date').value,type:'expense',category:'expense',expenseGroup:group,expenseItemCode:item?.code||editing?.expenseItemCode,expenseItemName:item?.name||editing?.expenseItemName||editing?.itemName,itemName:item?.name||editing?.itemName||editing?.expenseItemName,supplierName:editing?.supplierName||'',amount,paymentMethod,expensePayments,memo:$('entry-memo').value.trim(),source:'restaurant-expenses'};
  mutate(()=>editing?db.updateTransaction(row):db.addTransaction(row))};
 $('remove').onclick=()=>{if(editing&&confirm('지출을 삭제하고 연결한 결제도 취소할까요?'))mutate(()=>db.deleteTransaction(editing.id))};
 $('cancel').onclick=()=>{if(!busy)$('editor').close()};$('editor').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
