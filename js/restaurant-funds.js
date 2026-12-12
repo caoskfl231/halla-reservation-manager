@@ -34,18 +34,17 @@ function draw(){
  for(const a of state.accounts)$('fund-account-filter').add(new Option(a.name,a.id));$('fund-account-filter').value=selected;
  if(!$('fund-filter').reportValidity()||$('fund-from').value>$('fund-to').value){$('fund-status').textContent='조회 기간을 확인해 주세요.';return}
  const from=$('fund-from').value,to=$('fund-to').value,account=$('fund-account-filter').value;
- const entries=state.entries.filter(e=>e.date>=from&&e.date<=to&&(!account||e.account_id===account||e.to_account_id===account));
+ const entries=state.entries.filter(e=>!e.cancelled_at&&e.date>=from&&e.date<=to&&(!account||e.account_id===account||e.to_account_id===account));
  $('fund-list').replaceChildren();
  for(const e of entries){
-  const row=el('article','','fund-row'+(e.cancelled_at?' cancelled':''));
+  const row=el('article','','fund-row');
   const name=el('div',kinds[e.kind]);name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+(e.to_account_id?' → '+(accounts.get(e.to_account_id)?.name||'계좌'):'')+(e.memo?' · '+e.memo:'')));
   if(e.kind==='purchase')name.append(el('small',e.linked_source==='butcher'?'정육점 수금 자동 반영':'이전 지불 기록'));
   if(e.before_opening)name.append(el('small','시작일 이전 내역 · 현재 잔액에서 제외'));
   if(e.linked_source==='butcher'&&!e.account_id)name.append(el('small','결제수단 확인 필요 · 계좌 잔액에서 제외'));
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
   row.append(el('time',e.date),name,el('strong',won(e.amount)));
-  if(e.cancelled_at)row.append(el('small','취소됨'));
-  else if(e.linked_source==='butcher')row.append(el('small','정육점에서 수정·취소'));
+  if(e.linked_source==='butcher')row.append(el('small','정육점에서 수정·취소'));
   else {const cancel=el('button','취소');cancel.type='button';cancel.disabled=busy;cancel.onclick=()=>cancelEntry(e);row.append(cancel)}
   $('fund-list').append(row);
  }
