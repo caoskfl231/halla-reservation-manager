@@ -197,6 +197,7 @@ function showEntryHint(){
 $('fund-source').onchange=showEntryHint;
 $('fund-destination').onchange=showEntryHint;
 function updateKind(){
+ $('payee-label').hidden=$('fund-kind').value!=='out';
  showEntryHint();
  const transfer=$('fund-kind').value==='transfer';$('fund-destination-label').hidden=!transfer;$('fund-destination').required=transfer;
  $('fund-source-label').textContent=transfer?'출금통장·현금':'계좌·카드';
@@ -216,7 +217,10 @@ async function save(form,errorId,action,data,dialog){
   try{if(kindSelect.value.startsWith('custom:'))localStorage.setItem(key,kindSelect.value);else localStorage.removeItem(key)}
   catch{alert('계좌는 저장됐지만 이 기기에 종류 이름을 저장할 수 없습니다.')}
  }dialog.close();draw();$('fund-status').textContent='저장되었습니다.'}
- catch(e){$(errorId).textContent=e.message}
+ catch(e){
+  $(errorId).textContent=e.message.replace(/^INVALID_(DUPLICATE_RECEIPT|RECEIPT_PAYEE) /,'');
+  if(e.message.startsWith('INVALID_RECEIPT_PAYEE')) $('fund-payee').focus();
+ }
  finally{busy=false;for(const x of form.querySelectorAll('button'))x.disabled=false}
 }
 async function cancelEntry(e){
@@ -230,7 +234,7 @@ $('fund-kind').onchange=updateKind;
 $('account-close').onclick=()=>{if(!busy)$('account-editor').close()};$('fund-close').onclick=()=>{if(!busy)$('fund-editor').close()};
 for(const id of ['account-editor','fund-editor'])$(id).addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 $('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name:$('account-name').value.trim(),kind:baseKind(),opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
-$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const kind=$('fund-kind').value;save($('fund-form'),'fund-error','post',{id:entryId,kind,date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:$('fund-memo').value.trim()},$('fund-editor'))};
+$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const kind=$('fund-kind').value;save($('fund-form'),'fund-error','post',{id:entryId,kind,...(kind==='out'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:$('fund-memo').value.trim()},$('fund-editor'))};
 $('fund-filter').onsubmit=e=>{e.preventDefault();if(state)draw()};$('fund-account-filter').onchange=()=>{if(state)draw()};
 
 try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');state=await requireLedgerSession(loadFunds);draw();

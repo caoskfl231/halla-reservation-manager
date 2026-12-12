@@ -167,6 +167,7 @@ function readPayments() {
  return [...$('payments').children].map(box=>({
   id:box.dataset.id, date:box.querySelector('.pay-date').value,
   amount:Number(box.querySelector('.pay-amount').value),
+  restaurantPayee:box.querySelector('.restaurant-payee').value,
   kind:box.querySelector('.pay-kind').value, account:box.querySelector('.pay-account').value
  }));
 }
@@ -187,7 +188,9 @@ function addPayment(payment={}) {
  <label>결제일<input class="pay-date" type="date" required></label>
  <label>결제수단<select class="pay-kind"><option value="bank">계좌이체</option><option value="cash">현금</option><option value="card">카드</option></select></label>
  <label>출금계좌·카드<select class="pay-account" required></select></label>
+ <label>지급처<select class="restaurant-payee"><option value="">선택 안 함</option><option value="butcher">할라축산</option><option value="other">다른 거래처</option></select></label>
  <button type="button">결제 삭제</button>`;
+ box.querySelector('.restaurant-payee').value=payment.restaurantPayee||'';
  const kind=box.querySelector('.pay-kind'),account=box.querySelector('.pay-account');
  const date=box.querySelector('.pay-date');
  date.value=payment.date||(editing?today:$('entry-date').value);
@@ -239,7 +242,12 @@ function open(r=null) {
  updateDue();
  $('editor').showModal();
 }
-async function mutate(fn){if(busy)return;busy=true;for(const b of $('entry').querySelectorAll('button'))b.disabled=true;try{await fn();$('editor').close();await reload()}catch(e){$('entry-error').textContent=e.message;$('status').textContent=e.message}finally{busy=false;for(const b of $('entry').querySelectorAll('button'))b.disabled=false}}
+async function mutate(fn){if(busy)return;busy=true;for(const b of $('entry').querySelectorAll('button'))b.disabled=true;try{await fn();$('editor').close();await reload()}catch(e){
+ const message=e.message.replace(/^INVALID_(DUPLICATE_RECEIPT|RECEIPT_PAYEE) /,'');
+ $('entry-error').textContent=message;
+ $('status').textContent=message;
+ $('entry-error').scrollIntoView({block:'nearest'});
+}finally{busy=false;for(const b of $('entry').querySelectorAll('button'))b.disabled=false}}
 $('entry').onsubmit=e=>{e.preventDefault();if(!$('entry').reportValidity())return;const amount=Number($('entry-amount').value),group=selectedExpenseGroup().trim();const item=expenseItems.find(r=>r.code===$('entry-item').value);if(!Number.isSafeInteger(amount)||amount<=0||!group||(!item&&!editing))return;
  const expensePayments=readPayments();
  if(updateDue()<0){$('entry-error').textContent='결제 합계가 지출금액을 초과합니다.';return}
