@@ -30,30 +30,9 @@
  border-top:1px solid #ffffff55;
  font-size:14px;
 }
-.fund-main-actions {
- display:grid;
- grid-template-columns:repeat(3,minmax(0,1fr));
- gap:10px;
- margin:14px 0 12px;
-}
-.fund-main-actions button {
- display:flex;
- flex-direction:column;
- align-items:center;
- justify-content:center;
- gap:5px;
- height:76px;
- padding:4px 0;
- color:#163c2a;
- background:#f2f9f3;
- border:1px solid #d8e8dc;
- border-radius:11px;
- font-size:clamp(13px,3.7vw,16px);
- font-weight:650;
- white-space:nowrap;
-}
-.fund-main-actions svg { width:26px;height:26px;color:#12583a }
-.fund-main-actions button:active,.fund-account-front:active { background:#e5f3e9 }
+.fund-main-actions { margin:14px 0 12px }
+.fund-main-actions button { height:50px;border-radius:11px;font-size:17px }
+.fund-account-front:active { background:#e5f3e9 }
 .fund-section-heading { display:flex;align-items:center;justify-content:space-between;gap:8px }
 .fund-section-heading h2 { margin:0!important;font-size:17px!important }
 .fund-section-heading button { width:auto;min-height:44px;background:none;color:#156143;border:0;font-size:15px;padding:0 4px }
@@ -88,30 +67,33 @@
 .fund-account-delete { background:#b64242 }
 .fund-account-row.revealed .fund-account-front { transform:translateX(-152px) }
 .fund-account-empty { padding:10px;font-size:14px;color:#65766b }
-.fund-panel { border-top:1px solid #dce5df }
-.fund-panel>summary {
- display:flex;align-items:center;justify-content:space-between;
- min-height:50px;cursor:pointer;font-size:17px;font-weight:650;
- list-style:none;padding:0 6px 0 0;
-}
-.fund-panel>summary::-webkit-details-marker { display:none }
-.fund-panel>summary::after { content:"";width:8px;height:8px;border:solid #456454;border-width:2px 2px 0 0;transform:rotate(45deg) }
-.fund-panel[open]>summary::after { transform:rotate(135deg) }
-.fund-panel[open]>summary { color:#156143 }
-.fund-help { border:1px solid #dce5df;border-radius:10px;padding:12px 14px;margin:14px 0;color:#52685b;font-size:14px }
-.fund-help summary { cursor:pointer;font-weight:600 }
-.fund-help p { margin:12px 0 0;line-height:1.6 }
+button.fund-panel { display:flex;align-items:center;justify-content:space-between;min-height:52px;background:white;color:#20382d;border:0;border-top:1px solid #dce5df;border-radius:0;font-size:17px;padding:0 6px 0 0 }
+.fund-panel::after { content:"";width:8px;height:8px;border:solid #456454;border-width:2px 2px 0 0;transform:rotate(45deg) }
+body:has(.fund-dialog[open]) {overflow:hidden}
+.fund-view {width:min(760px,calc(100% - 24px));padding:0;overflow:hidden}
+.fund-view[open] {display:flex;flex-direction:column}
+.fund-view>header {display:flex;align-items:center;justify-content:space-between;padding:9px 16px;border-bottom:1px solid #dde6df}
+.fund-view>header h2 {margin:0;font-size:20px}
+.fund-view>header button {width:auto;min-height:44px;color:#14633e;background:#edf5ef;border:0}
+.view-content {padding:8px 16px 20px;overflow:auto;overscroll-behavior:contain}
+.view-content .fund-card {margin-top:10px}
+.fund-fields [hidden] {display:none!important}
 .funds-page #fund-filter { scroll-margin-top:60px }
 .funds-page .fund-filter { grid-template-columns:repeat(2,minmax(0,1fr));align-items:end }
 .funds-page .fund-filter input,.funds-page .fund-filter select,.funds-page .fund-filter button { min-height:44px }
-.funds-page button:focus-visible,.fund-panel summary:focus-visible { outline:2px solid #32845a;outline-offset:-3px }
+.funds-page button:focus-visible,.fund-panel:focus-visible { outline:2px solid #32845a;outline-offset:-3px }
 @media(max-width:600px) {
  .restaurant-app.funds-page { background:white }
  .restaurant-app.funds-page main { width:100%;margin:0 auto;padding:4px 16px 12px;border:none;border-radius:0 }
  .restaurant-app.funds-page #business-switch.app-switch { padding:0 16px 10px!important }
  .fund-overview { padding:14px 16px 12px }
  .fund-main-actions { gap:8px;margin:12px 0 8px }
- .fund-main-actions button { height:68px }
- .fund-account-front,.fund-panel>summary { min-height:46px }
+ 
+ .fund-account-front { min-height:46px }
 }
 @media(prefers-reduced-motion:reduce) { .fund-account-front { transition:none } }
+
+.fund-help { border:1px solid #dce5df;border-radius:10px;padding:12px 14px;margin:14px 0;color:#52685b;font-size:14px }
+.fund-help summary { cursor:pointer;font-weight:600 }
+.fund-help p { margin:12px 0 0;line-height:1.6 }
+@media(max-width:640px){.fund-view .fund-row{grid-template-columns:minmax(0,1fr) auto}.fund-view .fund-row>time{grid-column:1/-1}.fund-view .fund-row button{grid-column:2}.fund-view .fund-filter input[type=date]{appearance:none;max-width:100%;font-size:16px}}
