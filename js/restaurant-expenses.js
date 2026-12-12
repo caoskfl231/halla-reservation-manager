@@ -139,5 +139,22 @@ $('entry').onsubmit=e=>{e.preventDefault();if(!$('entry').reportValidity())retur
  mutate(()=>editing?db.updateTransaction(row):db.addTransaction(row))};
 $('remove').onclick=()=>{if(editing&&confirm('이 지출내역을 삭제할까요?'))mutate(()=>db.deleteTransaction(editing.id))};
 $('cancel').onclick=()=>{if(!busy)$('editor').close()};$('editor').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
-$('add').onclick=()=>open();$('filters').onsubmit=e=>{e.preventDefault();render()};$('search').oninput=()=>{if(db)render()};$('group').onchange=()=>{if(db)render()};$('refresh').onclick=()=>location.reload();
-try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');db=await import('./db.js?v=app-20261018-working-mobile-02');await loadItems();await reload();$('add').disabled=false;$('manage-items').disabled=false}catch(e){$('status').textContent='지출내역을 불러오지 못했습니다. '+e.message}
+$('add').onclick=()=>open();$('filters').onsubmit=e=>{e.preventDefault();render()};$('search').oninput=()=>{if(db)render()};$('group').onchange=()=>{if(db)render()};
+const allDatesButton = $('refresh');
+allDatesButton.textContent = '전체보기';
+allDatesButton.title = '모든 날짜의 지출내역 보기';
+allDatesButton.disabled = true;
+allDatesButton.onclick = () => {
+ const dates = records.map(row => row.date).filter(Boolean).sort();
+ $('from').value = dates[0] || today;
+ $('to').value = dates[dates.length - 1] || today;
+ $('group').value = '';
+ $('search').value = '';
+ render();
+};
+for (const field of [$('from'), $('to')]) {
+ field.addEventListener('change', () => {
+  if (db && $('from').value && $('to').value) render();
+ });
+}
+try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');db=await import('./db.js?v=app-20261018-working-mobile-02');await loadItems();await reload();allDatesButton.disabled=false;$('add').disabled=false;$('manage-items').disabled=false}catch(e){$('status').textContent='지출내역을 불러오지 못했습니다. '+e.message}
