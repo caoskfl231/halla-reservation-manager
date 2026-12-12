@@ -63,7 +63,7 @@ function draw(){
   else {const cancel=el('button','취소');cancel.type='button';cancel.disabled=busy;cancel.onclick=()=>cancelEntry(e);row.append(cancel)}
   $('fund-list').append(row);
  }
- $('fund-status').textContent=entries.length?entries.length+'건 · 자동 반영된 지불은 정육점에서 수정·취소해 주세요.':'조회 기간에 내역이 없습니다.';
+ $('fund-status').textContent=entries.length?entries.length+'건':'조회 기간에 내역이 없습니다.';
 }
 let deposit=null,depositRequest=null;
 function drawDeposits(){
@@ -174,7 +174,30 @@ function openAccount(a=null,defaultKind='bank'){
  $('account-opening').value=a?.opening_balance||0;$('account-active').value=a?.archived?'archived':'active';
  $('account-active').disabled=!a;$('account-error').textContent='';$('account-editor').showModal();
 }
+function showEntryHint(){
+ const kind=$('fund-kind').value;
+ const destination=state.accounts.find(a=>a.id===$('fund-destination').value);
+ const source=state.accounts.find(a=>a.id===$('fund-source').value);
+ const cardPayment=kind==='transfer' && destination?.kind==='card';
+ let example='예: 운영자금 입금';
+ let hint='외부에서 들어온 돈을 받을 통장이나 현금을 선택하세요.';
+ if(kind==='out'){
+  example='예: 운영자금 인출';
+  hint='지출내역에 결제를 등록했다면 여기서 다시 출금하지 마세요.';
+ }else if(kind==='transfer'){
+  example=cardPayment?'예: 이번 달 카드대금 납부':'예: 매장현금을 통장에 입금';
+  hint=cardPayment?'출금할 통장과 납부할 카드를 선택하세요. 납부액만큼 카드 미결제금이 줄어듭니다.':'식당 통장이나 현금 사이에서 옮긴 금액을 기록합니다. 카드대금은 받는 곳에 카드를 선택하세요.';
+ }else if(source?.kind==='card'){
+  example='예: 카드 환불';
+  hint='카드에 입금하면 카드 미결제금이 줄어듭니다.';
+ }
+ $('fund-memo').placeholder=example;
+ $('fund-entry-hint').textContent=hint;
+}
+$('fund-source').onchange=showEntryHint;
+$('fund-destination').onchange=showEntryHint;
 function updateKind(){
+ showEntryHint();
  const transfer=$('fund-kind').value==='transfer';$('fund-destination-label').hidden=!transfer;$('fund-destination').required=transfer;
  $('fund-source-label').textContent=transfer?'출금통장·현금':'계좌·카드';
 }
