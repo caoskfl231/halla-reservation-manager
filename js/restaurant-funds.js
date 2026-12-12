@@ -17,15 +17,16 @@ function draw(){
  const debt=state.accounts.filter(a=>a.kind==='card').reduce((s,a)=>s+Math.max(0,-Number(a.balance)),0);
  $('fund-available').textContent=won(available);$('fund-debt').textContent=won(debt);
  $('fund-accounts').replaceChildren();
- $('fund-cards').replaceChildren();
- for(const a of state.accounts){
-  const list=a.kind==='card'?$('fund-cards'):$('fund-accounts');
+
+ const list=$('fund-accounts');
+ const ordered=[...state.accounts].sort((a,b)=>Number(a.kind==='card')-Number(b.kind==='card'));
+ for(const a of ordered){
   const icon=el('span','','account-icon');
   icon.innerHTML=accountIcons[a.kind]||accountIcons.bank;
   const row=el('article','','fund-account-row'),front=el('button','','fund-account-front');
-  front.type='button';const name=el('span','','fund-account-name');name.append(el('b',a.name+(a.archived?' · 사용 중지':'')));
+  front.type='button';front.setAttribute('aria-haspopup','dialog');const name=el('span','','fund-account-name');name.append(el('b',a.name+(a.archived?' · 사용 중지':'')));
   const amount=el('span','','fund-account-amount');amount.append(el('strong',won(a.kind==='card'?Math.max(0,-a.balance):a.balance)));
-  if(a.kind==='card'&&a.balance>0)amount.append(el('small','선납 '+won(a.balance)));
+  if(a.kind==='card')amount.append(el('small',a.balance>0?'선납 '+won(a.balance):'미결제금'));
   front.append(icon,name,amount);const edit=el('button','수정','fund-account-edit');edit.type='button';edit.inert=true;edit.onclick=()=>openAccount(a);
   const remove=el('button','삭제','fund-account-delete');remove.type='button';remove.inert=true;remove.onclick=()=>deleteAccount(a);
   row.append(edit,remove,front);list.append(row);
@@ -38,14 +39,15 @@ function draw(){
   front.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();reveal(e.key==='ArrowLeft');}};
   front.onclick=()=>{if(Date.now()<suppress)return;if(row.classList.contains('revealed')){reveal(false);return}openPanel('history-panel',a.id);};
  }
- if(!$('fund-accounts').childElementCount) $('fund-accounts').append(el('p','등록된 통장·현금 계좌가 없습니다.','fund-account-empty'));
- if(!$('fund-cards').childElementCount) $('fund-cards').append(el('p','등록된 카드가 없습니다.','fund-account-empty'));
+ if(!$('fund-accounts').childElementCount) $('fund-accounts').append(el('p','＋ 등록을 눌러 통장, 현금 또는 카드를 추가하세요.','fund-account-empty'));
+
  drawHistory();
 }
 function drawHistory(){
  const accounts=new Map(state.accounts.map(a=>[a.id,a]));
- const selected=$('fund-account-filter').value;$('fund-account-filter').replaceChildren(new Option('전체',''));
+ const selected=$('fund-account-filter').value;$('fund-account-filter').replaceChildren(new Option('전체 장부',''));
  for(const a of state.accounts)$('fund-account-filter').add(new Option(a.name,a.id));$('fund-account-filter').value=selected;
+ $('history-name').textContent=accounts.get($('fund-account-filter').value)?.name||'전체 장부';
  if(!$('fund-filter').reportValidity()||$('fund-from').value>$('fund-to').value){$('fund-status').textContent='조회 기간을 확인해 주세요.';return}
  const from=$('fund-from').value,to=$('fund-to').value,account=$('fund-account-filter').value;
  const entries=state.entries.filter(e=>!e.cancelled_at&&e.date>=from&&e.date<=to&&(!account||e.account_id===account||e.to_account_id===account));
@@ -170,12 +172,12 @@ kindButton.onclick=()=>{
   showKinds();kindSelect.value='custom:'+id;
  }catch{alert('종류를 저장할 수 없습니다. 브라우저 저장 공간을 확인해 주세요.')}
 };
-function openAccount(a=null,defaultKind='bank'){
+function openAccount(a=null){
  if(busy)return;editing=a;accountId=a?.id||crypto.randomUUID();$('account-form').reset();
- $('account-title').textContent=a?'계좌·카드 수정':'계좌·카드 등록';
- $('account-name').value=a?.name||'';$('account-kind').value=a?.kind||defaultKind;$('account-date').value=a?.opening_date||today();$('account-date').max=today();
+ $('account-title').textContent=a?'장부 수정':'장부 등록';
+ $('account-name').value=a?.name||'';$('account-kind').value=a?.kind||'bank';$('account-date').value=a?.opening_date||today();$('account-date').max=today();
  showKinds();
- kindSelect.value=a?.kind||defaultKind;
+ kindSelect.value=a?.kind||'bank';
  const savedKind=a&&localStorage.getItem(kindKey()+':'+a.id);
  if(savedKind&&Array.from(kindSelect.options).some(o=>o.value===savedKind&&o.dataset.base===a.kind))kindSelect.value=savedKind;
  $('account-opening').value=a?.opening_balance||0;$('account-active').value=a?.archived?'archived':'active';
@@ -215,7 +217,7 @@ function updateDestination(){
   for(const option of select.options)if(option.value)option.textContent=targets.find(a=>a.id===option.value).name;
   if(select.options.length===2)select.selectedIndex=1;
  }
- if(select.required&&select.options.length===1)select.options[0].textContent=kind==='payment'?'카드관리에서 카드를 등록하세요':'받을 계좌를 추가하세요';
+ if(select.required&&select.options.length===1)select.options[0].textContent=kind==='payment'?'장부목록에서 카드를 등록하세요':'받을 계좌를 추가하세요';
  showDebt();
 }
 $('fund-source').onchange=updateDestination;
@@ -236,7 +238,7 @@ function updateKind(){
  const sources=state.accounts.filter(a=>kind==='in'||(kind==='card'?a.kind==='card':kind==='payment'?a.kind==='bank':a.kind!=='card'));
  const select=$('fund-source');
  fillAccountSelect(select,sources);
- if(select.options.length===1)select.options[0].textContent=kind==='card'?'카드관리에서 카드를 등록하세요':'계좌를 먼저 등록하세요';
+ if(select.options.length===1)select.options[0].textContent=kind==='card'?'장부목록에서 카드를 등록하세요':'계좌를 먼저 등록하세요';
  updateDestination();
 }
 function openEntry(){
@@ -253,7 +255,7 @@ async function save(form,errorId,action,data,dialog){
   const key=kindKey()+':'+data.id;
   try{if(kindSelect.value.startsWith('custom:'))localStorage.setItem(key,kindSelect.value);else localStorage.removeItem(key)}
   catch{alert('계좌는 저장됐지만 이 기기에 종류 이름을 저장할 수 없습니다.')}
- }dialog.close();busy=false;draw();if(action==='account'&&data.kind==='card'&&!$('cards-panel').open)openPanel('cards-panel');}
+ }dialog.close();busy=false;draw();}
  catch(e){
   $(errorId).textContent=e.message.replace(/^INVALID_(DUPLICATE_RECEIPT|RECEIPT_PAYEE) /,'');
   if(e.message.startsWith('INVALID_RECEIPT_PAYEE')) $('fund-payee').focus();
@@ -265,7 +267,7 @@ async function cancelEntry(e){
  busy=true;draw();try{state=await fundWrite('cancel',{id:e.id})}catch(error){busy=false;draw();$('fund-status').textContent=error.message;return}busy=false;draw();
 }
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=()=>openEntry();
-$('card-new').onclick=()=>openAccount(null,'card');
+
 $('fund-kind').onchange=updateKind;
 $('account-close').onclick=()=>{if(!busy)$('account-editor').close()};$('fund-close').onclick=()=>{if(!busy)$('fund-editor').close()};
 for(const id of ['account-editor','fund-editor'])$(id).addEventListener('cancel',e=>{if(busy)e.preventDefault()});
@@ -274,9 +276,9 @@ $('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity
 $('fund-filter').onsubmit=e=>{e.preventDefault();if(state)drawHistory()};$('fund-account-filter').onchange=()=>{if(state)drawHistory()};
 
 try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');state=await requireLedgerSession(loadFunds);draw();
- enableAllDates($('fund-refresh'), $('fund-from'), $('fund-to'), () => state.entries, drawHistory, [$('fund-account-filter')]);
+ enableAllDates($('fund-refresh'), $('fund-from'), $('fund-to'), () => state.entries, drawHistory);
 for(const button of document.querySelectorAll('button.fund-panel')){
  button.disabled=false;
  button.onclick=()=>openPanel(button.getAttribute('aria-controls'));
 }
-for(const id of ['account-new','card-new','entry-new'])$(id).disabled=false}catch(e){$('fund-error-banner').hidden=false;$('fund-error-banner').textContent=e.message}
+for(const id of ['account-new','entry-new'])$(id).disabled=false}catch(e){$('fund-error-banner').hidden=false;$('fund-error-banner').textContent=e.message}

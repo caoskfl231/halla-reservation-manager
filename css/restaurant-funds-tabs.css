@@ -97,3 +97,6 @@ body:has(.fund-dialog[open]) {overflow:hidden}
 .fund-help summary { cursor:pointer;font-weight:600 }
 .fund-help p { margin:12px 0 0;line-height:1.6 }
 @media(max-width:640px){.fund-view .fund-row{grid-template-columns:minmax(0,1fr) auto}.fund-view .fund-row>time{grid-column:1/-1}.fund-view .fund-row button{grid-column:2}.fund-view .fund-filter input[type=date]{appearance:none;max-width:100%;font-size:16px}}
+#history-name { min-width:0;overflow-wrap:anywhere }
+#fund-refresh { flex-shrink:0 }
+.fund-account-amount small { font-size:12px;letter-spacing:0 }
