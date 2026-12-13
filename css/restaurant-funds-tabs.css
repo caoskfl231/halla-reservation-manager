@@ -106,7 +106,7 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 .deposit-summary small {font-weight:500;color:#85500a}
 .deposit-summary strong {font-weight:700}
 
-#ledger-day{width:min(540px,calc(100% - 16px));max-width:100%;border-radius:20px}
+:is(#ledger-day,#history-panel){width:min(540px,calc(100% - 16px));max-width:100%;border-radius:20px}
 #ledger-calendar {
  position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;
  width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;
@@ -124,9 +124,9 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
  padding:10px var(--cal-right) calc(10px + env(safe-area-inset-bottom,0px)) var(--cal-left);
 }
 #ledger-calendar>.cal-actions:has(>button[hidden]){display:none}
-#ledger-calendar>header,#ledger-day>header{padding:8px 12px;gap:4px}
+#ledger-calendar>header,:is(#ledger-day,#history-panel)>header{padding:8px 12px;gap:4px}
 #cal-account{border:0;font-size:19px;font-weight:750;width:auto;max-width:78%;padding-left:0}
-#ledger-calendar header button,#ledger-day header button,.cal-nav button{border:0;background:white;color:#20382d;width:42px;height:42px;font-size:26px;padding:0}
+#ledger-calendar header button,:is(#ledger-day,#history-panel) header button,.cal-nav button{border:0;background:white;color:#20382d;width:42px;height:42px;font-size:26px;padding:0}
 .cal-balance,.cal-nav,.flow-summary{display:flex;align-items:center}
 .cal-balance{justify-content:space-between;border-bottom:1px solid #e0e7e3;padding:12px 2px}
 .cal-balance strong{font-size:clamp(17px,5vw,23px)}
@@ -152,39 +152,39 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 .cal-cell small{font-size:clamp(10px,2.8vw,12px);line-height:14px;font-weight:650;letter-spacing:-.05em}
 #ledger-calendar>header{padding:calc(8px + env(safe-area-inset-top,0px)) var(--cal-right) 8px var(--cal-left)}
 #cal-new{width:100%;height:48px;border-radius:10px;font-size:16px}
-#ledger-day{margin:auto auto 0;position:fixed;inset:auto 0 0;width:min(100%,540px);max-height:82dvh;border:0;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
-#ledger-day>header{display:block;flex:none;border:0;padding:0 14px 4px}
-#ledger-day>header::before{content:"";display:block;margin:9px auto 2px;width:40px;height:4px;border-radius:5px;background:#d4dad7}
+:is(#ledger-day,#history-panel){margin:auto auto 0;position:fixed;inset:auto 0 0;width:min(100%,540px);max-height:82dvh;border:0;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+:is(#ledger-day,#history-panel)>header{display:block;flex:none;border:0;padding:0 14px 4px}
+:is(#ledger-day,#history-panel)>header::before{content:"";display:block;margin:9px auto 2px;width:40px;height:4px;border-radius:5px;background:#d4dad7}
 .day-toolbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:50px}
-#ledger-day #day-back{grid-column:1;width:auto;justify-self:start;font-size:16px;color:#124932}
-#ledger-day #day-kind{grid-column:2;font-size:20px;margin:0;color:#143d30}
-#ledger-day [data-close]{grid-column:3;justify-self:end}
+:is(#ledger-day,#history-panel) :is(#day-back,#history-back){grid-column:1;width:auto;justify-self:start;font-size:16px;color:#124932}
+:is(#ledger-day,#history-panel) :is(#day-kind,#history-panel-title){grid-column:2;font-size:20px;margin:0;color:#143d30}
+:is(#ledger-day,#history-panel) [data-close]:not(#history-back){grid-column:3;justify-self:end}
 .day-info{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;background:#ecf6f0;color:#164933;border-radius:10px;padding-left:10px;font-weight:650}
-#day-icon svg{display:block;width:21px;height:21px;margin-right:6px}
-#day-account{font-size:15px;overflow-wrap:anywhere;padding-block:6px}
-#ledger-day .day-info button{width:36px;min-height:44px;background:transparent;color:inherit}
-#ledger-day #day-title{font-size:15px;white-space:nowrap;letter-spacing:-.035em}
-@media(max-width:360px){#ledger-day>header{padding-inline:9px}#ledger-day .day-info button{width:30px}#day-account,#ledger-day #day-title{font-size:13px}}
-#day-details .fund-row>div{position:relative;padding-left:37px;overflow-wrap:anywhere;font-weight:650;color:#21382d}
-#day-details .fund-row>div::before{content:'↑';position:absolute;left:0;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:#ffedeb;color:#d83e49;font-size:18px}
-#day-details .incoming>div::before{content:'↓';background:#eaf2ff;color:#216ade}
-#day-details .fund-row>small{grid-column:1/-1}
-#day-details .fund-row strong{font-size:clamp(14px,4vw,17px)}
-#day-details .fund-row small{font-weight:400}
+:is(#day-icon,#history-icon) svg{display:block;width:21px;height:21px;margin-right:6px}
+:is(#day-account,#history-name){font-size:15px;overflow-wrap:anywhere;padding-block:6px}
+:is(#ledger-day,#history-panel) .day-info button{width:36px;min-height:44px;background:transparent;color:inherit}
+:is(#ledger-day,#history-panel) :is(#day-title,#history-month){font-size:15px;white-space:nowrap;letter-spacing:-.035em}
+@media(max-width:360px){:is(#ledger-day,#history-panel)>header{padding-inline:9px}:is(#ledger-day,#history-panel) .day-info button{width:30px}:is(#day-account,#history-name),:is(#ledger-day,#history-panel) :is(#day-title,#history-month){font-size:13px}}
+:is(#day-details,#fund-list) .fund-row>div{position:relative;padding-left:37px;overflow-wrap:anywhere;font-weight:650;color:#21382d}
+:is(#day-details,#fund-list) .fund-row>div::before{content:'↑';position:absolute;left:0;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:29px;height:29px;border-radius:50%;background:#ffedeb;color:#d83e49;font-size:18px}
+:is(#day-details,#fund-list) .incoming>div::before{content:'↓';background:#eaf2ff;color:#216ade}
+:is(#day-details,#fund-list) .fund-row>small{grid-column:1/-1}
+:is(#day-details,#fund-list) .fund-row strong{font-size:clamp(14px,4vw,17px)}
+:is(#day-details,#fund-list) .fund-row small{font-weight:400}
 #day-summary button{background:white;border:0;min-height:66px;height:auto;padding:8px 0;text-align:left;font-size:16px;opacity:1}
 #day-summary i{display:grid;place-items:center;width:33px;height:33px;border-radius:13px;font-style:normal;color:white;font-size:21px}
 .flow-in i{background:#216ade}.flow-out i{background:#d83e49}.flow-net i{background:#10553a}
 #day-summary small{display:block;margin-top:3px}
 #day-summary b{width:10px;color:#88958e;font-size:20px}
 
-#day-details{font-size:14px;color:#52685b}
+:is(#day-details,#fund-list){font-size:14px;color:#52685b}
 #day-error:empty{display:none}
-@media(prefers-reduced-motion:no-preference){#ledger-day[open]{animation:day-rise .2s ease-out}@keyframes day-rise{from{transform:translateY(100%)}to{transform:translateY(0)}}}
+@media(prefers-reduced-motion:no-preference){:is(#ledger-day,#history-panel)[open]{animation:day-rise .2s ease-out}@keyframes day-rise{from{transform:translateY(100%)}to{transform:translateY(0)}}}
 
 .cal-cell .cal-long{font-size:clamp(8px,2.3vw,11px)}
-#ledger-day>header button,#ledger-calendar>header button{flex-shrink:0}
+:is(#ledger-day,#history-panel)>header button,#ledger-calendar>header button{flex-shrink:0}
 #day-summary button:disabled{cursor:default}
-#day-details .fund-row{grid-template-columns:minmax(0,1fr) auto}#day-details .fund-row time{display:none}#day-details .fund-row button{grid-column:2}
+:is(#day-details,#fund-list) .fund-row{grid-template-columns:minmax(0,1fr) auto}:is(#day-details,#fund-list) .fund-row time{display:none}:is(#day-details,#fund-list) .fund-row button{grid-column:2}
 
 .tx-swipe{position:relative;overflow:hidden;border-bottom:1px solid #dde6df}
 .tx-actions{position:absolute;inset:0 0 0 auto;display:flex;width:132px;visibility:hidden}
@@ -195,5 +195,14 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 .tx-swipe .fund-row{position:relative;background:white;touch-action:pan-y pinch-zoom;cursor:pointer;min-height:60px;border:0;user-select:none;-webkit-user-select:none}
 .tx-swipe .fund-row:focus-visible{outline:2px solid #126643;outline-offset:-2px}
 .tx-open .fund-row{transform:translateX(-132px)}
-@media(min-width:641px){#fund-list .tx-swipe .fund-row{grid-template-columns:100px minmax(0,1fr) auto}}
+
 @media(prefers-reduced-motion:no-preference){.tx-swipe .fund-row{transition:transform .18s ease-out}}
+
+#history-panel #history-month{max-width:36vw;text-align:center;white-space:normal;font-size:14px;line-height:1.3}
+#history-panel #fund-filter[hidden]{display:none}
+.history-tools{display:flex;align-items:center;gap:10px}
+.history-tools button{width:auto;background:white;color:#156143;border:0;padding:0 2px;font-size:13px;white-space:nowrap;height:42px}
+.history-tools #fund-status{margin:0 auto 0 0;font-size:13px;color:#62756b}
+.history-date{font-size:13px;color:#53695e;padding:9px 1px;margin:0;border-bottom:1px solid #dee8e2}
+#fund-list .internal-move>div::before{content:'↔';background:#edf3ef;color:#24634a}
+#fund-list .fund-row{min-height:58px}

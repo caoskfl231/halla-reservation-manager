@@ -49,10 +49,25 @@ function drawHistory(){
  const selected=$('fund-account-filter').value;$('fund-account-filter').replaceChildren(new Option('전체 장부',''));
  for(const a of state.accounts)$('fund-account-filter').add(new Option(a.name,a.id));$('fund-account-filter').value=selected;
  $('history-name').textContent=accounts.get($('fund-account-filter').value)?.name||'전체 장부';
+ $('history-icon').innerHTML=accountIcons[accounts.get(selected)?.kind]||accountIcons.bank;
+ $('fund-list').replaceChildren();
+ $('history-month').textContent='기간 선택';
  if(!$('fund-filter').checkValidity()||$('fund-from').value>$('fund-to').value){$('fund-status').textContent='조회 기간을 확인해 주세요.';return}
  const from=$('fund-from').value,to=$('fund-to').value,account=$('fund-account-filter').value;
  const entries=state.entries.filter(e=>!e.cancelled_at&&e.date>=from&&e.date<=to&&(!account||e.account_id===account||e.to_account_id===account));
- renderRows($('fund-list'),entries,accounts);
+ const wholeMonth=from.endsWith('-01')&&to===shift(shift(from,1,true),-1);
+ $('history-month').textContent=wholeMonth?from.slice(0,7).replace('-','. '):[from,to].map(d=>d.replaceAll('-','.')).join(' ~ ');
+ const groups=new Map();
+ for(const e of entries){
+  if(!groups.has(e.date))groups.set(e.date,[]);
+  groups.get(e.date).push(e);
+ }
+ for(const date of [...groups.keys()].sort().reverse()){
+  const title=el('h3',date.replaceAll('-','. ')+'('+weekdays[utcDate(date).getUTCDay()]+')','history-date');
+  const group=el('div','');
+  renderRows(group,groups.get(date),accounts,account);
+  $('fund-list').append(title,group);
+ }
  $('fund-status').textContent=entries.length?entries.length+'건':'조회 기간에 내역이 없습니다.';
 }
 let closeSwipe=null;
@@ -124,7 +139,8 @@ function renderRows(target,entries,accounts,ledger){
   if(e.before_opening)name.append(el('small','시작일 이전 내역 · 현재 잔액에서 제외'));
   if(e.linked_source==='butcher'&&!e.account_id)name.append(el('small','결제수단 확인 필요 · 계좌 잔액에서 제외'));
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
-  const sign=ledger?direction(e,ledger):0;
+  const sign=ledger?direction(e,ledger):e.to_account_id?0:e.kind==='in'?1:-1;
+  if(!sign)row.classList.add('internal-move');
   if(sign>0)row.classList.add('incoming');
   row.append(el('time',e.date),name,el('strong',won(sign?sign*Number(e.amount):e.amount),sign>0?'flow-in':sign<0?'flow-out':''));
   if(e.linked_source==='butcher'){
@@ -375,7 +391,23 @@ for(const [suffix,delta] of [['prev',-1],['next',1]]){
  $('cal-'+suffix).onclick=()=>{dayKey=shift(dayKey,delta,true);renderCalendar()};
  $('day-'+suffix).onclick=()=>selectDay(shift(dayKey,delta));
 }
+function showFilters(show){
+ $('fund-filter').hidden=!show;
+ $('history-filter-toggle').setAttribute('aria-expanded',String(show));
+ $('history-filter-toggle').textContent=show?'접기':'기간·장부 선택';
+}
+$('history-filter-toggle').onclick=()=>showFilters($('fund-filter').hidden);
+for(const [key,n] of [['history-prev',-1],['history-next',1]]){
+ $(key).onclick=()=>{
+  const first=shift(($('fund-from').value||today()).slice(0,7)+'-01',n,true);
+  $('fund-from').value=first;
+  $('fund-to').value=shift(shift(first,1,true),-1);
+  showFilters(false);drawHistory();
+  $('history-panel').querySelector('.view-content').scrollTop=0;
+ };
+}
 $('cal-list').onclick=()=>{
+ showFilters(false);
  const first=dayKey.slice(0,7)+'-01';
  $('fund-from').value=first;$('fund-to').value=shift(shift(first,1,true),-1);
  openPanel('history-panel',ledgerId);
@@ -500,10 +532,10 @@ $('account-close').onclick=()=>{if(!busy)$('account-editor').close()};$('fund-cl
 for(const id of ['account-editor','fund-editor'])$(id).addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 $('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name:$('account-name').value.trim(),kind:baseKind(),opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
 $('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const mode=$('fund-kind').value;const kind=mode==='card'?'out':mode==='payment'?'transfer':mode;save($('fund-form'),'fund-error',editingEntry?'edit_entry':'post',{id:entryId,...(editingEntry?{original:editingEntry.id}:{}),kind,...(kind==='out'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:$('fund-memo').value.trim()},$('fund-editor'))};
-$('fund-filter').onsubmit=e=>{e.preventDefault();if(state)drawHistory()};$('fund-account-filter').onchange=()=>{if(state)drawHistory()};
+$('fund-filter').onsubmit=e=>{e.preventDefault();if(state){if($('fund-from').value<=$('fund-to').value)showFilters(false);drawHistory()}};$('fund-account-filter').onchange=()=>{if(state)drawHistory()};
 
 try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');state=await requireLedgerSession(loadFunds);draw();
- enableAllDates($('fund-refresh'), $('fund-from'), $('fund-to'), () => state.entries, drawHistory);
+ enableAllDates($('fund-refresh'), $('fund-from'), $('fund-to'), () => state.entries, ()=>{showFilters(false);drawHistory()});
 for(const button of document.querySelectorAll('button.fund-panel')){
  button.disabled=false;
  button.onclick=()=>openPanel(button.getAttribute('aria-controls'));
