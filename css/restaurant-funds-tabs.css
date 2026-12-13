@@ -164,7 +164,7 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 #day-summary b{width:10px;color:#88958e;font-size:20px}
 #day-detail-bar:not([hidden]){display:flex;align-items:center;gap:14px;margin-top:6px;border-bottom:1px solid #dde6df;padding-bottom:6px}
 #day-back{width:auto;min-height:44px;color:#14633e;background:#edf5ef;border:0;border-radius:9px;font-size:16px}
-#day-kind{font-size:16px}
+#day-kind{font-size:16px;margin-left:auto;text-align:right;white-space:nowrap}
 #day-details{font-size:14px;color:#52685b}
 #day-error:empty{display:none}
 @media(prefers-reduced-motion:no-preference){#ledger-day[open]{animation:day-rise .2s ease-out}@keyframes day-rise{from{transform:translateY(100%)}to{transform:translateY(0)}}}
