@@ -100,3 +100,8 @@ body:has(.fund-dialog[open]) {overflow:hidden}
 #history-name { min-width:0;overflow-wrap:anywhere }
 #fund-refresh { flex-shrink:0 }
 .fund-account-amount small { font-size:12px;letter-spacing:0 }
+
+button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-block:10px;word-break:keep-all}
+.deposit-summary {margin-left:auto;display:grid;gap:3px}
+.deposit-summary small {font-weight:500;color:#85500a}
+.deposit-summary strong {font-weight:700}

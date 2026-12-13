@@ -75,6 +75,14 @@ function drawHistory(){
 }
 let deposit=null,depositRequest=null;
 function drawDeposits(){
+ let total=0, due=0;
+ for(const d of state.deposits||[]){
+  total+=Number(d.total);
+  due+=Math.max(0,Number(d.total)-Number(d.paid??0));
+ }
+ $('deposit-contract-sum').textContent='총 '+won(total);
+ $('deposit-due-sum').hidden=due===0;
+ $('deposit-due-sum').textContent=due?'미지급 '+won(due):'';
  const list=$('deposits');
  list.replaceChildren();
  if(!state.deposits?.length)list.append(el('p','등록된 보증금이 없습니다.','fund-account-empty'));
