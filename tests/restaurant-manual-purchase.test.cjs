@@ -7,7 +7,7 @@ test('external purchase registration uses restaurant-only records and never edit
  const $=id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',reset(){},showModal(){},close(){},addEventListener(){},replaceChildren(){},add(){}});return nodes.get(id)};
  const customers=[],transactions=[],writes=[];
  const db={getCustomers:async()=>customers.slice(),addCustomer:async r=>{customers.push(r);writes.push(r)},getTransactions:async()=>transactions.slice(),addTransaction:async r=>{transactions.push({...r,id:1});writes.push(r)},updateTransaction:async r=>{writes.push(r)}};
- const ctx=vm.createContext({$,db,records:[],suppliers:[],editing:null,busy:false,date:'2026-12-13',ready:true,render(){},groupOf:r=>r.itemGroup,Option:function(t,v){this.value=v},Number,Math,Error});
+ const ctx=vm.createContext({$,db,records:[],suppliers:[],editing:null,busy:false,activeSupplier:null,date:'2026-12-13',ready:true,render(){},groupOf:r=>r.itemGroup,Option:function(t,v){this.value=v},Number,Math,Error});
  vm.runInContext(source.slice(source.indexOf('const manual='),source.indexOf('const today=')).replace(/const paid=.*\n/,'').replace(/const due=.*\n/,''),ctx);
  vm.runInContext(source.slice(source.indexOf('async function loadSuppliers()')),ctx);
  const evt={preventDefault(){}};
