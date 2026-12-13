@@ -238,12 +238,22 @@ function renderSummary(container,entries,daily){
   if(daily){
    row.disabled=!count;
    row.append(el('b',count?'›':''));
-   row.setAttribute('aria-expanded',String(detailMode===label));
-   row.onclick=()=>{detailMode=detailMode===label?'':label;renderDay();container.children[i].focus({preventScroll:true})};
+   row.onclick=()=>{showDayView(label);$('day-back').focus({preventScroll:true})};
   }
   container.append(row);
  });
 }
+function showDayView(mode){
+ detailMode=mode;
+ $('day-error').textContent='';
+ renderDay();
+ $('ledger-day').querySelector('.view-content').scrollTop=0;
+}
+$('day-back').onclick=()=>{
+ const index=['입금','출금','합계'].indexOf(detailMode);
+ showDayView('');
+ $('day-summary').children[index]?.focus({preventScroll:true});
+};
 function renderDay(){
  const d=utcDate(dayKey);
  $('day-title').textContent=dayKey.slice(5).replace('-','.')+'('+weekdays[d.getUTCDay()]+')';
@@ -252,7 +262,10 @@ function renderDay(){
  const entries=monthRows.filter(e=>e.date===dayKey);
  const filtered=entries.filter(e=>detailMode==='합계'||direction(e,ledgerId)===(detailMode==='입금'?1:-1));
  if(!filtered.length)detailMode='';
- renderSummary($('day-summary'),entries,true);
+ $('day-detail-bar').hidden=!detailMode;
+ $('day-kind').textContent=detailMode?(detailMode==='합계'?'전체':detailMode)+' 내역':'';
+ $('day-summary').replaceChildren();
+ if(!detailMode)renderSummary($('day-summary'),entries,true);
  renderRows($('day-details'),detailMode?filtered:[],accounts,ledgerId);
  if(!entries.length)$('day-details').textContent='이 날짜에 거래가 없습니다.';
 }
