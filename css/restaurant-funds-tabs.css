@@ -106,8 +106,24 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 .deposit-summary small {font-weight:500;color:#85500a}
 .deposit-summary strong {font-weight:700}
 
-#ledger-calendar,#ledger-day{width:min(540px,calc(100% - 16px));max-width:100%;border-radius:20px}
-#ledger-calendar .view-content{padding:0 12px 15px}
+#ledger-day{width:min(540px,calc(100% - 16px));max-width:100%;border-radius:20px}
+#ledger-calendar {
+ position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;
+ width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;
+ background:white;overflow:hidden;
+ --cal-left:max(12px,env(safe-area-inset-left,0px),calc((100% - 820px)/2));
+ --cal-right:max(12px,env(safe-area-inset-right,0px),calc((100% - 820px)/2));
+}
+#ledger-calendar>header,#ledger-calendar>.cal-actions {flex:none;background:white}
+#ledger-calendar>.view-content {
+ flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+ padding:0 var(--cal-right) 8px var(--cal-left);
+}
+#ledger-calendar>.cal-actions {
+ border-top:1px solid #dce5df;
+ padding:10px var(--cal-right) calc(10px + env(safe-area-inset-bottom,0px)) var(--cal-left);
+}
+#ledger-calendar>.cal-actions:has(>button[hidden]){display:none}
 #ledger-calendar>header,#ledger-day>header{padding:8px 12px;gap:4px}
 #cal-account{border:0;font-size:19px;font-weight:750;width:auto;max-width:78%;padding-left:0}
 #ledger-calendar header button,#ledger-day header button,.cal-nav button{border:0;background:white;color:#20382d;width:42px;height:42px;font-size:26px;padding:0}
@@ -127,14 +143,15 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 #cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;margin-bottom:10px}
 #cal-grid>span{padding:6px 0;font-size:13px}
 #cal-grid .outside{color:#adb5b1;border-top:1px solid #edf1ee}
-.cal-cell{border:0;background:#fff;border-top:1px solid #edf1ee;border-radius:0;display:flex;flex-direction:column;align-items:center;padding:3px 0;height:clamp(56px,7.5dvh,72px);font-weight:500;font-size:14px}
+.cal-cell{color:#20382d;border:0;background:#fff;border-top:1px solid #edf1ee;border-radius:0;display:flex;flex-direction:column;align-items:center;padding:3px 0;height:clamp(56px,7.5dvh,72px);font-weight:500;font-size:14px}
 .cal-cell span{width:23px;line-height:23px;border-radius:50%}
 #cal-grid>:nth-child(7n+1):not(.outside){color:#d83e49}
 #cal-grid>:nth-child(7n):not(.outside){color:#216ade}
 .cal-cell[aria-current] span{box-shadow:inset 0 0 0 1px #196342}
 .cal-cell[aria-pressed=true] span{background:#10553a;color:white}
 .cal-cell small{font-size:clamp(10px,2.8vw,12px);line-height:14px;font-weight:650;letter-spacing:-.05em}
-#cal-new{height:44px;border-radius:10px}
+#ledger-calendar>header{padding:calc(8px + env(safe-area-inset-top,0px)) var(--cal-right) 8px var(--cal-left)}
+#cal-new{width:100%;height:48px;border-radius:10px;font-size:16px}
 #ledger-day{margin:auto auto 0;position:fixed;inset:auto 0 0;width:min(100%,540px);max-height:82dvh;border:0;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
 #ledger-day>header{justify-content:flex-start;border-bottom:1px solid #25362e;margin:0 16px;padding:12px 0}
 #ledger-day [data-close]{margin-left:auto}
