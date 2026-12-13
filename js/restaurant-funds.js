@@ -37,21 +37,26 @@ function draw(){
   front.onpointermove=e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){start=null;return}if(Math.abs(dx)>24&&Math.abs(dx)>Math.abs(dy)*1.3){reveal(dx<0);suppress=Date.now()+500;start=null;}};
   for(const event of ['pointerup','pointercancel','pointerleave'])front.addEventListener(event,()=>{start=null;});
   front.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();reveal(e.key==='ArrowLeft');}};
-  front.onclick=()=>{if(Date.now()<suppress)return;if(row.classList.contains('revealed')){reveal(false);return}openPanel('history-panel',a.id);};
+  front.onclick=()=>{if(Date.now()<suppress)return;if(row.classList.contains('revealed')){reveal(false);return}openCalendar(a.id);};
  }
  if(!$('fund-accounts').childElementCount) $('fund-accounts').append(el('p','＋ 등록을 눌러 통장, 현금 또는 카드를 추가하세요.','fund-account-empty'));
 
  drawHistory();
+ if($('ledger-calendar').open)renderCalendar();
 }
 function drawHistory(){
  const accounts=new Map(state.accounts.map(a=>[a.id,a]));
  const selected=$('fund-account-filter').value;$('fund-account-filter').replaceChildren(new Option('전체 장부',''));
  for(const a of state.accounts)$('fund-account-filter').add(new Option(a.name,a.id));$('fund-account-filter').value=selected;
  $('history-name').textContent=accounts.get($('fund-account-filter').value)?.name||'전체 장부';
- if(!$('fund-filter').reportValidity()||$('fund-from').value>$('fund-to').value){$('fund-status').textContent='조회 기간을 확인해 주세요.';return}
+ if(!$('fund-filter').checkValidity()||$('fund-from').value>$('fund-to').value){$('fund-status').textContent='조회 기간을 확인해 주세요.';return}
  const from=$('fund-from').value,to=$('fund-to').value,account=$('fund-account-filter').value;
  const entries=state.entries.filter(e=>!e.cancelled_at&&e.date>=from&&e.date<=to&&(!account||e.account_id===account||e.to_account_id===account));
- $('fund-list').replaceChildren();
+ renderRows($('fund-list'),entries,accounts);
+ $('fund-status').textContent=entries.length?entries.length+'건':'조회 기간에 내역이 없습니다.';
+}
+function renderRows(target,entries,accounts,ledger){
+ target.replaceChildren();
  for(const e of entries){
   const row=el('article','','fund-row');
   const label=e.kind==='transfer'?(accounts.get(e.to_account_id)?.kind==='card'?'카드대금 납부':'계좌이체'):
@@ -61,7 +66,8 @@ function drawHistory(){
   if(e.before_opening)name.append(el('small','시작일 이전 내역 · 현재 잔액에서 제외'));
   if(e.linked_source==='butcher'&&!e.account_id)name.append(el('small','결제수단 확인 필요 · 계좌 잔액에서 제외'));
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
-  row.append(el('time',e.date),name,el('strong',won(e.amount)));
+  const sign=ledger?direction(e,ledger):0;
+  row.append(el('time',e.date),name,el('strong',won(sign?sign*Number(e.amount):e.amount),sign>0?'flow-in':sign<0?'flow-out':''));
   if(e.linked_source==='expense'){
    const link=el('a','지출내역에서 수정');
    link.href='restaurant-expenses.html?business=restaurant&v=payments-02';
@@ -69,9 +75,8 @@ function drawHistory(){
   }
   else if(e.linked_source==='butcher')row.append(el('small','정육점에서 수정·취소'));
   else {const cancel=el('button','취소');cancel.type='button';cancel.disabled=busy;cancel.onclick=()=>cancelEntry(e);row.append(cancel)}
-  $('fund-list').append(row);
+  target.append(row);
  }
- $('fund-status').textContent=entries.length?entries.length+'건':'조회 기간에 내역이 없습니다.';
 }
 let deposit=null,depositRequest=null;
 function drawDeposits(){
@@ -191,6 +196,125 @@ function openAccount(a=null){
  $('account-opening').value=a?.opening_balance||0;$('account-active').value=a?.archived?'archived':'active';
  $('account-active').disabled=!a;$('account-error').textContent='';$('account-editor').showModal();
 }
+const weekdays='일월화수목금토';
+let ledgerId,dayKey,detailMode='',monthRows=[];
+const utcDate=key=>new Date(key+'T00:00:00Z');
+const iso=d=>d.toISOString().slice(0,10);
+function shift(key,n,month=false){
+ const d=utcDate(key);
+ if(month)d.setUTCMonth(d.getUTCMonth()+n,1);
+ else d.setUTCDate(d.getUTCDate()+n);
+ return iso(d);
+}
+function direction(e,id){
+ if(e.to_account_id===id)return 1;
+ return e.kind==='in'?1:-1;
+}
+function summarize(rows,id){
+ const sums=[0,0],counts=[0,0];
+ for(const e of rows){
+  const i=direction(e,id)>0?0:1;
+  sums[i]+=Number(e.amount);counts[i]++;
+ }
+ return [sums[0],-sums[1]||0,sums[0]-sums[1]].map((amount,i)=>({
+  amount,count:i===2?rows.length:counts[i],label:['입금','출금','합계'][i],color:['flow-in','flow-out','flow-net'][i]
+ }));
+}
+function monthEntries(entries,id,month){
+ return entries.filter(e=>!e.cancelled_at&&e.date?.startsWith(month+'-')&&(e.account_id===id||e.to_account_id===id));
+}
+const shortWon=new Intl.NumberFormat('ko-KR',{notation:'compact',maximumFractionDigits:1});
+function compact(n){
+ if(Math.abs(n)<10000)return String(n);
+ return shortWon.format(n);
+}
+function renderSummary(container,entries,daily){
+ container.replaceChildren();
+ summarize(entries,ledgerId).forEach(({amount,count,label,color},i)=>{
+  const row=el(daily?'button':'div','','flow-summary '+color);
+  const name=el('span',label);
+  if(daily||i<2)name.append(el('small',daily?count+'건':' ('+count+'건)'));
+  row.append(el('i',daily?['↓','↑','='][i]:''),name,el('strong',won(amount)));
+  if(daily){
+   row.disabled=!count;
+   row.append(el('b',count?'›':''));
+   row.setAttribute('aria-expanded',String(detailMode===label));
+   row.onclick=()=>{detailMode=detailMode===label?'':label;renderDay();container.children[i].focus({preventScroll:true})};
+  }
+  container.append(row);
+ });
+}
+function renderDay(){
+ const d=utcDate(dayKey);
+ $('day-title').textContent=dayKey.slice(5).replace('-','.')+'('+weekdays[d.getUTCDay()]+')';
+ const accounts=new Map(state.accounts.map(a=>[a.id,a]));
+ $('day-account').textContent=accounts.get(ledgerId).name+' · '+dayKey.slice(0,4)+'년';
+ const entries=monthRows.filter(e=>e.date===dayKey);
+ const filtered=entries.filter(e=>detailMode==='합계'||direction(e,ledgerId)===(detailMode==='입금'?1:-1));
+ if(!filtered.length)detailMode='';
+ renderSummary($('day-summary'),entries,true);
+ renderRows($('day-details'),detailMode?filtered:[],accounts,ledgerId);
+ if(!entries.length)$('day-details').textContent='이 날짜에 거래가 없습니다.';
+}
+function selectDay(key){
+ dayKey=key;detailMode='';$('day-error').textContent='';
+ renderCalendar();
+ if(!$('ledger-day').open){renderDay();$('ledger-day').showModal()}
+ $('ledger-day').querySelector('.view-content').scrollTop=0;
+}
+function renderCalendar(){
+ const a=state.accounts.find(a=>a.id===ledgerId);
+ if(!a)return;
+ const month=dayKey.slice(0,7),first=month+'-01',now=today();
+ $('cal-month').textContent=month.replace('-','. ');
+ $('cal-label').textContent=a.kind==='card'?(a.balance>0?'카드 선납금':'카드 미결제금'):'현재 잔액';
+ $('cal-balance').textContent=won(a.kind==='card'?Math.abs(a.balance):a.balance);
+ $('cal-new').hidden=!!a.archived;
+ monthRows=monthEntries(state.entries,ledgerId,month);
+ renderSummary($('cal-summary'),monthRows,false);
+ const grid=$('cal-grid');
+ grid.replaceChildren();
+ for(const w of weekdays)grid.append(el('span',w));
+ const offset=utcDate(first).getUTCDay(),days=utcDate(shift(shift(first,1,true),-1)).getUTCDate();
+ for(let i=0;i<Math.ceil((offset+days)/7)*7;i++){
+  const key=shift(first,i-offset),num=String(Number(key.slice(-2)));
+  if(!key.startsWith(month)){grid.append(el('span',num,'outside'));continue}
+  const cell=el('button','','cal-cell');
+  const [income,expense]=summarize(monthRows.filter(e=>e.date===key),ledgerId);
+  cell.setAttribute('aria-label',key+' 입금 '+won(income.amount)+' 출금 '+won(expense.amount));
+  cell.setAttribute('aria-pressed',String(dayKey===key));
+  if(key===now)cell.setAttribute('aria-current','date');
+  cell.append(el('span',num));
+  for(const item of [income,expense])if(item.count){const value=compact(item.amount);cell.append(el('small',value,item.color+(value.length>5?' cal-long':'')))}
+  cell.onclick=()=>selectDay(key);
+  grid.append(cell);
+ }
+ if($('ledger-day').open)renderDay();
+}
+function openCalendar(id){
+ ledgerId=id;dayKey=today();
+ $('cal-account').replaceChildren(...state.accounts.map(a=>new Option(a.name,a.id)));
+ $('cal-account').value=id;
+ renderCalendar();$('ledger-calendar').showModal();
+ $('ledger-calendar').querySelector('.view-content').scrollTop=0;
+}
+$('cal-account').onchange=()=>{ledgerId=$('cal-account').value;renderCalendar()};
+for(const [suffix,delta] of [['prev',-1],['next',1]]){
+ $('cal-'+suffix).onclick=()=>{dayKey=shift(dayKey,delta,true);renderCalendar()};
+ $('day-'+suffix).onclick=()=>selectDay(shift(dayKey,delta));
+}
+$('cal-list').onclick=()=>{
+ const first=dayKey.slice(0,7)+'-01';
+ $('fund-from').value=first;$('fund-to').value=shift(shift(first,1,true),-1);
+ openPanel('history-panel',ledgerId);
+};
+$('cal-new').onclick=()=>{
+ if(busy)return;
+ const card=state.accounts.find(a=>a.id===ledgerId).kind==='card';
+ openEntry();
+ $('fund-kind').value=card?'card':'in';updateKind();
+ $('fund-source').value=ledgerId;updateDestination();
+};
 function openPanel(id,account=''){
  const panel=$(id);
  if(id==='history-panel'){
@@ -272,7 +396,7 @@ async function save(form,errorId,action,data,dialog){
 }
 async function cancelEntry(e){
  if(busy||!confirm(e.kind==='purchase'?'이 지불을 취소할까요? 식당 출금과 정육점 수금도 함께 취소됩니다.':'이 자금 기록을 취소할까요? 잔액에 반영된 금액도 되돌립니다.'))return;
- busy=true;draw();try{state=await fundWrite('cancel',{id:e.id})}catch(error){busy=false;draw();$('fund-status').textContent=error.message;return}busy=false;draw();
+ busy=true;draw();try{state=await fundWrite('cancel',{id:e.id})}catch(error){busy=false;draw();$($('ledger-day').open?'day-error':'fund-status').textContent=error.message;return}busy=false;draw();
 }
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=()=>openEntry();
 

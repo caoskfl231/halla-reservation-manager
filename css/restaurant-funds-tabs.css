@@ -105,3 +105,52 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 .deposit-summary {margin-left:auto;display:grid;gap:3px}
 .deposit-summary small {font-weight:500;color:#85500a}
 .deposit-summary strong {font-weight:700}
+
+#ledger-calendar,#ledger-day{width:min(540px,calc(100% - 16px));max-width:100%;border-radius:20px}
+#ledger-calendar .view-content{padding:0 12px 15px}
+#ledger-calendar>header,#ledger-day>header{padding:8px 12px;gap:4px}
+#cal-account{border:0;font-size:19px;font-weight:750;width:auto;max-width:78%;padding-left:0}
+#ledger-calendar header button,#ledger-day header button,.cal-nav button{border:0;background:white;color:#20382d;width:42px;height:42px;font-size:26px;padding:0}
+.cal-balance,.cal-nav,.flow-summary{display:flex;align-items:center}
+.cal-balance{justify-content:space-between;border-bottom:1px solid #e0e7e3;padding:12px 2px}
+.cal-balance strong{font-size:clamp(17px,5vw,23px)}
+.cal-nav{position:relative;justify-content:center;gap:4px;padding:5px 0}
+#cal-month{font-size:19px}
+#cal-list{position:absolute;right:0;font-size:13px;border:1px solid #dbe6e0;border-radius:9px;height:34px;width:58px;color:#175638}
+#cal-summary{background:#f5f7f6;border-radius:13px;padding:8px 13px;margin-bottom:8px}
+.flow-summary{gap:9px;min-height:28px;font-weight:650}
+.flow-in{color:#216ade}.flow-out{color:#d83e49}.flow-net{color:#10553a}
+.flow-summary span{color:#25362e}.flow-summary small{color:#748078;font-weight:500}
+.flow-summary strong{margin-left:auto;font-variant-numeric:tabular-nums}
+#cal-summary i{width:11px;height:11px;background:currentColor}
+#cal-summary .flow-net{border-top:1px solid #d9e2dc;padding-top:5px;margin-top:4px}
+#cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;margin-bottom:10px}
+#cal-grid>span{padding:6px 0;font-size:13px}
+#cal-grid .outside{color:#adb5b1;border-top:1px solid #edf1ee}
+.cal-cell{border:0;background:#fff;border-top:1px solid #edf1ee;border-radius:0;display:flex;flex-direction:column;align-items:center;padding:3px 0;height:clamp(56px,7.5dvh,72px);font-weight:500;font-size:14px}
+.cal-cell span{width:23px;line-height:23px;border-radius:50%}
+#cal-grid>:nth-child(7n+1):not(.outside){color:#d83e49}
+#cal-grid>:nth-child(7n):not(.outside){color:#216ade}
+.cal-cell[aria-current] span{box-shadow:inset 0 0 0 1px #196342}
+.cal-cell[aria-pressed=true] span{background:#10553a;color:white}
+.cal-cell small{font-size:clamp(10px,2.8vw,12px);line-height:14px;font-weight:650;letter-spacing:-.05em}
+#cal-new{height:44px;border-radius:10px}
+#ledger-day{margin:auto auto 0;position:fixed;inset:auto 0 0;width:min(100%,540px);max-height:82dvh;border:0;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+#ledger-day>header{justify-content:flex-start;border-bottom:1px solid #25362e;margin:0 16px;padding:12px 0}
+#ledger-day [data-close]{margin-left:auto}
+#ledger-day #day-title{font-size:18px}
+#day-account{color:#65766b;font-size:13px;overflow-wrap:anywhere}
+#day-summary button{background:white;border:0;min-height:66px;height:auto;padding:8px 0;text-align:left;font-size:16px;opacity:1}
+#day-summary i{display:grid;place-items:center;width:33px;height:33px;border-radius:13px;font-style:normal;color:white;font-size:21px}
+.flow-in i{background:#216ade}.flow-out i{background:#d83e49}.flow-net i{background:#10553a}
+#day-summary small{display:block;margin-top:3px}
+#day-summary b{width:10px;color:#88958e;font-size:20px}
+#day-summary [aria-expanded=true] b{transform:rotate(90deg)}
+#day-details{font-size:14px;color:#52685b}
+#day-error:empty{display:none}
+@media(prefers-reduced-motion:no-preference){#ledger-day[open]{animation:day-rise .2s ease-out}@keyframes day-rise{from{transform:translateY(100%)}to{transform:translateY(0)}}}
+
+.cal-cell .cal-long{font-size:clamp(8px,2.3vw,11px)}
+#ledger-day>header button,#ledger-calendar>header button{flex-shrink:0}
+#day-summary button:disabled{cursor:default}
+#day-details .fund-row{grid-template-columns:minmax(0,1fr) auto}#day-details .fund-row time{display:none}#day-details .fund-row button{grid-column:2}

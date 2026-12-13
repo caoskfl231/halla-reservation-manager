@@ -38,7 +38,7 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 .restaurant-tabs{display:flex;gap:8px;border-bottom:2px solid #14633e;margin-bottom:20px}.restaurant-tabs a{padding:12px 20px;color:#234;text-decoration:none}.restaurant-tabs [aria-current]{background:#14633e;color:white;border-radius:5px 5px 0 0}#add{width:auto}dialog{width:min(520px,calc(100% - 24px));max-height:90dvh;overflow:auto;border:1px solid #bdcdc2;border-radius:10px;padding:22px}dialog::backdrop{background:#0007}.editor-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}.wide{grid-column:1/-1}.actions{display:flex;gap:10px;margin-top:20px}textarea{width:100%;box-sizing:border-box;font:inherit}.expense-row{display:grid;grid-template-columns:100px 1fr 110px 130px 70px;gap:12px;padding:12px;border-bottom:1px solid #ddd;align-items:center}.expense-row small{display:block;color:#65756b}.expense-row button{height:32px;padding:4px}.expense-row .amount{text-align:right;font-weight:bold}#editor input[type=date]{appearance:none;min-width:0;max-width:100%}#ledger-cloud-bar button{width:auto}@media(max-width:600px){.expense-row{grid-template-columns:1fr auto}.expense-row .classification,.expense-row .payment{display:none}.expense-row button{grid-column:2}.editor-grid{grid-template-columns:minmax(0,1fr)}.wide{grid-column:auto}}.restaurant-tabs{overflow-x:auto;gap:0}.restaurant-tabs a{white-space:nowrap;padding:12px 14px}@media(max-width:600px){.restaurant-tabs a{padding:12px 10px;font-size:14px}}.fund-fields > div:has(> label[for="account-kind"]) {align-items:flex-end !important}
 .fund-fields label[for="account-kind"] {min-width:0}
 .fund-fields label[for="account-kind"] + button {flex:0 0 auto;width:auto;min-width:64px;min-height:44px;white-space:nowrap}
-</style><link rel="stylesheet" href="css/restaurant-funds.css?v=sales-01"><link rel="stylesheet" href="css/restaurant-save-actions.css?v=20261121-01"><link rel="stylesheet" href="css/restaurant-spacing.css?v=20261121-01"><link rel="stylesheet" href="css/restaurant-shell.css?v=layout-01"><script type="module" src="js/restaurant-shell.js?v=deposit-total-01"></script><link rel="stylesheet" href="css/restaurant-funds-tabs.css?v=deposit-total-01"><style>#payee-label[hidden]{display:none}</style></head><body class="funds-page"><main><nav class="restaurant-tabs"><a href="restaurant-sales.html?business=restaurant">매출내역</a><a href="restaurant-statistics.html?business=restaurant">매출통계</a><a href="restaurant-purchases.html?business=restaurant">매입내역</a><a href="restaurant-expenses.html?business=restaurant">지출내역</a><a href="restaurant-funds.html?business=restaurant" aria-current="page">자금관리</a><a href="restaurant-menu-prices.html?business=restaurant">메뉴 판매단가</a></nav>
+</style><link rel="stylesheet" href="css/restaurant-funds.css?v=sales-01"><link rel="stylesheet" href="css/restaurant-save-actions.css?v=20261121-01"><link rel="stylesheet" href="css/restaurant-spacing.css?v=20261121-01"><link rel="stylesheet" href="css/restaurant-shell.css?v=layout-01"><script type="module" src="js/restaurant-shell.js?v=fund-cal-01"></script><link rel="stylesheet" href="css/restaurant-funds-tabs.css?v=fund-cal-01"><style>#payee-label[hidden]{display:none}</style></head><body class="funds-page"><main><nav class="restaurant-tabs"><a href="restaurant-sales.html?business=restaurant">매출내역</a><a href="restaurant-statistics.html?business=restaurant">매출통계</a><a href="restaurant-purchases.html?business=restaurant">매입내역</a><a href="restaurant-expenses.html?business=restaurant">지출내역</a><a href="restaurant-funds.html?business=restaurant" aria-current="page">자금관리</a><a href="restaurant-menu-prices.html?business=restaurant">메뉴 판매단가</a></nav>
 <div class="fund-overview" id="fund-total" aria-label="자금 합계"><div><span>보유자금</span><strong id="fund-available">—</strong></div><div><span>카드 미결제금</span><strong id="fund-debt">—</strong></div></div>
 <div class="fund-main-actions"><button id="entry-new" disabled>＋ 입출금 등록</button></div>
 <p id="fund-error-banner" role="alert" hidden></p>
@@ -46,6 +46,20 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 <section id="fund-accounts" class="fund-account-list" aria-labelledby="fund-section-title"></section>
 <button type="button" class="fund-panel" aria-haspopup="dialog" aria-controls="deposits-panel" disabled><span>보증금 관리</span><span class="fund-account-amount deposit-summary"><strong id="deposit-contract-sum">—</strong><small id="deposit-due-sum" hidden></small></span></button>
 </main>
+<dialog class="fund-dialog fund-view" id="ledger-calendar" aria-label="장부 월별 입출금">
+ <header><select id="cal-account" aria-label="장부 선택"></select><button autofocus data-close="ledger-calendar" aria-label="달력 닫기">×</button></header>
+ <div class="view-content">
+  <div class="cal-balance"><span id="cal-label"></span><strong id="cal-balance"></strong></div>
+  <div class="cal-nav"><button id="cal-prev" aria-label="이전 달">‹</button><strong id="cal-month" aria-live="polite"></strong><button id="cal-next" aria-label="다음 달">›</button><button id="cal-list">☷ 목록</button></div>
+  <div id="cal-summary"></div>
+  <div id="cal-grid"></div>
+  <button id="cal-new">＋ 입출금 등록</button>
+ </div>
+</dialog>
+<dialog class="fund-dialog fund-view" id="ledger-day" aria-labelledby="day-title">
+ <header><button id="day-prev" aria-label="전날">‹</button><h2 id="day-title" aria-live="polite"></h2><button id="day-next" aria-label="다음 날">›</button><button autofocus data-close="ledger-day" aria-label="일별 내역 닫기">×</button></header>
+ <div class="view-content"><div id="day-account"></div><div id="day-summary"></div><p id="day-error" role="alert"></p><section id="day-details"></section></div>
+</dialog>
 <dialog class="fund-dialog fund-view" id="deposits-panel" aria-labelledby="deposits-panel-title">
 <header><h2 id="deposits-panel-title">보증금 관리</h2><button type="button" autofocus data-close="deposits-panel">닫기</button></header>
 <div class="view-content">
@@ -87,4 +101,4 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 <label>지급 계좌<select id="deposit-account"></select></label>
 <p>지급 후 미지급금 <strong id="deposit-remaining"></strong></p>
 </div><p id="deposit-error" role="alert"></p></div><div class="fund-actions save-dialog-actions"><button>저장</button><button id="deposit-close" type="button" class="secondary">닫기</button></div></form></dialog>
-<script type="module" src="js/restaurant-funds.js?v=deposit-total-01"></script></body></html>
+<script type="module" src="js/restaurant-funds.js?v=fund-cal-01"></script></body></html>
