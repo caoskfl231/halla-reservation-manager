@@ -585,7 +585,13 @@ async function cancelEntry(e){
  if(busy||!confirm(e.kind==='purchase'?'이 지불을 삭제할까요? 식당 출금과 정육점 수금도 함께 취소됩니다.':e.date+' · '+won(e.amount)+' 거래를 삭제할까요? 잔액에 반영된 금액도 되돌립니다.'))return;
  busy=true;draw();try{state=await fundWrite('cancel',{id:e.id})}catch(error){busy=false;draw();$($('ledger-day').open?'day-error':'fund-status').textContent=error.message;return}busy=false;draw();
 }
-$('account-new').onclick=()=>openAccount();$('entry-new').onclick=()=>openEntry();
+$('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
+ if(busy)return;
+ try{
+  const {startScan}=await import('./bank-scan.js?v=1');
+  await startScan(state,next=>{state=next;draw()});
+ }catch(e){alert('거래 인식 화면을 열 수 없습니다. '+e.message)}
+};
 
 $('fund-kind').onchange=updateKind;
 $('account-close').onclick=()=>{if(!busy)$('account-editor').close()};$('fund-close').onclick=()=>{if(!busy)$('fund-editor').close()};
