@@ -69,7 +69,9 @@ async function images(files){
  if(files.length>5){status.textContent='사진은 한 번에 5장까지 선택해 주세요.';return}
  lock(true);status.textContent='기기에서 거래를 읽고 있습니다. 처음에는 언어 파일을 내려받습니다.';
  try{
-  const text=await runOCR(await Promise.all(files.map(enlarge)));
+  const prepared=[];
+  for(const file of files)prepared.push(await enlarge(file));
+  const text=await runOCR(prepared);
   $('scan-text').value=text;
   addText();
  }catch(e){status.textContent=e.message}finally{lock(false);$('scan-files').value=''}
@@ -199,6 +201,7 @@ export async function startScan(snapshot,commit){
    const seen=[...current.entries];
    for(const r of rows){
     if(duplicate(seen,r,account)){
+     r.row.querySelector('small').textContent='중복 의심 · 기존 거래와 비교해 주세요.';
      r.row.scrollIntoView({block:'center'});
      throw Error(r.date+' '+r.name+' '+won(r.amount)+' · 같은 날짜와 금액의 거래가 있습니다. 중복 여부를 확인하고 선택을 해제하세요.');
     }
@@ -224,7 +227,10 @@ dialog.addEventListener('paste',e=>{
 $('scan-account').onchange=()=>{for(const row of list.children)if(!row.classList.contains('saved'))row.refresh()};
 $('scan-parse').onclick=addText;
 $('scan-manual').onclick=()=>addRow({date:today(),amount:'',kind:'',name:''});
-dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
-$('scan-close').onclick=()=>dialog.close();
+function canClose(){
+ return !busy&&(!list.querySelector('.scan-row:not(.saved)')||confirm('저장하지 않은 인식 내역을 닫을까요?'));
+}
+dialog.addEventListener('cancel',e=>{if(!canClose())e.preventDefault()});
+$('scan-close').onclick=()=>{if(canClose())dialog.close()};
 dialog.onclose=()=>{list.replaceChildren();$('scan-text').value='';$('scan-files').value='';$('scan-save').onclick=null};
 const defaults=[['인건비','직원급여'],['인건비','일당'],['임대료','월세'],['임대료','관리비'],['공과금','전기요금'],['공과금','수도요금'],['공과금','가스요금'],['소모품','세제'],['소모품','휴지'],['소모품','청소용품']].map(([group,name],i)=>({code:'restaurant-expense-default-'+i,group,name,source:'restaurant-expense-items'}));
