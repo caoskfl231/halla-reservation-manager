@@ -33,7 +33,7 @@ export function installLedgerUI(page){
  const period=filter.querySelector('.restaurant-period-controls');
  const marker=document.createComment('ledger summary position');summary?.before(marker);
  const d=ledgerView({id:'transaction-view',title,content:[filter,meta,list,empty],footer:[add],onClose:()=>{if(summary){marker.after(summary);if(period)summary.before(period);}}});
- if(summary&&period){summary.before(period);filter.hidden=true;}
+ if(summary&&period){summary.before(period);if(page==='restaurant-sales.html')filter.hidden=true;}
  if(list.contains(empty))list.append(empty);
  const open=listButton(title+' 조회',()=>{const body=d.querySelector('.ledger-view-content');if(summary)body.prepend(summary);if(period)body.prepend(period);d.showModal();});summary?.after(open);
  if(!summary)main.append(open);
