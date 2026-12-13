@@ -9,16 +9,36 @@
 #bank-scan label{margin:0;display:grid;gap:5px;font-size:14px}
 #bank-scan [hidden]{display:none}
 #bank-scan :is(input,select,textarea,button){font-size:16px;border-radius:9px;min-height:42px;height:auto;width:100%;min-width:0}
-#bank-scan textarea{padding:9px;border:1px solid #bed0c3;font-family:inherit}
-#bank-scan input[type=file]{padding:8px;font-size:14px}
 #bank-scan small{color:#51675a;font-size:13px;line-height:1.5}
-.scan-actions,.scan-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.scan-row{border:1px solid #d1e2d8;border-radius:14px;padding:12px;background:#f4f9f6;margin-bottom:12px}
+.scan-edit,.scan-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.scan-row{border:1px solid #d1e2d8;border-radius:14px;padding:12px;background:white;margin-bottom:12px}
 #bank-scan .scan-check{display:flex;align-items:center}
-#bank-scan input[type=checkbox]{width:20px;accent-color:#136444}
-#bank-scan .scan-row button{background:white;color:#a12f35;width:auto;justify-self:end;font-size:14px}
 .scan-row .wide{grid-column:1/-1}
 .scan-row.saved{opacity:.65}
 #bank-scan footer{border-top:1px solid #dde6df;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 #scan-status:not(:empty){font-size:14px;padding-bottom:8px;max-height:16dvh;overflow:auto;overflow-wrap:anywhere}
-#bank-scan #scan-save{background:#10613d;color:white;height:46px}
+#bank-scan :is(#scan-save,#scan-run){background:#10613d;color:white;height:46px}
+#scan-fields{min-height:0}
+#scan-first{display:grid;gap:16px}
+#bank-scan .scan-upload{position:relative;place-items:center;border:1.5px dashed #8baea0;border-radius:14px;background:#f2f8f5;color:#145939;padding:24px 4px;font-size:17px}
+#bank-scan .scan-upload:focus-within{outline:2px solid #136444}
+#bank-scan input[type=file]{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
+#scan-preview:empty,.scan-row small:empty{display:none}
+#scan-preview img{display:block;max-width:100%;max-height:210px;margin:4px auto;object-fit:contain}
+#scan-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:140px;overflow:auto}
+.scan-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#bank-scan #scan-back,#bank-scan #scan-manual{background:white;color:#14633e}
+#bank-scan #scan-back{width:auto;padding:0;border:0}
+#bank-scan .scan-check{gap:9px;cursor:pointer}
+#bank-scan input[type=checkbox]{appearance:auto;width:20px;min-height:20px;height:20px;flex:none;margin:0;accent-color:#136444}
+.scan-row:has(:checked[type=checkbox]){border-color:#5b9678;background:#f6fbf8}
+.scan-check span{min-width:0;overflow-wrap:anywhere}
+.scan-check time{display:block;font-weight:400;font-size:13px;color:#597062}
+.scan-check strong{margin-left:auto;text-align:right;font-size:16px;flex:none;max-width:60%;overflow-wrap:anywhere}
+.scan-row details{padding:0;border:none;margin:0}
+.scan-row summary{font-size:13px;color:#436453;padding:6px 0;cursor:pointer}
+.scan-edit{margin-top:6px}
+#bank-scan .scan-row :is(select,input:not([type=checkbox])){padding:5px;width:100%;max-width:100%}
+#bank-scan .scan-edit input[type=date]{appearance:none}
+.scan-row.saved>:not(.scan-check,small){display:none}
+#bank-scan #scan-save:disabled,#bank-scan #scan-run:disabled{opacity:.6}

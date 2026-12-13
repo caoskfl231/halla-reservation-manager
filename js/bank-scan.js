@@ -61,35 +61,85 @@ async function enlarge(file){
   return await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('사진을 줄여 주세요.'))));
  }finally{URL.revokeObjectURL(url)}
 }
+let files=[],pasted='',urls=[];
+const categories={sales:'매출처',purchase:'매입처',expense:'지출처'};
 function lock(value){
- busy=value;$('scan-fields').disabled=value;$('scan-save').disabled=value;$('scan-close').disabled=value;
+ busy=value;
+ for(const key of ['scan-fields','scan-save','scan-run','scan-close'])$(key).disabled=value;
 }
-async function images(files){
- if(busy||!files.length)return;
- if(files.length>5){status.textContent='사진은 한 번에 5장까지 선택해 주세요.';return}
- lock(true);status.textContent='기기에서 거래를 읽고 있습니다. 처음에는 언어 파일을 내려받습니다.';
+function stage(review){
+ $('scan-first').hidden=$('scan-run').hidden=review;
+ $('scan-review').hidden=$('scan-save').hidden=!review;
+ $('scan-title').textContent=review?'거래 확인':'거래 인식';
+ $('scan-fields').scrollTop=0;
+ status.textContent='';
+}
+function prepare(selected,text=''){
+ if(busy||$('scan-first').hidden)return;
+ urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+ const preview=$('scan-preview');preview.replaceChildren();
+ files=[];pasted='';status.textContent='';
+ $('scan-file-label').textContent='＋ 파일 선택';
+ if(selected.length>5){status.textContent='사진은 최대 5장까지 선택하세요.';return}
+ files=selected;pasted=text;
+ for(const file of files){
+  const img=el('img','');img.alt='거래내역 미리보기';
+  img.src=URL.createObjectURL(file);urls.push(img.src);preview.append(img);
+ }
+ if(text)preview.append(el('pre',text));
+ if(files.length||text)$('scan-file-label').textContent=files.length?'사진 '+files.length+'장 · 다시 선택':'표 붙여넣기 완료 · 다시 선택';
+}
+$('scan-run').onclick=async()=>{
+ if(busy)return;
+ const account=books.find(a=>a.id===$('scan-account').value);
+ if(!account){status.textContent='장부를 선택하세요.';return}
+ if(!files.length&&!pasted){status.textContent='파일을 선택하거나 거래내역을 붙여넣으세요.';return}
+ lock(true);status.textContent='거래내역을 인식하고 있습니다…';
  try{
   const prepared=[];
   for(const file of files)prepared.push(await enlarge(file));
-  const text=await runOCR(prepared);
-  $('scan-text').value=text;
-  addText();
- }catch(e){status.textContent=e.message}finally{lock(false);$('scan-files').value=''}
-}
-function addText(){
- const rows=parseBank($('scan-text').value);
- rows.forEach(addRow);
- status.textContent=rows.length?rows.length+'건 추가 · 원본과 날짜, 입출금 방향, 금액을 대조한 뒤 선택하세요.':'거래일시와 거래처, 출금액, 입금액 순으로 붙여넣거나 직접 추가하세요.';
+  const rows=parseBank(pasted||await runOCR(prepared));
+  if(!rows.length)throw Error('거래를 찾지 못했습니다. 날짜와 입출금액이 보이는 사진이나 표를 붙여넣으세요.');
+  list.replaceChildren();
+  const warning=await loadChoices();
+  rows.forEach(addRow);
+  $('scan-book').textContent=account.name;
+  stage(true);
+  status.textContent=warning||'저장할 거래를 선택해 주세요.';
+ }catch(e){status.textContent=e.message}finally{lock(false)}
+};
+$('scan-back').onclick=()=>{if(canClose()){list.replaceChildren();stage(false)}};
+function updateCount(){
+ const n=list.querySelectorAll('input[type=checkbox]:checked').length;
+ $('scan-save').textContent=n?'선택한 '+n+'건 저장':'선택한 거래 저장';
 }
 function addRow(r){
  const row=el('article','','scan-row');
- row.innerHTML='<label class="scan-check"><input type="checkbox"> 등록 선택</label><button type="button">제외</button><label>거래일<input type="date" required></label><label>금액(원)<input type="number" inputmode="numeric" required min="1" max="999999999999"></label><label>입출금<select required><option value="">확인 필요</option><option value="in">입금</option><option value="out">출금</option></select></label><label>연결 구분<select required></select></label><label class="wide">거래처·보낸 분<input required maxlength="160"></label><label class="wide">등록된 거래처 선택<select></select></label><label class="wide">지출 항목 또는 기존 미결제 지출<select></select></label><label class="wide">상대 장부<select></select></label><label class="wide">메모<input maxlength="300"></label><small class="wide"></small>';
+ row.innerHTML=`<label class="scan-check wide"><input type="checkbox" aria-label="거래 선택"><span><b></b><time></time></span><strong></strong></label>
+ <label class="scan-category">구분<select required></select></label>
+ <label class="scan-party"><span>거래처</span><select></select></label>
+ <label class="wide" hidden>지출 항목 또는 미결제 건<select></select></label>
+ <label hidden>상대 장부<select></select></label>
+ <details class="wide"><summary>거래 정보 수정</summary><div class="scan-edit">
+ <label>거래일<input type="date" required></label><label>금액(원)<input type="number" inputmode="numeric" required min="1" max="999999999999"></label>
+ <label>입출금<select required><option value="">확인 필요</option><option value="in">입금</option><option value="out">출금</option></select></label>
+ <label>거래처명<input required maxlength="160"></label><label class="wide">메모<input maxlength="300"></label></div></details><small class="wide"></small>`;
  const [check,date,amount,name,memo]=row.querySelectorAll('input');
- const [kind,type,party,item,other]=row.querySelectorAll('select');
+ const [type,party,item,other,kind]=row.querySelectorAll('select');
+ const details=row.querySelector('details');
  const note=row.querySelector('small');
  date.max=today();date.value=r.date;amount.value=r.amount;kind.value=r.kind;name.value=r.name;memo.value=r.time||'';
- row.querySelector('button').onclick=()=>row.remove();
  const id=crypto.randomUUID();
+ function caption(){
+  row.querySelector('b').textContent=name.value||'거래처 확인';
+  row.querySelector('time').textContent=date.value.replaceAll('-','.');
+  const value=row.querySelector('strong');
+  value.className=kind.value==='in'?'flow-in':'flow-out';
+  value.textContent=(kind.value==='in'?'입금 ':kind.value==='out'?'출금 ':'')+(amount.value?won(amount.value):'금액 확인');
+ }
+ function mark(){check.checked=true;updateCount();status.textContent=''}
+ check.onchange=()=>{updateCount();status.textContent=''};
+ date.oninput=amount.oninput=caption;
  function destinations(){
   fillAccountSelect(other,books.filter(a=>a.id!==$('scan-account').value&&(kind.value==='out'||a.kind!=='card')));
  }
@@ -107,34 +157,52 @@ function addRow(r){
    });
    items.forEach((v,i)=>item.add(new Option('신규 · '+v.group+' / '+v.name,'new:'+i)));
   }
-  const show=['purchase','sales','expense'].includes(code);
+  const show=!!categories[code];
   party.parentElement.hidden=!show;
-  party.replaceChildren(new Option('직접 입력 또는 선택',''));
-  if(show)parties.forEach((p,i)=>{if(!p.category||p.category===code)party.add(new Option(p.name+(p.group?' · '+p.group:''),String(i)))});
+  party.required=show;
+  party.parentElement.querySelector('span').textContent=show?categories[code]+' 선택':'거래처';
+  party.replaceChildren(new Option('항목 선택',''));
   if(show){
-   const exact=parties.filter(p=>p.name.trim()===name.value.trim());
-   if(exact.length===1)party.value=String(parties.indexOf(exact[0]));
+   const matches=[];
+   parties.forEach((p,i)=>{
+    if(p.category!==code)return;
+    party.add(new Option(p.name+(p.group?' · '+p.group:''),String(i)));
+    if(p.name.trim()===name.value.trim())matches.push(i);
+   });
+   party.add(new Option('인식한 이름 사용','manual'));
+   if(matches.length===1)party.value=String(matches[0]);
   }
-  note.textContent=code==='expense'?'선택한 지출에 결제와 출금을 함께 반영합니다.':show?'거래처와 입출금을 연결합니다. 매출·매입 원금은 그대로 유지됩니다.':'';
+  note.textContent='';
  }
- party.onchange=()=>{if(party.value!=='')name.value=parties[party.value].name};
- name.oninput=()=>party.value='';
- kind.onchange=()=>{
-  type.replaceChildren(new Option('선택 필요',''));
-  if(kind.value)for(const k of kind.value==='in'?['sales','transfer','in']:['purchase','expense','transfer','out'])type.add(new Option(types[k],k));
-  refresh();
+ party.onchange=()=>{
+  if(parties[party.value])name.value=parties[party.value].name;
+  else name.value=original;
+  caption();mark();
  };
- type.onchange=refresh;kind.onchange();
- row.refresh=destinations;
+ let original=name.value;
+ name.oninput=()=>{original=name.value;if(categories[type.value])party.value='manual';caption()};
+ function chooseKind(){
+  type.replaceChildren(new Option('구분 선택',''));
+  if(kind.value)for(const k of kind.value==='in'?['sales','transfer','in']:['purchase','expense','transfer','out']){const opt=new Option(categories[k]||types[k],k);opt.disabled=k==='expense'&&!db;type.add(opt)};
+  name.value=original;refresh();caption();
+ }
+ kind.onchange=()=>{chooseKind();mark()};
+ type.onchange=()=>{name.value=original;refresh();caption();mark()};
+ other.onchange=item.onchange=mark;
+ chooseKind();
+ details.open=!kind.value||!amount.value||!date.value||!name.value;
  row.read=()=>{
   if(!check.checked||check.disabled)return;
-  for(const field of row.querySelectorAll('input,select'))if(!field.reportValidity())throw Error('선택한 거래의 입력값을 확인하세요.');
-  const p=party.value!==''?parties[party.value]:null;
-  if(!name.value.trim())throw Error('거래처를 확인하세요.');
+  for(const field of row.querySelectorAll('input,select'))if(!field.checkValidity()){
+   if(details.contains(field))details.open=true;
+   field.reportValidity();throw Error('선택한 거래의 입력값을 확인하세요.');
+  }
+  const p=parties[party.value];
+  if(!name.value.trim()){details.open=true;name.focus();throw Error('거래처를 확인하세요.')}
   return {row,id,kind:kind.value,code:type.value,amount:Number(amount.value),date:date.value,name:name.value.trim(),partyId:p?.id||null,memo:memo.value.trim(),item:item.value,other:other.value};
  };
- row.done=()=>{check.checked=false;for(const field of row.querySelectorAll('input,select,button'))field.disabled=true;note.textContent='저장 완료';row.classList.add('saved')};
- list.append(row);
+ row.done=()=>{check.checked=false;for(const field of row.querySelectorAll('input,select,button'))field.disabled=true;note.textContent='저장 완료';row.classList.add('saved');updateCount()};
+ list.append(row);updateCount();
 }
 function remaining(t){return Number(t.amount)-Number(t.priorPaid||0)-t.expensePayments.reduce((sum,p)=>sum+Number(p.amount),0)}
 
@@ -167,12 +235,23 @@ async function expense(r,a,data){
  }
  return loadFunds();
 }
-export async function startScan(snapshot,commit){
- if(dialog.open||busy)return;
- books=snapshot.accounts.filter(a=>!a.archived);
- fillAccountSelect($('scan-account'),books.filter(a=>a.kind!=='card'));
- list.replaceChildren();$('scan-text').value='';status.textContent='거래처를 불러오는 중입니다.';
- dialog.showModal();lock(true);
+function partyChoices(customers,records){
+ const choices=[],seen=new Set();
+ for(const c of customers){
+  if(!c.name||c.archived)continue;
+  const category=Object.keys(categories).find(k=>categories[k]===c.type||k===c.type);
+  if(!category)continue;
+  choices.push({name:c.name,id:c.id,group:c.group,category});
+  seen.add(category+':'+c.name);
+ }
+ for(const t of records){
+  if(!Object.hasOwn(categories,t.category)||!t.supplierName||seen.has(t.category+':'+t.supplierName))continue;
+  choices.push({name:t.supplierName,id:t.supplierId,category:t.category});
+  seen.add(t.category+':'+t.supplierName);
+ }
+ return choices.sort((a,b)=>a.name.localeCompare(b.name,'ko'));
+}
+async function loadChoices(){
  try{
   db=await import('./db.js?v=app-20261018-working-mobile-02');
   const [records,customers,saved]=await Promise.all([db.getTransactions(),db.getCustomers().catch(()=>[]),db.getCashflowItems()]);
@@ -180,14 +259,18 @@ export async function startScan(snapshot,commit){
   const map=new Map(defaults.map(v=>[v.code,v]));
   for(const v of saved)if(v.source==='restaurant-expense-items')map.set(v.code,v);
   items=[...map.values()].filter(v=>!v.archived);
-  parties=customers.filter(c=>c.name&&!c.archived).map(c=>({name:c.name,id:c.id,group:c.group}));
-  const names=new Set(parties.map(p=>p.name));
-  for(const t of records)if(t.supplierName&&!names.has(t.supplierName)){
-   parties.push({name:t.supplierName,id:t.supplierId});names.add(t.supplierName);
-  }
-  status.textContent='';
- }catch(e){db=null;items=[];transactions=[];parties=[];status.textContent='거래처 목록을 불러오지 못했습니다. 직접 입력할 수 있습니다. '+e.message}
- finally{lock(false)}
+  parties=partyChoices(customers,records);
+  return '';
+ }catch{
+  db=null;items=[];transactions=[];parties=[];
+  return '거래처를 불러오지 못했습니다. 지출 등록은 다시 시도해 주세요.';
+ }
+}
+export async function startScan(snapshot,commit){
+ if(dialog.open||busy)return;
+ books=snapshot.accounts.filter(a=>!a.archived);
+ fillAccountSelect($('scan-account'),books.filter(a=>a.kind!=='card'));
+ list.replaceChildren();stage(false);prepare([]);dialog.showModal();
  $('scan-save').onclick=async()=>{
   if(busy)return;
   let done=0;
@@ -219,18 +302,21 @@ export async function startScan(snapshot,commit){
   finally{lock(false)}
  };
 }
-$('scan-files').onchange=e=>images([...e.target.files]);
+$('scan-files').onchange=e=>{prepare([...e.target.files]);e.target.value=''};
 dialog.addEventListener('paste',e=>{
- const files=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));
- if(files.length){e.preventDefault();images(files)}
+ if(busy||$('scan-first').hidden)return;
+ const pictures=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));
+ const text=e.clipboardData.getData('text/plain');
+ if(pictures.length||text){e.preventDefault();prepare(pictures,pictures.length?'':text)}
 });
-$('scan-account').onchange=()=>{for(const row of list.children)if(!row.classList.contains('saved'))row.refresh()};
-$('scan-parse').onclick=addText;
-$('scan-manual').onclick=()=>addRow({date:today(),amount:'',kind:'',name:''});
+$('scan-manual').onclick=()=>{
+ addRow({date:today(),amount:'',kind:'',name:''});
+ list.lastElementChild.scrollIntoView({block:'nearest'});
+};
 function canClose(){
  return !busy&&(!list.querySelector('.scan-row:not(.saved)')||confirm('저장하지 않은 인식 내역을 닫을까요?'));
 }
 dialog.addEventListener('cancel',e=>{if(!canClose())e.preventDefault()});
 $('scan-close').onclick=()=>{if(canClose())dialog.close()};
-dialog.onclose=()=>{list.replaceChildren();$('scan-text').value='';$('scan-files').value='';$('scan-save').onclick=null};
+dialog.onclose=()=>{list.replaceChildren();stage(false);prepare([]);$('scan-save').onclick=null};
 const defaults=[['인건비','직원급여'],['인건비','일당'],['임대료','월세'],['임대료','관리비'],['공과금','전기요금'],['공과금','수도요금'],['공과금','가스요금'],['소모품','세제'],['소모품','휴지'],['소모품','청소용품']].map(([group,name],i)=>({code:'restaurant-expense-default-'+i,group,name,source:'restaurant-expense-items'}));
