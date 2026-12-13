@@ -45,6 +45,10 @@ function draw(){
  if($('ledger-calendar').open)renderCalendar();
 }
 let historyRange=[$('fund-from').value,$('fund-to').value];
+let historyMode=2; // 입금, 출금, 전체
+function historyDirection(entry,account){
+ return account?direction(entry,account):entry.to_account_id?0:entry.kind==='in'?1:-1;
+}
 function drawHistory(){
  const accounts=new Map(state.accounts.map(a=>[a.id,a]));
  const selected=$('fund-account-filter').value;$('fund-account-filter').replaceChildren(new Option('전체 장부',''));
@@ -58,28 +62,58 @@ function drawHistory(){
  const summary=$('history-summary');
  summary.replaceChildren();
  // Transfers between ledgers are neutral in the combined view.
- const flows=account?entries:entries.filter(e=>!e.to_account_id);
- summarize(flows,account).forEach(({amount,count,label,color},i)=>{
-  const card=el('div','',color);
+ const flows=entries.filter(e=>historyDirection(e,account)!==0);
+ const totals=summarize(flows,account);
+ const digits=Math.max(9,...totals.slice(0,2).map(t=>won(t.amount).length));
+ summary.style.setProperty('--digits',digits);
+ totals.forEach(({amount,count,label,color},i)=>{
+  const card=el('button','',color);
+  card.type='button';
+  card.setAttribute('aria-controls','fund-list');
   const title=el('span',label);
-  if(i<2)title.append(el('small',count+'건'));
-  const value=el('strong',won(amount));
-  if(i<2)value.style.setProperty('--digits',Math.max(9,value.textContent.length));
-  card.append(title,value);
+  title.append(el('small',i===2?'전체 '+entries.length+'건':count+'건'));
+  card.append(title,el('strong',won(amount)));
+  card.onclick=()=>{
+   if(historyMode===i)return;
+   historyMode=i;
+   updateList();
+  };
   summary.append(card);
  });
+ function updateList(){
+  closeSwipe?.();
+  Array.from(summary.children).forEach((card,i)=>card.setAttribute('aria-pressed',String(i===historyMode)));
+  const visible=historyMode===2?entries:flows.filter(e=>historyDirection(e,account)===(historyMode===0?1:-1));
+  const note=historyMode===2&&entries.length!==flows.length?'장부 간 이체는 합계에서 제외됩니다.':'';
+  $('fund-status').textContent=visible.length?note:'조회 기간에 '+['입금 ','출금 ',''][historyMode]+'내역이 없습니다.';
+  renderHistoryDates(visible,accounts,account);
+ }
+ updateList();
+}
+function renderHistoryDates(entries,accounts,account){
+ const list=$('fund-list');
+ list.replaceChildren();
  const groups=new Map();
  for(const e of entries){
   if(!groups.has(e.date))groups.set(e.date,[]);
   groups.get(e.date).push(e);
  }
  for(const date of [...groups.keys()].sort().reverse()){
-  const title=el('h3',date.replaceAll('-','. ')+'('+weekdays[utcDate(date).getUTCDay()]+')','history-date');
-  const group=el('div','');
-  renderRows(group,groups.get(date),accounts,account);
-  $('fund-list').append(title,group);
+  const rows=groups.get(date);
+  const net=rows.reduce((sum,e)=>sum+historyDirection(e,account)*Number(e.amount),0);
+  const group=el('details','','history-day');
+  const heading=el('summary','');
+  const title=el('span',date.replaceAll('-','.')+' ('+weekdays[utcDate(date).getUTCDay()]+')');
+  title.append(el('small',rows.length+'건'));
+  heading.append(title,el('strong',won(net),net>0?'flow-in':net<0?'flow-out':'flow-net'));
+  const body=el('div','');
+  group.append(heading,body);
+  group.ontoggle=()=>{
+   if(group.open&&!body.childElementCount)renderRows(body,rows,accounts,account);
+   if(!group.open)closeSwipe?.();
+  };
+  list.append(group);
  }
- $('fund-status').textContent=entries.length?(entries.length===flows.length?'':'장부 간 이체는 전체 합계에서 제외됩니다.'):'조회 기간에 내역이 없습니다.';
 }
 let closeSwipe=null;
 function installRowActions(row,e){
@@ -150,7 +184,7 @@ function renderRows(target,entries,accounts,ledger){
   if(e.before_opening)name.append(el('small','시작일 이전 내역 · 현재 잔액에서 제외'));
   if(e.linked_source==='butcher'&&!e.account_id)name.append(el('small','결제수단 확인 필요 · 계좌 잔액에서 제외'));
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
-  const sign=ledger?direction(e,ledger):e.to_account_id?0:e.kind==='in'?1:-1;
+  const sign=historyDirection(e,ledger);
   if(!sign)row.classList.add('internal-move');
   if(sign>0)row.classList.add('incoming');
   row.append(el('time',e.date),name,el('strong',won(sign?sign*Number(e.amount):e.amount),sign>0?'flow-in':sign<0?'flow-out':''));
@@ -433,6 +467,7 @@ for(const [key,n] of [['history-prev',-1],['history-next',1]]){
  };
 }
 $('cal-list').onclick=()=>{
+ historyMode=2;
  const first=dayKey.slice(0,7)+'-01';
  historyRange=[first,shift(shift(first,1,true),-1)];
  openPanel('history-panel',ledgerId);
