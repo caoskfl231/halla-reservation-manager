@@ -22,9 +22,10 @@ function balance(g){return g.linked?(funds?Number(funds.butcher_receivable||0):n
 function displayAmount(n){return n===null?'—':money(n)}
 function renderOverview(){
  const groups=supplierGroups(),linked=groups[0];
- const total=sum(records,r=>Number(r.amount||0));
- $('total').textContent=money(total);$('overview-paid').textContent=funds?money(sum(records,paid)):'—';
- $('overview-due').textContent=funds?money(sum(groups,g=>balance(g))):'—';
+ const shown=records.filter(r=>r.date>=$('from').value&&r.date<=$('to').value);
+ const total=sum(shown,r=>Number(r.amount||0));
+ $('total').textContent=money(total);$('overview-paid').textContent=funds?money(sum(shown,paid)):'—';
+ $('overview-due').textContent=funds?money(sum(shown,due)):'—';
  $('overview-status').textContent=funds?'':'할라축산 지불정보 확인 중 또는 조회 실패';
  const list=$('supplier-list');list.replaceChildren();
  for(const g of groups){
@@ -37,7 +38,7 @@ function renderOverview(){
 }
 function openSupplier(id){
  activeSupplier=id;$('purchase-overview').hidden=true;$('supplier-detail').hidden=false;
- $('group').value='';$('search').value='';$('from').value=date.slice(0,7)+'-01';$('to').value=date;
+ $('group').value='';$('search').value='';
  render();globalThis.scrollTo?.(0,0);
 }
 function render(){
@@ -102,7 +103,7 @@ try{
  for(const group of [...new Set(records.map(groupOf))].sort())$('group').add(new Option(group,group));
  await loadSuppliers();ready=true;render();
  try{funds=await loadFunds();render()}catch(error){$('status').textContent='지불정보를 불러오지 못했습니다. '+error.message};
- enableAllDates($('refresh'), $('from'), $('to'), () => records.filter(r=>keyOf(r)===activeSupplier).concat(activeSupplier==='halla-butcher'?(funds?.entries.filter(e => e.linked_source === 'butcher') || []):[]), render, [$('group'), $('search')]);
+ enableAllDates($('refresh'), $('from'), $('to'), () => records.filter(r=>!activeSupplier||keyOf(r)===activeSupplier).concat(!activeSupplier||activeSupplier==='halla-butcher'?(funds?.entries.filter(e => e.linked_source === 'butcher') || []):[]), render, [$('group'), $('search')]);
 
 }catch{$('overview-status').textContent='식당 매입내역을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.'}
 
