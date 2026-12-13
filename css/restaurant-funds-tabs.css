@@ -173,3 +173,15 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 #ledger-day>header button,#ledger-calendar>header button{flex-shrink:0}
 #day-summary button:disabled{cursor:default}
 #day-details .fund-row{grid-template-columns:minmax(0,1fr) auto}#day-details .fund-row time{display:none}#day-details .fund-row button{grid-column:2}
+
+.tx-swipe{position:relative;overflow:hidden;border-bottom:1px solid #dde6df}
+.tx-actions{position:absolute;inset:0 0 0 auto;display:flex;width:132px;visibility:hidden}
+.tx-open .tx-actions{visibility:visible}
+.tx-actions button{border:none;border-radius:0;height:100%;width:66px;background:#156143;color:white;font-size:15px}
+.tx-actions button:last-child{background:#c13a39}
+.tx-actions button:disabled{background:#78847c}
+.tx-swipe .fund-row{position:relative;background:white;touch-action:pan-y pinch-zoom;cursor:pointer;min-height:60px;border:0;user-select:none;-webkit-user-select:none}
+.tx-swipe .fund-row:focus-visible{outline:2px solid #126643;outline-offset:-2px}
+.tx-open .fund-row{transform:translateX(-132px)}
+@media(min-width:641px){#fund-list .tx-swipe .fund-row{grid-template-columns:100px minmax(0,1fr) auto}}
+@media(prefers-reduced-motion:no-preference){.tx-swipe .fund-row{transition:transform .18s ease-out}}

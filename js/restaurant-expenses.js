@@ -277,4 +277,20 @@ for (const field of [$('from'), $('to')]) {
 }
 try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');db=await import('./db.js?v=app-20261018-working-mobile-02');await loadItems();await reload();allDatesButton.disabled=false;
  accounts=(await rpc('halla_restaurant_funds')).accounts;
- $('add').disabled=false;$('manage-items').disabled=false}catch(e){$('status').textContent='지출내역을 불러오지 못했습니다. '+e.message}
+ $('add').disabled=false;$('manage-items').disabled=false;
+ const params=new URLSearchParams(location.search),paymentId=params.get('payment');
+ if(paymentId){
+  const record=records.find(r=>r.expensePayments?.some(p=>p.id===paymentId));
+  if(record){
+   open(record);
+   $('remove').hidden=true;
+   const box=[...$('payments').children].find(b=>b.dataset.id===paymentId);
+   if(box){
+    box.style.outline='2px solid #14633e';
+    box.scrollIntoView({block:'center'});
+    if(params.get('removePayment')==='1'&&confirm('선택한 결제만 삭제할까요? 지출은 남으며 저장을 눌러야 반영됩니다.'))box.querySelector('button').click();
+   }
+  }else $('status').textContent='연결된 결제 내역을 찾을 수 없습니다.';
+  history.replaceState(null,'',location.pathname+'?business=restaurant&v=fund-swipe-01');
+ }
+}catch(e){$('status').textContent='지출내역을 불러오지 못했습니다. '+e.message}

@@ -55,6 +55,60 @@ function drawHistory(){
  renderRows($('fund-list'),entries,accounts);
  $('fund-status').textContent=entries.length?entries.length+'건':'조회 기간에 내역이 없습니다.';
 }
+let closeSwipe=null;
+function installRowActions(row,e){
+ const wrap=el('div','','tx-swipe'),actions=el('div','','tx-actions');
+ const edit=el('button','수정'),remove=el('button','삭제');
+ edit.type=remove.type='button';
+ edit.disabled=busy||e.kind==='purchase';remove.disabled=busy;
+ actions.append(edit,remove);
+ row.tabIndex=0;row.setAttribute('role','button');
+ row.setAttribute('aria-label',row.textContent+' · 거래 관리');
+ wrap.append(actions,row);
+ function reveal(on){
+  if(on&&closeSwipe)closeSwipe();
+  wrap.classList.toggle('tx-open',on);
+  actions.inert=!on;
+  row.setAttribute('aria-expanded',String(on));
+  if(on)closeSwipe=close;
+  else if(closeSwipe===close)closeSwipe=null;
+ }
+ function close(){reveal(false)}
+ reveal(false);
+ let start,ignoreUntil=0;
+ row.onpointerdown=ev=>{
+  if(ev.button!==0)return;
+  start=[ev.clientX,ev.clientY];row.setPointerCapture?.(ev.pointerId);
+ };
+ row.onpointermove=ev=>{
+  if(!start)return;
+  const dx=ev.clientX-start[0],dy=ev.clientY-start[1];
+  if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)){start=null;return}
+  if(Math.abs(dx)>24&&Math.abs(dx)>1.3*Math.abs(dy)){
+   reveal(dx<0);ignoreUntil=Date.now()+400;start=null;
+  }
+ };
+ row.onpointerup=row.onpointercancel=()=>{start=null};
+ row.onclick=()=>{if(Date.now()>=ignoreUntil)reveal(!wrap.classList.contains('tx-open'))};
+ row.onkeydown=ev=>{
+  if(['Enter',' ','ArrowLeft','ArrowRight','Escape'].includes(ev.key)){
+   ev.preventDefault();
+   const open=ev.key==='ArrowLeft'||(['Enter',' '].includes(ev.key)&&!wrap.classList.contains('tx-open'));
+   reveal(open);if(open)(edit.disabled?remove:edit).focus();
+  }
+ };
+ actions.onkeydown=ev=>{if(ev.key==='Escape'){ev.preventDefault();close();row.focus()}};
+ function manage(deleting){
+  if(busy)return;
+  close();
+  if(e.linked_source==='expense'){
+   location.href='restaurant-expenses.html?business=restaurant&v=fund-swipe-01&payment='+encodeURIComponent(e.id)+(deleting?'&removePayment=1':'');
+  }else if(deleting)cancelEntry(e);
+  else openEntry(e);
+ }
+ edit.onclick=()=>manage(false);remove.onclick=()=>manage(true);
+ return wrap;
+}
 function renderRows(target,entries,accounts,ledger){
  target.replaceChildren();
  for(const e of entries){
@@ -68,13 +122,11 @@ function renderRows(target,entries,accounts,ledger){
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
   const sign=ledger?direction(e,ledger):0;
   row.append(el('time',e.date),name,el('strong',won(sign?sign*Number(e.amount):e.amount),sign>0?'flow-in':sign<0?'flow-out':''));
-  if(e.linked_source==='expense'){
-   const link=el('a','지출내역에서 수정');
-   link.href='restaurant-expenses.html?business=restaurant&v=payments-02';
-   row.append(link);
+  if(e.linked_source==='butcher'){
+   row.append(el('small','정육점에서 수정·취소'));
+  }else{
+   target.append(installRowActions(row,e));continue;
   }
-  else if(e.linked_source==='butcher')row.append(el('small','정육점에서 수정·취소'));
-  else {const cancel=el('button','취소');cancel.type='button';cancel.disabled=busy;cancel.onclick=()=>cancelEntry(e);row.append(cancel)}
   target.append(row);
  }
 }
@@ -386,12 +438,35 @@ function updateKind(){
  if(select.options.length===1)select.options[0].textContent=kind==='card'?'장부목록에서 카드를 등록하세요':'계좌를 먼저 등록하세요';
  updateDestination();
 }
-function openEntry(){
+let editingEntry=null;
+function openEntry(e=null){
  if(busy)return;
+ editingEntry=e;
  entryId=crypto.randomUUID();
  $('fund-form').reset();
  $('fund-date').value=today();$('fund-date').max=today();
- updateKind();$('fund-editor').showModal();
+ $('fund-title').textContent=e?'입출금 수정':'입출금 등록';
+ $('fund-kind').disabled=!!e?.depositPayment;
+ if(e){
+  const isCard=id=>state.accounts.some(a=>a.id===id&&a.kind==='card');
+  $('fund-kind').value=e.kind==='transfer'&&isCard(e.to_account_id)?'payment':e.kind==='out'&&isCard(e.account_id)?'card':e.kind;
+ }
+ updateKind();
+ if(e){
+  $('fund-date').value=e.date;
+  $('fund-source').value=e.account_id;
+  updateDestination();
+  $('fund-destination').value=e.to_account_id||'';
+  showDebt();
+  $('fund-amount').value=e.amount;
+  $('fund-memo').value=e.memo||'';
+  $('fund-payee').value=e.restaurantPayee||'';
+  if(e.depositPayment){
+   $('payee-label').hidden=true;
+   $('fund-entry-hint').textContent='보증금 지급액과 미지급금이 함께 변경됩니다.';
+  }
+ }
+ $('fund-editor').showModal();
 }
 async function save(form,errorId,action,data,dialog){
  if(busy)return;busy=true;for(const x of form.querySelectorAll('button'))x.disabled=true;
@@ -408,7 +483,7 @@ async function save(form,errorId,action,data,dialog){
  finally{busy=false;for(const x of form.querySelectorAll('button'))x.disabled=false}
 }
 async function cancelEntry(e){
- if(busy||!confirm(e.kind==='purchase'?'이 지불을 취소할까요? 식당 출금과 정육점 수금도 함께 취소됩니다.':'이 자금 기록을 취소할까요? 잔액에 반영된 금액도 되돌립니다.'))return;
+ if(busy||!confirm(e.kind==='purchase'?'이 지불을 삭제할까요? 식당 출금과 정육점 수금도 함께 취소됩니다.':e.date+' · '+won(e.amount)+' 거래를 삭제할까요? 잔액에 반영된 금액도 되돌립니다.'))return;
  busy=true;draw();try{state=await fundWrite('cancel',{id:e.id})}catch(error){busy=false;draw();$($('ledger-day').open?'day-error':'fund-status').textContent=error.message;return}busy=false;draw();
 }
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=()=>openEntry();
@@ -417,7 +492,7 @@ $('fund-kind').onchange=updateKind;
 $('account-close').onclick=()=>{if(!busy)$('account-editor').close()};$('fund-close').onclick=()=>{if(!busy)$('fund-editor').close()};
 for(const id of ['account-editor','fund-editor'])$(id).addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 $('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name:$('account-name').value.trim(),kind:baseKind(),opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
-$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const mode=$('fund-kind').value;const kind=mode==='card'?'out':mode==='payment'?'transfer':mode;save($('fund-form'),'fund-error','post',{id:entryId,kind,...(kind==='out'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:$('fund-memo').value.trim()},$('fund-editor'))};
+$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const mode=$('fund-kind').value;const kind=mode==='card'?'out':mode==='payment'?'transfer':mode;save($('fund-form'),'fund-error',editingEntry?'edit_entry':'post',{id:entryId,...(editingEntry?{original:editingEntry.id}:{}),kind,...(kind==='out'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:$('fund-memo').value.trim()},$('fund-editor'))};
 $('fund-filter').onsubmit=e=>{e.preventDefault();if(state)drawHistory()};$('fund-account-filter').onchange=()=>{if(state)drawHistory()};
 
 try{if(business!=='restaurant')throw Error('식당 사업장을 선택해 주세요.');state=await requireLedgerSession(loadFunds);draw();
