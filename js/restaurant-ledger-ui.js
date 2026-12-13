@@ -20,7 +20,7 @@ export function installLedgerUI(page){
  if(page==='restaurant-purchases.html'){
   const detail=$('supplier-detail');if(!detail)return;
   const add=$('purchase-add'),back=$('supplier-back');back.hidden=true;
-  const period=detail.querySelector('.restaurant-period-controls'),totals=detail.querySelector('.purchase-sums');if(period&&summary)summary.before(period);
+  const period=detail.querySelector('.restaurant-period-controls'),totals=detail.querySelector('.purchase-sums');if(period&&summary){summary.before(period);detail.querySelector('.filter-panel').hidden=true;}
   const d=ledgerView({id:'supplier-view',title:'매입처 거래내역',content:[detail],footer:[add],onClose:()=>{if(!detail.hidden)back.click();}});
   const observer=new MutationObserver(()=>{if(!detail.hidden&&!d.open){if(period&&totals)totals.before(period);d.querySelector('h2').textContent=$('supplier-title').textContent;d.showModal()}else if(detail.hidden){if(period&&summary)summary.before(period);if(d.open)d.close();}});
   observer.observe(detail,{attributes:true,attributeFilter:['hidden']});
@@ -33,7 +33,7 @@ export function installLedgerUI(page){
  const period=filter.querySelector('.restaurant-period-controls');
  const marker=document.createComment('ledger summary position');summary?.before(marker);
  const d=ledgerView({id:'transaction-view',title,content:[filter,meta,list,empty],footer:[add],onClose:()=>{if(summary){marker.after(summary);if(period)summary.before(period);}}});
- if(summary&&period)summary.before(period);
+ if(summary&&period){summary.before(period);filter.hidden=true;}
  if(list.contains(empty))list.append(empty);
  const open=listButton(title+' 조회',()=>{const body=d.querySelector('.ledger-view-content');if(summary)body.prepend(summary);if(period)body.prepend(period);d.showModal();});summary?.after(open);
  if(!summary)main.append(open);
