@@ -1,3 +1,4 @@
+import {presetRange,monthRange} from './restaurant-period.js?v=period-01';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {requireLedgerSession,sessionIdentity} from './cloud-session.js?v=app-20261018-working-mobile-02';
@@ -447,23 +448,12 @@ $('history-filter-toggle').onclick=()=>{
  $('fund-to').value=historyRange[1];
  $('history-picker').showModal();
 };
-function presetRange(key,end){
- const first=end.slice(0,7)+'-01';
- switch(key){
-  case 'today':return [end,end];
-  case 'yesterday':return [shift(end,-1),shift(end,-1)];
-  case 'week':return [shift(end,-((utcDate(end).getUTCDay()+6)%7)),end];
-  case 'month':return [first,end];
-  case 'recent':return [shift(end,-29),end];
- }
-}
 for(const button of document.querySelectorAll('#history-picker [data-period]')){
  button.onclick=()=>applyPeriod(...presetRange(button.dataset.period,today()));
 }
 for(const [key,n] of [['history-prev',-1],['history-next',1]]){
  $(key).onclick=()=>{
-  const first=shift(historyRange[0].slice(0,7)+'-01',n,true);
-  applyPeriod(first,shift(shift(first,1,true),-1));
+  applyPeriod(...monthRange(historyRange[0],n));
  };
 }
 $('cal-list').onclick=()=>{
