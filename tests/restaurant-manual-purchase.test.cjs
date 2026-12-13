@@ -1,0 +1,23 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+test('external purchase registration uses restaurant-only records and never edits linked sales',async()=>{
+ const source=fs.readFileSync('js/restaurant-purchases.js','utf8');
+ const nodes=new Map();
+ const $=id=>{if(!nodes.has(id))nodes.set(id,{value:'',textContent:'',reset(){},showModal(){},close(){},addEventListener(){},replaceChildren(){},add(){}});return nodes.get(id)};
+ const customers=[],transactions=[],writes=[];
+ const db={getCustomers:async()=>customers.slice(),addCustomer:async r=>{customers.push(r);writes.push(r)},getTransactions:async()=>transactions.slice(),addTransaction:async r=>{transactions.push({...r,id:1});writes.push(r)},updateTransaction:async r=>{writes.push(r)}};
+ const ctx=vm.createContext({$,db,records:[],suppliers:[],editing:null,busy:false,date:'2026-12-13',ready:true,render(){},groupOf:r=>r.itemGroup,Option:function(t,v){this.value=v},Number,Math,Error});
+ vm.runInContext(source.slice(source.indexOf('const manual='),source.indexOf('const today=')).replace(/const paid=.*\n/,'').replace(/const due=.*\n/,''),ctx);
+ vm.runInContext(source.slice(source.indexOf('async function loadSuppliers()')),ctx);
+ const evt={preventDefault(){}};
+ $('supplier-name').value='할라축산';await $('supplier-form').onsubmit(evt);assert.equal(writes.length,0);
+ $('supplier-name').value='외부 야채';await $('supplier-form').onsubmit(evt);assert.equal(customers.length,1);
+ assert.equal(customers[0].source,'restaurant-purchase-supplier');
+ $('purchase-supplier').value=customers[0].id;
+ for(const [k,v] of Object.entries({date:'2026-12-13',group:'야채',item:'상추',unit:'kg',quantity:'3',price:'10000',paid:'10000'}))$('purchase-'+k).value=v;
+ await $('purchase-form').onsubmit(evt);
+ assert.equal(transactions.length,1);assert.equal(transactions[0].amount,30000);assert.equal(transactions[0].payment,10000);assert.equal(transactions[0].category,'purchase');assert.equal(transactions[0].source,'restaurant-manual-purchase');
+ ctx.editing={id:-1,source:'butcher-sales'};await $('purchase-form').onsubmit(evt);assert.equal(writes.length,2);
+ assert.match(fs.readFileSync('js/cloud-session.js','utf8'),/business==='restaurant' \? name.replace/);
+});
