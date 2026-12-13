@@ -18,12 +18,16 @@ export function installRestaurantPeriod(){
  form.classList.add('shared-period-filters');
  const controls=document.createElement('div');controls.className='restaurant-period-controls';
  controls.innerHTML='<button type="button" class="restaurant-period-trigger" aria-haspopup="dialog">'+calendar+' 기간 선택</button><span class="restaurant-period-range" aria-live="polite"></span>';
- form.before(controls);
+ const title=document.querySelector('main h1');
+ if(title){
+  const heading=document.createElement('div');heading.className='period-heading';
+  title.before(heading);heading.append(title,controls);
+ }else form.before(controls);
  const dialog=document.createElement('dialog');dialog.className='restaurant-period-dialog';dialog.setAttribute('aria-label','기간 선택');
  dialog.innerHTML='<header><h2>기간 선택</h2><button type="button" data-close aria-label="닫기">×</button></header><div class="view-content"><div class="period-presets"><button type="button" data-period="today">오늘</button><button type="button" data-period="yesterday">어제</button><button type="button" data-period="week">이번 주</button><button type="button" data-period="month">이번 달</button><button type="button" data-period="recent">최근 30일</button><button type="button" data-all>전체보기</button></div><div class="period-months"><button type="button" data-month="-1">‹ 이전 달</button><button type="button" data-month="1">다음 달 ›</button></div><form class="period-custom"><label>시작일<input type="date" required name="start"></label><label>종료일<input type="date" required name="end"></label><button type="submit">조회하기</button><p role="alert"></p></form></div>';
  document.body.append(dialog);
  const trigger=controls.querySelector('button'),label=controls.querySelector('span'),custom=dialog.querySelector('form'),start=custom.elements.start,end=custom.elements.end,all=dialog.querySelector('[data-all]');
- const sync=()=>{const value=from.value&&to.value?from.value+' ~ '+to.value:'';if(label.textContent!==value)label.textContent=value;const disabled=!refresh||refresh.disabled;if(all.disabled!==disabled)all.disabled=disabled};
+ const sync=()=>{const value=from.value&&to.value?[from.value,to.value].map(v=>v.replaceAll('-','.')).join(' ~ '):'';if(label.textContent!==value)label.textContent=value;const disabled=!refresh||refresh.disabled;if(all.disabled!==disabled)all.disabled=disabled};
  function apply(pair){from.value=pair[0];to.value=pair[1];dialog.close();form.requestSubmit();sync()}
  trigger.onclick=()=>{start.value=from.value||today();end.value=to.value||today();custom.querySelector('[role=alert]').textContent='';sync();dialog.showModal()};
  dialog.querySelector('[data-close]').onclick=()=>dialog.close();

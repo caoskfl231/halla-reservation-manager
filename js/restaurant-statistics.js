@@ -25,7 +25,7 @@ function render(){
  $('remaining-card').classList.toggle('loss',s.remaining<0);$('adjusted').classList.toggle('negative',s.adjusted<0);
  breakdown('purchase-groups',s.purchases,s.gross,true);breakdown('expense-groups',s.expenses,s.gross,true);
  breakdown('deductions',[['매입·지출 차감 후',s.remaining],['부가세',s.vat],['카드수수료',s.fee]],s.gross);
- $('status').textContent=$('from').value+' ~ '+$('to').value+' · 매출 '+s.salesCount+'건 · 매입 '+s.purchaseCount+'건 · 지출 '+s.expenseCount+'건'+(s.gross===0?' · 매출이 없어 비율을 계산하지 않습니다.':'');
+ $('status').textContent='매출 '+s.salesCount+'건 · 매입 '+s.purchaseCount+'건 · 지출 '+s.expenseCount+'건'+(s.gross===0?' · 매출이 없어 비율을 계산하지 않습니다.':'');
 }
 $('filters').onsubmit=e=>{e.preventDefault();render()};
 try{

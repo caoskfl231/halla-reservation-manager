@@ -17,12 +17,16 @@ export function installLedgerUI(page){
  summary?.classList.add('ledger-summary');
  document.querySelectorAll('.purchase-sums').forEach(el=>el.classList.add('ledger-summary'));
  for(const d of document.querySelectorAll('dialog:not(.app-menu):not(.restaurant-period-dialog)'))if(d.querySelector('form'))d.classList.add('ledger-editor');
+ const heading=document.querySelector('main .period-heading');
+ const period=heading?.querySelector('.restaurant-period-controls');
+ function showPeriod(d){if(period)d.querySelector('.ledger-view-header h2').after(period)}
+ function restorePeriod(){if(period)heading.append(period)}
  if(page==='restaurant-purchases.html'){
   const detail=$('supplier-detail');if(!detail)return;
   const add=$('purchase-add'),back=$('supplier-back');back.hidden=true;
-  const period=detail.querySelector('.restaurant-period-controls'),totals=detail.querySelector('.purchase-sums');if(period&&summary){summary.before(period);detail.querySelector('.filter-panel').hidden=true;}
+  if(period)detail.querySelector('.filter-panel').hidden=true;
   const d=ledgerView({id:'supplier-view',title:'매입처 거래내역',content:[detail],footer:[add],onClose:()=>{if(!detail.hidden)back.click();}});
-  const observer=new MutationObserver(()=>{if(!detail.hidden&&!d.open){if(period&&totals)totals.before(period);d.querySelector('h2').textContent=$('supplier-title').textContent;d.showModal()}else if(detail.hidden){if(period&&summary)summary.before(period);if(d.open)d.close();}});
+  const observer=new MutationObserver(()=>{if(!detail.hidden&&!d.open){showPeriod(d);d.querySelector('h2').textContent=$('supplier-title').textContent;d.showModal()}else if(detail.hidden){restorePeriod();if(d.open)d.close();}});
   observer.observe(detail,{attributes:true,attributeFilter:['hidden']});
   $('supplier-title').hidden=true;return;
  }
@@ -30,11 +34,12 @@ export function installLedgerUI(page){
  if(!main||!filter||!meta||!rows||!add)return;
  const list=rows.closest('.purchase-list')||rows;
  const title=page==='restaurant-sales.html'?'매출내역':'지출내역';
- const period=filter.querySelector('.restaurant-period-controls');
+
  const marker=document.createComment('ledger summary position');summary?.before(marker);
- const d=ledgerView({id:'transaction-view',title,content:[filter,meta,list,empty],footer:[add],onClose:()=>{if(summary){marker.after(summary);if(period)summary.before(period);}}});
- if(summary&&period){summary.before(period);if(page==='restaurant-sales.html')filter.hidden=true;}
+ const d=ledgerView({id:'transaction-view',title,content:[filter,meta,list,empty],footer:[add],onClose:()=>{if(summary){marker.after(summary);restorePeriod();}}});
+ if(period&&page==='restaurant-sales.html')filter.hidden=true;
  if(list.contains(empty))list.append(empty);
- const open=listButton(title+' 조회',()=>{const body=d.querySelector('.ledger-view-content');if(summary)body.prepend(summary);if(period)body.prepend(period);d.showModal();});summary?.after(open);
+ const open=listButton(title+' 조회',()=>{const body=d.querySelector('.ledger-view-content');if(summary)body.prepend(summary);showPeriod(d);d.showModal();});summary?.after(open);
+ if(page==='restaurant-expenses.html'&&$('manage-items'))open.after($('manage-items'));
  if(!summary)main.append(open);
 }
