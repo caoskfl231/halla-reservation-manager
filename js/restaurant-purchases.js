@@ -44,11 +44,12 @@ function render(){
  if(!ready)return;renderOverview();if(!activeSupplier)return;
  const selected=supplierGroups().find(g=>g.id===activeSupplier);if(!selected)return;
  $('supplier-title').textContent=selected.name;$('purchase-add').hidden=selected.linked||!suppliers.some(s=>String(s.id)===selected.id);$('linked-note').hidden=!selected.linked;$('receipt-section').hidden=!selected.linked;
- $('detail-total').textContent=money(sum(selected.rows,r=>Number(r.amount||0)));$('detail-paid').textContent=selected.linked&&!funds?'—':money(sum(selected.rows,paid));$('detail-due').textContent=displayAmount(balance(selected));
+ $('detail-balance').textContent=displayAmount(balance(selected));
  if(!$('from').value||!$('to').value||$('from').value>$('to').value){$('status').textContent='조회 기간을 확인해 주세요.';return}
  const query=$('search').value.trim().toLowerCase(),group=$('group').value;
  const shown=selected.rows.filter(r=>r.date>=$('from').value&&r.date<=$('to').value&&(!group||groupOf(r)===group)&&(!query||[r.supplierName,r.source==='butcher-sales'?'할라축산':'',r.itemName].join(' ').toLowerCase().includes(query))).sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.id)-Number(a.id));
 
+ $('detail-total').textContent=money(sum(shown,r=>Number(r.amount||0)));$('detail-paid').textContent=selected.linked&&!funds?'—':money(sum(shown,paid));$('detail-due').textContent=selected.linked&&!funds?'—':money(sum(shown,due));
  const openDates=new Set([...$('rows').querySelectorAll('details[open]')].map(el=>el.dataset.date));
  $('rows').replaceChildren();let total=0;
  const days=new Map();
