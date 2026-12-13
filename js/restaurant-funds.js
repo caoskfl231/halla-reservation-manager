@@ -115,12 +115,17 @@ function renderRows(target,entries,accounts,ledger){
   const row=el('article','','fund-row');
   const label=e.kind==='transfer'?(accounts.get(e.to_account_id)?.kind==='card'?'카드대금 납부':'계좌이체'):
    e.kind==='out'?(accounts.get(e.account_id)?.kind==='card'?'카드사용':'출금'):kinds[e.kind];
-  const name=el('div',label);name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+(e.to_account_id?' → '+(accounts.get(e.to_account_id)?.name||'계좌'):'')+(e.memo?' · '+e.memo:'')));
+  const name=el('div',ledger&&e.memo?e.memo:label);
+  if(ledger){
+   if(e.to_account_id)name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+' → '+(accounts.get(e.to_account_id)?.name||'계좌')));
+   else if(e.memo&&label!==e.memo&&label!=='입금'&&label!=='출금')name.append(el('small',label));
+  }else name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+(e.to_account_id?' → '+(accounts.get(e.to_account_id)?.name||'계좌'):'')+(e.memo?' · '+e.memo:'')));
   if(e.kind==='purchase')name.append(el('small',e.linked_source==='butcher'?'정육점 수금 자동 반영':'이전 지불 기록'));
   if(e.before_opening)name.append(el('small','시작일 이전 내역 · 현재 잔액에서 제외'));
   if(e.linked_source==='butcher'&&!e.account_id)name.append(el('small','결제수단 확인 필요 · 계좌 잔액에서 제외'));
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
   const sign=ledger?direction(e,ledger):0;
+  if(sign>0)row.classList.add('incoming');
   row.append(el('time',e.date),name,el('strong',won(sign?sign*Number(e.amount):e.amount),sign>0?'flow-in':sign<0?'flow-out':''));
   if(e.linked_source==='butcher'){
    row.append(el('small','정육점에서 수정·취소'));
@@ -308,14 +313,16 @@ $('day-back').onclick=()=>{
 };
 function renderDay(){
  const d=utcDate(dayKey);
- $('day-title').textContent=dayKey.slice(5).replace('-','.')+'('+weekdays[d.getUTCDay()]+')';
+ $('day-title').textContent=dayKey.replaceAll('-','. ')+'('+weekdays[d.getUTCDay()]+')';
  const accounts=new Map(state.accounts.map(a=>[a.id,a]));
- $('day-account').textContent=accounts.get(ledgerId).name+' · '+dayKey.slice(0,4)+'년';
+ const account=accounts.get(ledgerId);
+ $('day-account').textContent=account.name;
+ $('day-icon').innerHTML=accountIcons[account.kind]||accountIcons.bank;
  const entries=monthRows.filter(e=>e.date===dayKey);
  const filtered=entries.filter(e=>detailMode==='합계'||direction(e,ledgerId)===(detailMode==='입금'?1:-1));
  if(!filtered.length)detailMode='';
- $('day-detail-bar').hidden=!detailMode;
- $('day-kind').textContent=detailMode?(detailMode==='합계'?'전체':detailMode)+' 내역':'';
+ $('day-back').hidden=!detailMode;
+ $('day-kind').textContent=detailMode?(detailMode==='합계'?'전체':detailMode)+' 내역':'입출금 내역';
  $('day-summary').replaceChildren();
  if(!detailMode)renderSummary($('day-summary'),entries,true);
  renderRows($('day-details'),detailMode?filtered:[],accounts,ledgerId);
