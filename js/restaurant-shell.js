@@ -1,4 +1,4 @@
-import {installLedgerUI} from './restaurant-ledger-ui.js?v=period-title-02';
+import {installLedgerUI} from './restaurant-ledger-ui.js?v=expense-group-01';
 import {installRestaurantPeriod} from './restaurant-period.js?v=period-title-02';
 const page=location.pathname.split('/').pop();
 const paths={home:'m3 10 9-7 9 7v11h-6v-7H9v7H3z',sales:'M4 20V12m5 8V8m5 12V4m5 16V2',purchase:'M2 3h3l3 12h11l3-9H6M9 21h.01M19 21h.01',expense:'M3 5h17v15H3zM3 8h17m-6 5h6',funds:'M4 6c0-5 16-5 16 0s-16 5-16 0m0 0v12c0 5 16 5 16 0V6M4 12c0 5 16 5 16 0',prices:'M5 2h14v20H5zM8 6h8M8 11h1m6 0h1m-8 5h1m6 0h1',menus:'M5 3h14v19l-7-4-7 4z',all:'M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z',statistics:'m3 18 5-7 5 3 8-10M16 4h5v5'};

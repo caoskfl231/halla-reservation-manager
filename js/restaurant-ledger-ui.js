@@ -36,10 +36,15 @@ export function installLedgerUI(page){
  const title=page==='restaurant-sales.html'?'매출내역':'지출내역';
 
  const marker=document.createComment('ledger summary position');summary?.before(marker);
- const d=ledgerView({id:'transaction-view',title,content:[filter,meta,list,empty],footer:[add],onClose:()=>{if(summary){marker.after(summary);restorePeriod();}}});
+ const d=ledgerView({id:'transaction-view',title,content:[filter,meta,list,empty],footer:[add],onClose:()=>{if(summary){marker.after(summary);restorePeriod();}if(page==='restaurant-expenses.html')main.dispatchEvent(new Event('expense-close'));}});
  if(period&&page==='restaurant-sales.html')filter.hidden=true;
  if(list.contains(empty))list.append(empty);
- const open=listButton(title+' 조회',()=>{const body=d.querySelector('.ledger-view-content');if(summary)body.prepend(summary);showPeriod(d);d.showModal();});summary?.after(open);
- if(page==='restaurant-expenses.html'&&$('manage-items'))open.after($('manage-items'));
+ const openView=()=>{const body=d.querySelector('.ledger-view-content');if(summary)body.prepend(summary);showPeriod(d);d.showModal();};
+ if(page==='restaurant-expenses.html'){
+  main.addEventListener('expense-open',openView);
+  return;
+ }
+ const open=listButton(title+' 조회',openView);
+ summary?.after(open);
  if(!summary)main.append(open);
 }
