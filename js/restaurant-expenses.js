@@ -6,15 +6,20 @@ let db,records=[],editing=null,busy=false;
 let expenseGroups=[],groupBusy=false,groupEditing=null,legacyGroups=[];
 const main=document.querySelector('main');
 const groupOf=r=>r.expenseGroup||'기타';
+const archive=Symbol('archived');
+let activeGroup=null;
+const isArchived=name=>expenseGroups.some(g=>g.archived&&g.name===name);
+const bucket=r=>isArchived(groupOf(r))?archive:groupOf(r);
 function groupNames(){
  const hidden=new Set(expenseGroups.filter(r=>r.archived).map(r=>r.name));
  const names=['인건비','임대료','공과금','소모품','수수료','기타',...expenseGroups.map(r=>r.name),...legacyGroups];
- return [...new Set([...names.filter(n=>n&&!hidden.has(n)),...records.map(groupOf)])].sort((a,b)=>a.localeCompare(b,'ko'));
+ return [...new Set([...names,...records.map(groupOf)].filter(n=>n&&!hidden.has(n)))].sort((a,b)=>a.localeCompare(b,'ko'));
 }
 function groupLabel(name){return expenseGroups.find(r=>r.name===name)?.displayName||name}
 function fillGroups(select,value,first){
  select.replaceChildren(new Option(first,''));
  for(const name of groupNames())select.add(new Option(groupLabel(name),name));
+ if(value&&isArchived(value))select.add(new Option(groupLabel(value)+' (삭제된 구분)',value));
  select.value=value||'';
 }
 async function loadGroups(){expenseGroups=(await db.getCashflowGroups()).filter(r=>r.source==='restaurant-expense-groups')}
@@ -24,27 +29,36 @@ $('group-dialog').addEventListener('cancel',e=>{if(groupBusy)e.preventDefault()}
 $('group-form').onsubmit=async e=>{e.preventDefault();if(groupBusy)return;const name=$('group-name').value.trim().normalize('NFC');if(!name){$('group-error').textContent='구분명을 입력해 주세요.';return}if(groupNames().some(n=>n!==groupEditing&&[n,groupLabel(n)].some(v=>v.normalize('NFC').toLowerCase()===name.toLowerCase()))){$('group-error').textContent='이미 등록된 구분입니다.';return}groupBusy=true;$('group-save').disabled=true;$('group-cancel').disabled=true;try{const key=groupEditing||name;const existing=expenseGroups.find(r=>r.name===key);await db.updateCashflowGroup({...existing,archived:false,code:existing?.code||'restaurant-expense-group-'+encodeURIComponent(key.toLowerCase()),name:key,displayName:name,source:'restaurant-expense-groups'});await loadGroups();$('items-error').textContent='';groupBusy=false;render();$('group-dialog').close();$('group-add').focus()}catch(error){$('group-error').textContent=error.message}finally{groupBusy=false;$('group-save').disabled=false;$('group-cancel').disabled=false}};
 function drawGroups(rows){
  const totals=new Map();
- for(const row of rows)totals.set(groupOf(row),(totals.get(groupOf(row))||0)+Number(row.amount||0));
+ for(const row of rows)totals.set(bucket(row),(totals.get(bucket(row))||0)+Number(row.amount||0));
  const list=$('expense-groups');list.replaceChildren();
  for(const name of groupNames()){
   const row=element('div','','expense-category');
   row.append(element('span',groupLabel(name),'item-category-name'),element('strong',money(totals.get(name)),'item-category-total'));
   installCategorySwipe(row,name);list.append(row);
  }
+ if(totals.has(archive)){
+  const history=element('button','','archived-history');history.type='button';
+  history.append(element('span','삭제한 구분의 내역'),element('strong',money(totals.get(archive))+' ›'));
+  history.onclick=()=>viewGroup(archive);list.append(history);
+ }
 }
 function viewGroup(name){
- $('search').value='';$('group').value=name;render();
+ activeGroup=name;
+ const title=$('transaction-view')?.querySelector('h2');
+ if(title)title.textContent=name===archive?'삭제한 구분의 내역':groupLabel(name);
+ $('add').hidden=name===archive;
+ render();
  main.dispatchEvent(new Event('expense-open'));
 }
-main.addEventListener('expense-close',()=>{$('search').value='';$('group').value='';render()});
+main.addEventListener('expense-close',()=>{activeGroup=null;$('add').hidden=false;render()});
 async function deleteExpenseGroup(name){
  if(groupBusy)return;
- if(records.some(r=>groupOf(r)===name)){$('items-error').textContent='지출내역이 있는 구분은 삭제할 수 없습니다.';return}
- if(!confirm('「'+groupLabel(name)+'」 구분을 삭제할까요?'))return;
+ if(!confirm('「'+groupLabel(name)+'」 구분을 삭제할까요? 기존 지출과 결제 내역은 유지됩니다.'))return;
  groupBusy=true;
  try{
  const existing=expenseGroups.find(r=>r.name===name);
  await db.updateCashflowGroup({...existing,code:existing?.code||'restaurant-expense-group-'+encodeURIComponent(name.toLowerCase()),name,source:'restaurant-expense-groups',archived:true});
+ await loadGroups();$('items-error').textContent='';
  }catch(e){$('items-error').textContent=e.message}
  finally{groupBusy=false;render()}
 }
@@ -73,10 +87,8 @@ function element(tag,text,cls){const e=document.createElement(tag);e.textContent
 async function reload(){records=(await db.getTransactions()).filter(r=>r.category==='expense');render()}
 function render(){
  if(!$('filters').reportValidity()||$('from').value>$('to').value){$('status').textContent='조회 기간을 확인해 주세요.';return}
- fillGroups($('group'),$('group').value,'전체');
- const q=$('search').value.trim().toLowerCase(),g=$('group').value;
- const rows=records.filter(r=>r.date>=$('from').value&&r.date<=$('to').value&&(!g||(r.expenseGroup||'기타')===g)&&(!q||[r.supplierName,r.itemName,r.expenseItemName,r.memo].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date));
- if(!g&&!q)drawGroups(rows);
+ const rows=records.filter(r=>r.date>=$('from').value&&r.date<=$('to').value&&(activeGroup===null||bucket(r)===activeGroup)).sort((a,b)=>b.date.localeCompare(a.date));
+ if(activeGroup===null)drawGroups(rows);
  const opened=new Set([...$('rows').querySelectorAll('details[open]')].map(e=>e.dataset.date));$('rows').replaceChildren();
  const days=new Map();for(const r of rows){if(!days.has(r.date))days.set(r.date,[]);days.get(r.date).push(r)}
  for(const [date,list] of days){const d=element('details','','purchase-day');d.dataset.date=date;d.open=opened.has(date);const s=element('summary','');s.append(element('span',date,'day-date'),element('span',list.length+'건','day-count'),element('span',money(list.reduce((n,r)=>n+Number(r.amount),0)),'day-total'));d.append(s);
@@ -190,7 +202,7 @@ function open(r=null) {
  if(!accounts){$('status').textContent='계좌 정보를 확인한 뒤 다시 시도해 주세요.';return}
  editing=r;
  $('entry').reset();
- fillGroups($('entry-group'),r?groupOf(r):$('group').value,'구분 선택');
+ fillGroups($('entry-group'),r?groupOf(r):activeGroup===archive?'':activeGroup,'구분 선택');
  $('entry-date').value=r?.date||today;
 
  $('entry-amount').value=r?.amount||'';
@@ -223,7 +235,7 @@ $('entry').onsubmit=e=>{e.preventDefault();if(!$('entry').reportValidity())retur
  mutate(()=>editing?db.updateTransaction(row):db.addTransaction(row))};
 $('remove').onclick=()=>{if(editing&&confirm('지출을 삭제하고 연결한 결제도 취소할까요?'))mutate(()=>db.deleteTransaction(editing.id))};
 $('cancel').onclick=()=>{if(!busy)$('editor').close()};$('editor').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
-$('add').onclick=()=>open();$('filters').onsubmit=e=>{e.preventDefault();render()};$('search').oninput=()=>{if(db)render()};$('group').onchange=()=>{if(db)render()};
+$('add').onclick=()=>open();$('filters').onsubmit=e=>{e.preventDefault();render()};
 const allDatesButton = $('refresh');
 allDatesButton.textContent = '전체보기';
 allDatesButton.title = '모든 날짜의 지출내역 보기';
@@ -232,8 +244,7 @@ allDatesButton.onclick = () => {
  const dates = records.map(row => row.date).filter(Boolean).sort();
  $('from').value = dates[0] || today;
  $('to').value = dates[dates.length - 1] || today;
- $('group').value = '';
- $('search').value = '';
+
  render();
 };
 for (const field of [$('from'), $('to')]) {
