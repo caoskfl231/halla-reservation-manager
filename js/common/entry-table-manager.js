@@ -573,8 +573,31 @@ export function createEntryTableManager(options = {}) {
     });
 
     // 입력: 모델 동기화 + 재계산 + view 텍스트 갱신
+    const pendingMargins = new WeakSet();
+    function commitMargin(target) {
+      if (!pendingMargins.delete(target)) return true;
+      if (syncInput(target) === false) {
+        pendingMargins.add(target);
+        return false;
+      }
+      return true;
+    }
+
     entryBody.addEventListener('input', (e) => {
       const target = e.target;
+      // Defer user edits only. Item selection also dispatches synthetic input events.
+      if (derivedMode === 'purchaseCost' && target instanceof HTMLInputElement &&
+          target.dataset.field === 'marginRate' && (e.isTrusted || target === document.activeElement)) {
+        target.setCustomValidity('');
+        pendingMargins.add(target);
+        return;
+      }
+      syncInput(target);
+    });
+
+    entryBody.addEventListener('blur', (e) => commitMargin(e.target), true);
+
+    function syncInput(target) {
       if (!(target instanceof HTMLElement)) return;
 
       const tr = target.closest('tr.purchase-entry-row');
@@ -602,7 +625,7 @@ export function createEntryTableManager(options = {}) {
         fields.marginRate.setCustomValidity(error);
         if (error) {
           fields.marginRate.reportValidity();
-          return;
+          return false;
         }
       }
       row.itemCode = fields.itemCode ? fields.itemCode.value.trim() : '';
@@ -724,7 +747,7 @@ export function createEntryTableManager(options = {}) {
       applyMissingIndicators(tr, row);
 
       if (typeof onUpdateSummary === 'function') onUpdateSummary();
-    });
+    }
 
     // change: 이전 품목(▼)
     entryBody.addEventListener('change', (e) => {
@@ -759,6 +782,11 @@ export function createEntryTableManager(options = {}) {
       if (!(target instanceof HTMLElement)) return;
       const tr = target.closest('tr.purchase-entry-row');
       if (!tr) return;
+
+      if (['Enter', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.key) && !commitMargin(target)) {
+        e.preventDefault();
+        return;
+      }
 
       // Tab: 셀 단위로 다음/이전 칸으로 이동
       // - 활성 셀만 입력 가능(disabled 토글) 구조라 기본 Tab 순서가 깨지므로,
