@@ -12,6 +12,10 @@ function render(){
  if(!$('filters').reportValidity()||$('from').value>$('to').value){$('status').textContent='조회 기간을 확인해 주세요.';return}
  const rows=records.filter(r=>r.date>=$('from').value&&r.date<=$('to').value).sort((a,b)=>b.date.localeCompare(a.date));
  const sum=totals(rows);for(const [id,key] of [['gross','amount'],['vat','vat'],['fee','cardFee'],['net','netSales']])$('total-'+id).textContent=money(sum[key]);
+ for(const [id,method] of [['card','카드'],['cash','현금'],['transfer','계좌이체']]){
+  const target=$('total-'+id);
+  if(target)target.textContent=money(totals(rows.filter(row=>row.paymentMethod===method)).amount);
+ }
  const opened=new Set([...$('rows').querySelectorAll('details[open]')].map(e=>e.dataset.date));
  $('rows').replaceChildren();const days=new Map();
  for(const r of rows){if(!days.has(r.date))days.set(r.date,[]);days.get(r.date).push(r)}
