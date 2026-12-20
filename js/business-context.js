@@ -6,7 +6,7 @@ export const business=url.searchParams.get('business')==='restaurant'?'restauran
 export const businessName=business==='restaurant'?'할라정육식당관리':'할라정육점관리';
 try{localStorage.setItem(KEY,business)}catch{}
 url.searchParams.set('business',business);history.replaceState(null,'',url);
-if(business==='restaurant' && !/\/(restaurant-purchases|restaurant-expenses|restaurant-funds|restaurant-sales|restaurant-statistics|restaurant-menu-prices|restaurant-menus|restaurant-home|login)\.html$/.test(location.pathname))location.replace('restaurant-home.html?business=restaurant');
+if(location.pathname.startsWith('/halla-reservation-manager/') && business==='restaurant' && !/\/(restaurant-purchases|restaurant-expenses|restaurant-funds|restaurant-sales|restaurant-statistics|restaurant-menu-prices|restaurant-menus|restaurant-home|login)\.html$/.test(location.pathname))location.replace('restaurant-home.html?business=restaurant');
 export function installBusinessSwitch(){
  if(document.getElementById('business-switch'))return;
  // Keep the sticky switch above page content and below the shared modal overlay (1000).
