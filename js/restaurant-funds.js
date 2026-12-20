@@ -189,7 +189,9 @@ function renderRows(target,entries,accounts,ledger){
   if(!sign)row.classList.add('internal-move');
   if(sign>0)row.classList.add('incoming');
   row.append(el('time',e.date),name,el('strong',won(sign?sign*Number(e.amount):e.amount),sign>0?'flow-in':sign<0?'flow-out':''));
-  if(e.linked_source==='butcher'){
+  if(e.linked_source==='restaurant-sale'){
+   row.append(el('small','매출내역에서 수정·삭제'));
+  }else if(e.linked_source==='butcher'){
    row.append(el('small','정육점에서 수정·취소'));
   }else{
    target.append(installRowActions(row,e));continue;
