@@ -42,3 +42,5 @@
 #bank-scan .scan-edit input[type=date]{appearance:none}
 .scan-row.saved>:not(.scan-check,small){display:none}
 #bank-scan #scan-save:disabled,#bank-scan #scan-run:disabled{opacity:.6}
+.scan-spreadsheet-file{display:grid;gap:4px;padding:12px;border:1px solid #d1e2d8;border-radius:10px;background:#f6fbf8;overflow-wrap:anywhere}
+#bank-scan .scan-upload small{text-align:center;padding:0 6px}

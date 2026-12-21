@@ -62,7 +62,22 @@ async function enlarge(file){
  }finally{URL.revokeObjectURL(url)}
 }
 let files=[],pasted='',urls=[];
+const isSpreadsheet=file=>/\.(xlsx|xls|csv)$/i.test(file.name||'');
+const isPicture=file=>file.type.startsWith('image/')||/\.(png|jpe?g|webp|bmp|gif|heic|heif|tiff?)$/i.test(file.name||'');
 const categories={sales:'매출처',purchase:'매입처',expense:'지출처'};
+function readSpreadsheet(file){
+ return new Promise((resolve,reject)=>{
+  const worker=new Worker(new URL('./bank-spreadsheet-worker.js?v=1',import.meta.url));
+  const timer=setTimeout(()=>finish(null,'엑셀 인식 시간이 초과되었습니다. 파일을 나누어 다시 시도해 주세요.'),45000);
+  function finish(result,error){
+   clearTimeout(timer);worker.terminate();
+   if(error)reject(Error(error));else resolve(result);
+  }
+  worker.onmessage=e=>finish(e.data.result,e.data.error);
+  worker.onerror=()=>finish(null,'엑셀 인식 모듈을 열 수 없습니다. 새로고침 후 다시 시도해 주세요.');
+  worker.postMessage(file);
+ });
+}
 function lock(value){
  busy=value;
  for(const key of ['scan-fields','scan-save','scan-run','scan-close'])$(key).disabled=value;
@@ -80,14 +95,24 @@ function prepare(selected,text=''){
  const preview=$('scan-preview');preview.replaceChildren();
  files=[];pasted='';status.textContent='';
  $('scan-file-label').textContent='＋ 파일 선택';
+ const sheets=selected.filter(isSpreadsheet);
+ if(sheets.length&&(selected.length!==1)){status.textContent='엑셀은 한 번에 파일 1개만 선택하고 사진과 따로 인식해 주세요.';return}
+ if(sheets.length&&sheets[0].size>15*1024*1024){status.textContent='엑셀 파일은 최대 15MB까지 선택할 수 있습니다.';return}
+ if(!sheets.length&&selected.some(file=>!isPicture(file))){status.textContent='엑셀(.xlsx, .xls, .csv) 또는 사진 파일을 선택해 주세요.';return}
  if(selected.length>5){status.textContent='사진은 최대 5장까지 선택하세요.';return}
  files=selected;pasted=text;
  for(const file of files){
-  const img=el('img','');img.alt='거래내역 미리보기';
-  img.src=URL.createObjectURL(file);urls.push(img.src);preview.append(img);
+  if(isSpreadsheet(file)){
+   const info=el('div','','scan-spreadsheet-file');
+   info.append(el('b',file.name),el('small','엑셀 거래내역 · '+Math.max(1,Math.round(file.size/1024))+' KB'));
+   preview.append(info);
+  }else{
+   const img=el('img','');img.alt='거래내역 미리보기';
+   img.src=URL.createObjectURL(file);urls.push(img.src);preview.append(img);
+  }
  }
  if(text)preview.append(el('pre',text));
- if(files.length||text)$('scan-file-label').textContent=files.length?'사진 '+files.length+'장 · 다시 선택':'표 붙여넣기 완료 · 다시 선택';
+ if(files.length||text)$('scan-file-label').textContent=sheets.length?'엑셀 1개 · 다시 선택':files.length?'사진 '+files.length+'장 · 다시 선택':'표 붙여넣기 완료 · 다시 선택';
 }
 $('scan-run').onclick=async()=>{
  if(busy)return;
@@ -96,16 +121,29 @@ $('scan-run').onclick=async()=>{
  if(!files.length&&!pasted){status.textContent='파일을 선택하거나 거래내역을 붙여넣으세요.';return}
  lock(true);status.textContent='거래내역을 인식하고 있습니다…';
  try{
-  const prepared=[];
-  for(const file of files)prepared.push(await enlarge(file));
-  const rows=parseBank(pasted||await runOCR(prepared));
-  if(!rows.length)throw Error('거래를 찾지 못했습니다. 날짜와 입출금액이 보이는 사진이나 표를 붙여넣으세요.');
+  let rows,sheetInfo;
+  if(files.length===1&&isSpreadsheet(files[0])){
+   sheetInfo=await readSpreadsheet(files[0]);rows=sheetInfo.rows;
+  }else{
+   const prepared=[];
+   for(const file of files)prepared.push(await enlarge(file));
+   rows=parseBank(pasted||await runOCR(prepared));
+  }
+  if(!rows.length)throw Error('거래를 찾지 못했습니다. 날짜와 입출금액이 보이는 사진이나 엑셀 파일을 선택하거나 표를 붙여넣으세요.');
   list.replaceChildren();
   const warning=await loadChoices();
   rows.forEach(addRow);
   $('scan-book').textContent=account.name;
   stage(true);
-  status.textContent=warning||'저장할 거래를 선택해 주세요.';
+  const notices=[rows.length+'건 인식 · 저장할 거래를 선택해 주세요.'];
+  if(sheetInfo){
+   const review=rows.filter(r=>!r.name||!r.kind||!r.amount||r.date>today()).length;
+   if(review)notices.push(review+'건 정보 확인 필요');
+   if(sheetInfo.skipped)notices.push('날짜를 읽지 못한 '+sheetInfo.skipped+'행 제외');
+   if(sheetInfo.unrecognizedSheets)notices.push('거래 표로 인식하지 못한 시트 '+sheetInfo.unrecognizedSheets+'개 제외');
+  }
+  if(warning)notices.push(warning);
+  status.textContent=notices.join(' · ');
  }catch(e){status.textContent=e.message}finally{lock(false)}
 };
 $('scan-back').onclick=()=>{if(canClose()){list.replaceChildren();stage(false)}};
@@ -128,7 +166,7 @@ function addRow(r){
  const [type,party,item,other,kind]=row.querySelectorAll('select');
  const details=row.querySelector('details');
  const note=row.querySelector('small');
- date.max=today();date.value=r.date;amount.value=r.amount;kind.value=r.kind;name.value=r.name;memo.value=r.time||'';
+ date.max=today();date.value=r.date;amount.value=r.amount;kind.value=r.kind;name.value=r.name;memo.value=[r.time,r.memo].filter(Boolean).join(' · ').slice(0,300);
  const id=crypto.randomUUID();
  function caption(){
   row.querySelector('b').textContent=name.value||'거래처 확인';
@@ -190,7 +228,7 @@ function addRow(r){
  type.onchange=()=>{name.value=original;refresh();caption();mark()};
  other.onchange=item.onchange=mark;
  chooseKind();
- details.open=!kind.value||!amount.value||!date.value||!name.value;
+ details.open=!kind.value||!amount.value||!date.value||date.value>today()||!name.value;
  row.read=()=>{
   if(!check.checked||check.disabled)return;
   for(const field of row.querySelectorAll('input,select'))if(!field.checkValidity()){
