@@ -1,6 +1,12 @@
 <!doctype html>
 <html lang="ko">
 <head>
+  <script>
+    if (new URLSearchParams(location.search).get('next') === 'dispatch-board.html') {
+      document.documentElement.hidden = true;
+      location.replace('/Halla_Gold_Fixed_v5_6/login.html?v=dispatch-only');
+    }
+  </script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>할라 장부 로그인</title>
