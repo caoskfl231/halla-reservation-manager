@@ -44,3 +44,18 @@
 #bank-scan #scan-save:disabled,#bank-scan #scan-run:disabled{opacity:.6}
 .scan-spreadsheet-file{display:grid;gap:4px;padding:12px;border:1px solid #d1e2d8;border-radius:10px;background:#f6fbf8;overflow-wrap:anywhere}
 #bank-scan .scan-upload small{text-align:center;padding:0 6px}
+
+.scan-flow-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.scan-flow-summary>div{min-width:0;border:1px solid #d1e2d8;border-radius:10px;background:#f6fbf8;padding:10px;display:grid;gap:2px}
+.scan-flow-summary strong{font-size:18px;overflow-wrap:anywhere}
+#scan-in-total{color:#176344}#scan-out-total{color:#b04436}
+#scan-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:8px}
+#bank-scan #scan-filters button{border:1px solid #c0d4c9;background:white;color:#234c38;font-size:13px;padding:6px 2px;white-space:nowrap}
+#bank-scan #scan-filters button[aria-pressed=true]{background:#10613d;color:white;border-color:#10613d}
+.scan-selection-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;font-size:13px}
+#bank-scan #scan-select-all{min-height:36px;width:auto;background:white;color:#14633e;border:1px solid #adcbbc;font-size:13px;padding:6px 9px}
+#bank-scan #scan-select-all:disabled{opacity:.5}
+.scan-category-hint{grid-column:1/-1;color:#51675a}
+.scan-row[data-duplicate=true]{border-color:#e6bc83;background:#fffaf2}
+#scan-empty{text-align:center;color:#51675a;padding:20px 0}
+.scan-category:has(+.scan-party[hidden]){grid-column:1/-1}
