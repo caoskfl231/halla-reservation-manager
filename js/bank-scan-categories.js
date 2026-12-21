@@ -23,7 +23,7 @@ export function classifyBankRow(row,parties=[]){
    return {code:'cardReceipt',reason:'은행 적요·카드사/PG명으로 정산금 제안'};
   }
  }
- if(kind==='out'&&/^(?:주식회사|\(주\))?할라축산(?:발산점)?$/.test(name))return {code:'purchase',reason:'할라축산 매입처 지불 제안'};
+ if(kind==='out'&&/^(?:주식회사|\(주\))?할라(?:축산|정육점|정육)(?:발산점)?$/.test(name))return {code:'purchase',reason:'할라축산 매입처 지불 제안'};
  const allowed=kind==='in'?['sales']:['purchase','expense'];
  const exact=parties.filter(p=>p.name&&normalizedParty(p.name)===name&&allowed.includes(p.category));
  if(exact.length===1)return {code:exact[0].category,reason:'등록된 거래처와 이름 일치'};

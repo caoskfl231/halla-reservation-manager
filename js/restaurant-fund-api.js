@@ -9,13 +9,13 @@ export async function loadFunds(){
 }
 export async function fundWrite(action,data){
  const key=pendingKey(),body={p_action:action,p_data:data};
- if(action==='post'){
+ if(['post','bank_purchase'].includes(action)){
   const raw=sessionStorage.getItem(key);
   if(raw&&raw!==JSON.stringify(body))throw Error('이전 저장 결과를 먼저 확인해야 합니다. 새로고침해 주세요.');
   sessionStorage.setItem(key,JSON.stringify(body));
  }
- try{const result=await rpc('halla_restaurant_funds',body);if(action==='post')sessionStorage.removeItem(key);return result}
- catch(e){if(action==='post'&&e.status>=400&&e.status<500)sessionStorage.removeItem(key);throw e}
+ try{const result=await rpc('halla_restaurant_funds',body);if(['post','bank_purchase'].includes(action))sessionStorage.removeItem(key);return result}
+ catch(e){if(['post','bank_purchase'].includes(action)&&e.status>=400&&e.status<500)sessionStorage.removeItem(key);throw e}
 }
 export function paidFor(state,id){return (state.allocations||[]).filter(a=>String(a.purchase_id)===String(id)).reduce((sum,a)=>sum+Number(a.amount),0)}
 export function dueFor(state,r){return Math.max(0,Number(r.amount||0)-paidFor(state,r.id))}

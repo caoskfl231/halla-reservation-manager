@@ -73,7 +73,7 @@ test('review UI has direction filters, safe bulk selection and final confirmatio
  assert.match(src,/ready:valid&&!same/);
  assert.match(src,/confirm\(message\)/);
  assert.match(src,/kind:move\?'transfer':r.kind/);
- assert.match(src,/r.code==='expense'\?await expense\(r,a,data\):await fundWrite\('post',data\)/);
+ assert.match(src,/r.code==='expense'\?await expense\(r,a,data\):r.code==='purchase'\?await fundWrite\('bank_purchase',purchasePayload\(r,data\)\):await fundWrite\('post',data\)/);
  assert.match(src,/용도를 확인하지 않은 기타 입출금/);
 });
 

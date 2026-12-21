@@ -1,10 +1,10 @@
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
-import {loadFunds,paidFor,el} from './restaurant-fund-api.js?v=receipt-sync-01';
+import {loadFunds,paidFor,el} from './restaurant-fund-api.js?v=bank-purchase-01';
 const $=id=>document.getElementById(id),money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
 let records=[],items=new Map(),ready=false,funds=null,db,suppliers=[],editing=null,busy=false,activeSupplier=null;
 const manual=r=>r.source==='restaurant-manual-purchase'&&Number(r.id)>0;
-const paid=r=>r.source!=='butcher-sales'?Number(r.payment||0)+Number(r.paymentDiscount||0):funds?paidFor(funds,r.id):0;
+const paid=r=>(r.source==='butcher-sales'?0:Number(r.payment||0)+Number(r.paymentDiscount||0))+(funds?paidFor(funds,r.id):0);
 const due=r=>Math.max(0,Number(r.amount||0)-paid(r));
 const reserved=name=>/^할라(?:축산|정육점|정육식당|정육|주식회사)/.test(String(name||'').replace(/\s|\(주\)|㈜|주식회사/g,''));
 const today=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(today);
@@ -18,7 +18,7 @@ function supplierGroups(){
  for(const r of records){const id=keyOf(r);if(!groups.has(id))groups.set(id,{id,name:r.supplierName||'미등록 매입처',rows:[],linked:false});groups.get(id).rows.push(r)}
  return [...groups.values()];
 }
-function balance(g){return g.linked?(funds?Number(funds.butcher_receivable||0):null):sum(g.rows,due)}
+function balance(g){return !funds?null:g.linked?Number(funds.butcher_receivable||0):sum(g.rows,due)}
 function displayAmount(n){return n===null?'—':money(n)}
 function renderOverview(){
  const groups=supplierGroups(),linked=groups[0];
@@ -26,7 +26,7 @@ function renderOverview(){
  const total=sum(shown,r=>Number(r.amount||0));
  $('total').textContent=money(total);$('overview-paid').textContent=funds?money(sum(shown,paid)):'—';
  $('overview-due').textContent=funds?money(sum(shown,due)):'—';
- $('overview-status').textContent=funds?'':'할라축산 지불정보 확인 중 또는 조회 실패';
+ $('overview-status').textContent=funds?'':'매입 지불정보 확인 중 또는 조회 실패';
  const list=$('supplier-list');list.replaceChildren();
  for(const g of groups){
  const b=el('button','','supplier-row');b.type='button';
@@ -44,13 +44,13 @@ function openSupplier(id){
 function render(){
  if(!ready)return;renderOverview();if(!activeSupplier)return;
  const selected=supplierGroups().find(g=>g.id===activeSupplier);if(!selected)return;
- $('supplier-title').textContent=selected.name;$('purchase-add').hidden=selected.linked||!suppliers.some(s=>String(s.id)===selected.id);$('linked-note').hidden=!selected.linked;$('receipt-section').hidden=!selected.linked;
+ $('supplier-title').textContent=selected.name;$('purchase-add').hidden=selected.linked||!suppliers.some(s=>String(s.id)===selected.id);$('linked-note').hidden=!selected.linked;$('receipt-section').hidden=false;
  $('detail-balance').textContent=displayAmount(balance(selected));
  if(!$('from').value||!$('to').value||$('from').value>$('to').value){$('status').textContent='조회 기간을 확인해 주세요.';return}
  const query=$('search').value.trim().toLowerCase(),group=$('group').value;
  const shown=selected.rows.filter(r=>r.date>=$('from').value&&r.date<=$('to').value&&(!group||groupOf(r)===group)&&(!query||[r.supplierName,r.source==='butcher-sales'?'할라축산':'',r.itemName].join(' ').toLowerCase().includes(query))).sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.id)-Number(a.id));
 
- $('detail-total').textContent=money(sum(shown,r=>Number(r.amount||0)));$('detail-paid').textContent=selected.linked&&!funds?'—':money(sum(shown,paid));$('detail-due').textContent=selected.linked&&!funds?'—':money(sum(shown,due));
+ $('detail-total').textContent=money(sum(shown,r=>Number(r.amount||0)));$('detail-paid').textContent=!funds?'—':money(sum(shown,paid));$('detail-due').textContent=!funds?'—':money(sum(shown,due));
  const openDates=new Set([...$('rows').querySelectorAll('details[open]')].map(el=>el.dataset.date));
  $('rows').replaceChildren();let total=0;
  const days=new Map();
@@ -67,28 +67,28 @@ function render(){
    const row=el('article','','supplier-detail-row'),top=el('div','','line');
    top.append(el('strong',r.itemName||'—'),el('strong',money(r.amount)));row.append(top);
    row.append(el('small',groupOf(r)+' · '+Number(r.quantity||0).toLocaleString('ko-KR')+' '+(r.unit||'')+' × '+money(r.unitPrice)));
-   const bottom=el('div','','line');bottom.append(el('small','지불 '+(manual(r)||funds?money(paid(r)):'—')),el('small','미지급 '+(manual(r)||funds?money(due(r)):'—')));row.append(bottom);
-   if(manual(r)){const b=el('button','수정·지불','manual-edit');b.type='button';b.onclick=()=>openPurchase(r);row.append(b)}
+   const bottom=el('div','','line');bottom.append(el('small','지불 '+(funds?money(paid(r)):'—')),el('small','미지급 '+(funds?money(due(r)):'—')));row.append(bottom);
+   if(manual(r)){const linked=Boolean(funds&&paidFor(funds,r.id)>0);const b=el('button',linked?'자금관리에서 지불 취소 후 수정':'수정·지불','manual-edit');b.type='button';b.disabled=!funds||linked;b.onclick=()=>openPurchase(r);row.append(b)}
    wrap.append(row);
   }
   details.append(wrap);$('rows').append(details);
  }
 
  const history=$('purchase-receipts');history.replaceChildren();
- if(funds&&selected.linked){
+ if(funds){
  const accounts=new Map(funds.accounts.map(a=>[a.id,a]));
- const receipts=funds.entries.filter(e=>!e.cancelled_at&&e.linked_source==='butcher'&&e.date>=$('from').value&&e.date<=$('to').value);
+ const receipts=funds.entries.filter(e=>!e.cancelled_at&&(selected.linked?['butcher','butcher-payment'].includes(e.linked_source):e.linked_source==='supplier-payment'&&String(e.supplier_id)===selected.id)&&e.date>=$('from').value&&e.date<=$('to').value);
  for(const e of receipts){
   const row=el('article','','fund-row');
   const account=accounts.get(e.account_id)?.name||'결제수단 확인 필요';
   const name=el('div',account+' · '+(e.payment_method==='card'?'카드결제':e.payment_method==='cash'?'현금지불':'통장지불'));
-  name.append(el('small','정육점 '+(e.butcher_account||'수금')+(e.memo?' · '+e.memo:'')));
+  name.append(el('small',(selected.linked?'정육점 '+(e.butcher_account||'수금'):'자금관리에서 연결한 매입처 지불')+(e.memo?' · '+e.memo:'')));
   const amount=el('strong',money(e.amount));
   if(Number(e.discount_amount))amount.append(el('small','할인 '+money(e.discount_amount)));
   row.append(el('time',e.date),name,amount);history.append(row);
  }
- if(!receipts.length)history.append(el('p','조회 기간에 정육점 수금으로 반영된 지불내역이 없습니다.','fund-note'));
- }
+ if(!receipts.length)history.append(el('p','조회 기간에 자금관리와 연결된 지불내역이 없습니다.','fund-note'));
+ }else history.append(el('p','지불내역을 불러오는 중이거나 조회에 실패했습니다.','fund-note'));
  $('count').textContent=shown.length+'건';$('empty').hidden=shown.length>0;$('status').textContent='날짜별 매입내역입니다. 날짜를 누르면 상세가 펼쳐집니다.';
 }
 
@@ -103,7 +103,7 @@ try{
  for(const group of [...new Set(records.map(groupOf))].sort())$('group').add(new Option(group,group));
  await loadSuppliers();ready=true;render();
  try{funds=await loadFunds();render()}catch(error){$('status').textContent='지불정보를 불러오지 못했습니다. '+error.message};
- enableAllDates($('refresh'), $('from'), $('to'), () => records.filter(r=>!activeSupplier||keyOf(r)===activeSupplier).concat(!activeSupplier||activeSupplier==='halla-butcher'?(funds?.entries.filter(e => e.linked_source === 'butcher') || []):[]), render, [$('group'), $('search')]);
+ enableAllDates($('refresh'), $('from'), $('to'), () => records.filter(r=>!activeSupplier||keyOf(r)===activeSupplier).concat((funds?.entries.filter(e=>!e.cancelled_at&&(!activeSupplier?['butcher','butcher-payment','supplier-payment'].includes(e.linked_source):activeSupplier==='halla-butcher'?['butcher','butcher-payment'].includes(e.linked_source):e.linked_source==='supplier-payment'&&String(e.supplier_id)===activeSupplier))||[])), render, [$('group'), $('search')]);
 
 }catch{$('overview-status').textContent='식당 매입내역을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.'}
 
@@ -133,6 +133,7 @@ function calculate(){
 }
 function openPurchase(r=null){
  if(busy)return;
+ if(r&&(!funds||paidFor(funds,r.id)>0)){alert('자금관리에서 연결한 지불을 취소한 뒤 수정해 주세요.');return}
  editing=r;$('purchase-form').reset();$('purchase-error').textContent='';
  if(!suppliers.length&&!r){$('supplier-add').click();return}
  const select=$('purchase-supplier');select.replaceChildren(new Option('선택',''));

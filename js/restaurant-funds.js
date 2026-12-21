@@ -2,7 +2,7 @@ import {presetRange,monthRange} from './restaurant-period.js?v=period-01';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {requireLedgerSession,sessionIdentity} from './cloud-session.js?v=app-20261018-working-mobile-02';
-import {loadFunds,fundWrite,won,today,el,fillAccountSelect} from './restaurant-fund-api.js?v=receipt-sync-01';
+import {loadFunds,fundWrite,won,today,el,fillAccountSelect} from './restaurant-fund-api.js?v=bank-purchase-01';
 const $=id=>document.getElementById(id);let state,editing=null,accountId=null,entryId=null,busy=false;
 const kinds={in:'입금',out:'출금·카드사용',transfer:'계좌이체·카드대금 납부',purchase:'매입대금 지불'};
 $('fund-from').value=today().slice(0,7)+'-01';$('fund-to').value=today();
@@ -181,7 +181,7 @@ function renderRows(target,entries,accounts,ledger){
    if(e.to_account_id)name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+' → '+(accounts.get(e.to_account_id)?.name||'계좌')));
    else if(e.memo&&label!==e.memo&&label!=='입금'&&label!=='출금')name.append(el('small',label));
   }else name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+(e.to_account_id?' → '+(accounts.get(e.to_account_id)?.name||'계좌'):'')+(e.memo?' · '+e.memo:'')));
-  if(e.kind==='purchase')name.append(el('small',e.linked_source==='butcher'?'정육점 수금 자동 반영':'이전 지불 기록'));
+  if(e.kind==='purchase')name.append(el('small',e.linked_source==='butcher'?'정육점 수금 자동 반영':e.linked_source==='butcher-payment'?'정육점 수금 연동':e.linked_source==='supplier-payment'?'매입 미지급금 차감':'이전 지불 기록'));
   if(e.before_opening)name.append(el('small','시작일 이전 내역 · 현재 잔액에서 제외'));
   if(e.linked_source==='butcher'&&!e.account_id)name.append(el('small','결제수단 확인 필요 · 계좌 잔액에서 제외'));
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
@@ -574,13 +574,13 @@ async function save(form,errorId,action,data,dialog){
  finally{busy=false;for(const x of form.querySelectorAll('button'))x.disabled=false}
 }
 async function cancelEntry(e){
- if(busy||!confirm(e.kind==='purchase'?'이 지불을 삭제할까요? 식당 출금과 정육점 수금도 함께 취소됩니다.':e.date+' · '+won(e.amount)+' 거래를 삭제할까요? 잔액에 반영된 금액도 되돌립니다.'))return;
+ if(busy||!confirm(e.kind==='purchase'?(e.linked_source==='supplier-payment'?'이 지불을 삭제할까요? 출금과 매입 지불이 함께 취소됩니다.':'이 지불을 삭제할까요? 식당 출금과 정육점 수금도 함께 취소됩니다.'):e.date+' · '+won(e.amount)+' 거래를 삭제할까요? 잔액에 반영된 금액도 되돌립니다.'))return;
  busy=true;draw();try{state=await fundWrite('cancel',{id:e.id})}catch(error){busy=false;draw();$($('ledger-day').open?'day-error':'fund-status').textContent=error.message;return}busy=false;draw();
 }
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=detail-01');
+  const {startScan}=await import('./bank-scan.js?v=purchase-01');
   await startScan(state,next=>{state=next;draw()});
  }catch(e){alert('거래 인식 화면을 열 수 없습니다. '+e.message)}
 };

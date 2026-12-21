@@ -9,5 +9,7 @@ const assert=require('node:assert/strict');const vm=require('node:vm');
  await assert.rejects(vm.runInContext("fundWrite('post',{id:'different',amount:1})",context));assert.equal(calls,1);
  mode='ok';await vm.runInContext('loadFunds()',context);assert.equal(saved.size,0);assert.equal(calls,2);
  mode='reject';await assert.rejects(vm.runInContext("fundWrite('post',{id:'bad',amount:1})",context));assert.equal(saved.size,0);
+ mode='network';await assert.rejects(vm.runInContext("fundWrite('bank_purchase',{id:'purchase',kind:'purchase',amount:1})",context));assert.equal(saved.size,1);
+ mode='ok';await vm.runInContext('loadFunds()',context);assert.equal(saved.size,0);
  console.log('PASS: outstanding amount and durable same-request retry; distinct retry blocked; rejected request cleared.');
 })().catch(e=>{console.error(e);process.exit(1)});
