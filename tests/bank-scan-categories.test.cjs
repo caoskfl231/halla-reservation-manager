@@ -76,3 +76,68 @@ test('review UI has direction filters, safe bulk selection and final confirmatio
  assert.match(src,/r.code==='expense'\?await expense\(r,a,data\):await fundWrite\('post',data\)/);
  assert.match(src,/용도를 확인하지 않은 기타 입출금/);
 });
+
+test('direct item and detailed memo are retained in fund memo for other withdrawal and other ordinary categories',()=>{
+ const {bankScanItem,bankScanMemo}=require('../js/bank-scan-categories.js');
+ assert.equal(bankScanMemo({code:'out',detailItem:'  인건비  ',name:'테스트거래처',detailMemo:'12월분',memo:'스마트출금'}),'기타 출금 · 항목: 인건비 · 테스트거래처 · 12월분 · 스마트출금');
+ assert.equal(bankScanMemo({code:'in',detailItem:'운영자금',name:'테스트',memo:'전자금융'}),'기타 입금 · 항목: 운영자금 · 테스트 · 전자금융');
+ assert.equal(bankScanMemo({code:'out',detailItem:'  ',name:'테스트',memo:'스마트출금'}),'기타 출금 · 테스트 · 스마트출금');
+ assert.equal(bankScanItem({code:'expense',detailItem:'이전 선택의 항목'}),'');
+ assert.equal(bankScanMemo({code:'expense',detailItem:'이전 항목',expenseGroup:'보험료',expenseItem:'화재보험',name:'보험사',detailMemo:'12월분'}),'지출처 · 지출 등록 · 지출 구분: 보험료 · 항목: 화재보험 · 보험사 · 12월분');
+ assert.equal(bankScanItem({code:'out',detailItem:'가'.repeat(150)}).length,120);
+});
+
+test('expense group choices reflect restaurant group master, renamed groups, archived groups, legacy items and history',()=>{
+ const {expenseGroupChoices,expenseItemSuggestions}=require('../js/bank-scan-categories.js');
+ const saved=[
+  {source:'restaurant-expense-groups',name:'보험료',displayName:'보험·세금'},
+  {source:'restaurant-expense-groups',name:'소모품',archived:true},
+  {source:'other',name:'다른 사업장'}
+ ];
+ const items=[{group:'수선비',name:'설비 수리'},{group:'소모품',name:'세제'},{group:'삭제항목',name:'삭제',archived:true}];
+ const records=[{category:'expense',expenseGroup:'광고비',expenseItemName:'전단지'},{category:'expense',expenseGroup:'수선비',expenseItemName:'냉장고 수리'},{category:'sales',expenseGroup:'매출 전용'}];
+ const options=expenseGroupChoices(saved,items,records);
+ assert.ok(options.some(v=>v.name==='보험료'&&v.label==='보험·세금'));
+ for(const name of ['수수료','기타','수선비','광고비'])assert.ok(options.some(v=>v.name===name),name);
+ for(const name of ['소모품','삭제항목','다른 사업장','매출 전용'])assert.ok(!options.some(v=>v.name===name),name);
+ assert.deepEqual(expenseItemSuggestions('수선비',items,records),['냉장고 수리','설비 수리']);
+});
+
+test('new expense persists custom group, detail, counterparty, memo and linked payment; preserves known code when matching',()=>{
+ const {newScannedExpense}=require('../js/bank-scan-categories.js');
+ const row={date:'2026-12-21',name:'보험사',expenseGroup:'보험료',expenseItem:'12월 화재보험',detailMemo:'월 보험료',memo:'12:00:00 · 자동이체',amount:38900};
+ const payment={id:'test',amount:38900,account:'bank',kind:'bank'};
+ const result=newScannedExpense(row,{kind:'bank'},payment,[],[]);
+ assert.equal(result.expenseGroup,'보험료');
+ assert.equal(result.expenseItemName,'12월 화재보험');
+ assert.equal(result.itemName,'12월 화재보험');
+ assert.equal(result.supplierName,'보험사');
+ assert.equal(result.memo,'보험사 · 월 보험료 · 12:00:00 · 자동이체');
+ assert.equal(result.amount,38900);
+ assert.equal(result.category,'expense');
+ assert.deepEqual(result.expensePayments,[payment]);
+ assert.equal(result.paymentMethod,'계좌이체');
+ const known=newScannedExpense(row,{kind:'cash'},payment,[],[{group:'보험료',name:'12월 화재보험',code:'legacy-01'}]);
+ assert.equal(known.expenseItemCode,'legacy-01');
+ assert.equal(known.paymentMethod,'현금');
+ assert.throws(()=>newScannedExpense({...row,expenseGroup:''},{kind:'bank'},payment),/지출 구분/);
+ const groupOnly=newScannedExpense({...row,expenseItem:''},{kind:'bank'},payment,[{name:'보험료',label:'보험·세금'}]);
+ assert.equal(groupOnly.itemName,'보험·세금');
+});
+
+test('bank scan separates direct details, new expense categories and existing unpaid expense selection',()=>{
+ const src=fs.readFileSync('js/bank-scan.js','utf8');
+ assert.match(src,/class="wide scan-entry-item" hidden>항목/);
+ assert.match(src,/class="wide scan-detail" hidden>상세 메모/);
+ assert.match(src,/class="wide scan-expense-name" hidden>지출처명/);
+ assert.match(src,/class="wide scan-expense-group" hidden>지출 구분/);
+ assert.match(src,/class="wide scan-expense-item" hidden>세부 항목/);
+ assert.match(src,/setField\(entryItem,!!code&&code!=='expense'\)/);
+ assert.match(src,/setField\(expenseGroup,isNew,true\)/);
+ assert.match(src,/setField\(item,active&&!isNew,true\)/);
+ assert.match(src,/db.getCashflowGroups\(\)/);
+ assert.match(src,/memo:bankScanMemo\(r\)/);
+ assert.match(src,/db.addTransaction\(newScannedExpense\(r,a,pay,expenseGroups,items\)\)/);
+ assert.match(src,/기존 지출의 미결제액을 초과합니다/);
+ assert.match(src,/db.updateTransaction\(updated\)/);
+});

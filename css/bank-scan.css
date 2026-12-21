@@ -59,3 +59,6 @@
 .scan-row[data-duplicate=true]{border-color:#e6bc83;background:#fffaf2}
 #scan-empty{text-align:center;color:#51675a;padding:20px 0}
 .scan-category:has(+.scan-party[hidden]){grid-column:1/-1}
+
+#bank-scan .scan-row textarea{padding:9px;min-height:64px;resize:vertical;border:1px solid #c0d4c9;font-family:inherit;line-height:1.5}
+#bank-scan .scan-row .scan-entry-item-input,#bank-scan .scan-row .scan-expense-item-input,#bank-scan .scan-row .scan-expense-name-input,#bank-scan .scan-row .scan-expense-group-input{padding:9px}

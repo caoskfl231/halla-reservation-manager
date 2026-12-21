@@ -36,3 +36,46 @@ export function summarizeBankRows(rows){
   review:rows.filter(r=>!r.saved&&(!r.ready||r.confirmCategory)).length,
   inAmount:sum('in'),outAmount:sum('out'),selected:rows.filter(r=>r.selected&&!r.saved).length};
 }
+
+
+// A direct item and detail memo are stored in the existing fund memo so they
+// are visible in ledger history and remain editable in the normal fund editor.
+export function bankScanItem(row){
+ return row.code&&row.code!=='expense'?String(row.detailItem??'').trim().slice(0,120):'';
+}
+export function bankScanMemo(row){
+ const item=bankScanItem(row);
+ return [bankScanTypes[row.code],item?'항목: '+item:'',
+  row.code==='expense'&&row.expenseGroup?'지출 구분: '+row.expenseGroup:'',
+  row.code==='expense'&&row.expenseItem?'항목: '+row.expenseItem:'',
+  row.name,row.detailMemo,row.memo].filter(Boolean).join(' · ');
+}
+export const defaultExpenseGroups=['인건비','임대료','공과금','소모품','수수료','기타'];
+export function expenseGroupChoices(saved=[],items=[],records=[]){
+ const groups=saved.filter(row=>row.source==='restaurant-expense-groups');
+ const hidden=new Set(groups.filter(row=>row.archived).map(row=>row.name));
+ const names=[...defaultExpenseGroups,...groups.map(row=>row.name),
+  ...items.filter(row=>!row.archived).map(row=>row.group),
+  ...records.filter(row=>row.category==='expense').map(row=>row.expenseGroup||'기타')];
+ return [...new Set(names.filter(name=>name&&!hidden.has(name)))].sort((a,b)=>a.localeCompare(b,'ko'))
+  .map(name=>({name,label:groups.find(row=>row.name===name)?.displayName||name}));
+}
+export function expenseItemSuggestions(group,items=[],records=[]){
+ if(!group)return [];
+ const known=items.filter(v=>v.group===group&&!v.archived).map(v=>v.name);
+ const recorded=records.filter(r=>r.category==='expense'&&(r.expenseGroup||'기타')===group)
+  .map(r=>r.itemName||r.expenseItemName);
+ return [...new Set([...known,...recorded].filter(name=>name&&name.length<=120))].sort((a,b)=>a.localeCompare(b,'ko'));
+}
+export function newScannedExpense(row,account,payment,groups=[],items=[]){
+ const group=String(row.expenseGroup??'').trim();
+ if(!group)throw Error('지출 구분을 선택해 주세요.');
+ const label=groups.find(v=>v.name===group)?.label||group;
+ const detail=String(row.expenseItem??'').trim();
+ const known=items.find(v=>!v.archived&&v.group===group&&v.name===detail);
+ return {date:row.date,type:'expense',category:'expense',expenseGroup:group,
+  expenseItemCode:known?.code||'',expenseItemName:detail||label,
+  itemName:detail||label,supplierName:row.name,amount:row.amount,
+  paymentMethod:account.kind==='cash'?'현금':'계좌이체',expensePayments:[payment],
+  memo:[row.name,row.detailMemo,row.memo].filter(Boolean).join(' · '),source:'restaurant-expenses'};
+}
