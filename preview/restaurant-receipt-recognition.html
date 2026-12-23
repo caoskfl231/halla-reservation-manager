@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>할라식당 · 매입 자동 인식 테스트</title>
+<style>
+:root{color-scheme:light;--green:#155b42;--ink:#203a31;--sub:#63766e;--line:#dce5df;--paper:#fff;--bg:#f4f7f5;--red:#b64249}*{box-sizing:border-box}
+body{font-family:system-ui,"Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink);margin:0;background:var(--bg);font-size:15px;line-height:1.5}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.55}button,input,select,textarea{border:1px solid #cdd8d1;border-radius:10px;min-height:42px;background:white}button{padding:9px 16px;font-weight:650}button.primary{background:var(--green);color:#fff;border-color:var(--green)}button.soft{background:#edf5f0;color:var(--green);border-color:#dbe9e0}button.subtle{border:none;color:var(--green);padding:6px 10px;min-height:36px}button.danger{color:var(--red)}input,select,textarea{padding:9px 11px;min-width:0;width:100%}textarea{resize:vertical}label{display:grid;gap:5px;font-weight:650;font-size:14px}label input,label select,label textarea{font-weight:450}h1,h2,h3,p{margin:0}h1{font-size:24px}h2{font-size:20px}h3{font-size:16px}.small{font-size:13px;color:var(--sub)}.hidden,[hidden]{display:none!important}
+header{background:#fff;border-bottom:1px solid var(--line);padding:15px 20px}.bar{max-width:1000px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:12px}.tag{background:#fef3d9;color:#805c16;border-radius:999px;font-size:12px;font-weight:750;padding:5px 10px;white-space:nowrap}
+main{max-width:950px;margin:18px auto;padding:0 14px 32px;display:grid;gap:16px}.panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:21px;box-shadow:0 1px 2px #00000004}.notice{background:#fff8e6;border:1px solid #efdfb5;padding:12px 15px;border-radius:12px;color:#71561b;font-size:13px}.section-head,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}.section-head{margin-bottom:12px}.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}.metric{background:#edf4ef;border-radius:10px;padding:13px;color:var(--green);display:grid;gap:4px}.metric:nth-child(2){background:#edf2fb;color:#285b9d}.metric:nth-child(3){background:#fbefef;color:#ae4149}.metric span{font-size:13px}.metric strong{font-size:clamp(16px,2.4vw,24px);white-space:nowrap}.scan-launch{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:64px;font-size:18px;background:var(--green);color:white;border:0;border-radius:12px;margin:10px 0 20px}.scan-launch svg{width:24px;height:24px}.supplier{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 0;border-top:1px solid var(--line)}.supplier-icon{width:39px;height:39px;border-radius:50%;background:#e8f2eb;color:var(--green);display:grid;place-items:center;font-size:20px;font-weight:700;flex-shrink:0}.supplier .name{flex:1;font-size:17px;font-weight:700}.supplier strong{text-align:right;font-size:19px;white-space:nowrap}.supplier small{display:block;font-size:12px;color:var(--sub);font-weight:400}.funds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.fund{border:1px solid var(--line);padding:13px;border-radius:12px;display:grid;gap:4px}.fund strong{font-size:20px}.fund:last-child strong{color:var(--red)}
+dialog{border:1px solid #d2ddd5;border-radius:18px;padding:0;color:var(--ink);width:min(920px,calc(100% - 26px));max-height:94dvh;overflow:auto}dialog::backdrop{background:#14291f99}.modalhead{position:sticky;top:0;background:#fff;z-index:2;padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}.close{font-size:22px;border:0;min-height:38px;padding:2px 12px}.modalbody{padding:19px;display:grid;gap:17px}.step-title{font-size:18px;font-weight:750;margin-bottom:9px}.uploadbox{padding:18px;border:1px dashed #91aa9a;background:#f1f8f4;border-radius:13px;text-align:center;display:grid;gap:10px;justify-items:center}.uploadbox label{color:var(--green);font-size:17px;font-weight:750;cursor:pointer}.uploadbox input{border:0;background:transparent;max-width:390px}.preview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}.image-box{background:#f1f4f2;border-radius:12px;padding:8px;text-align:center;min-height:145px;display:grid;place-content:center;overflow:hidden}.image-box img{display:block;max-width:100%;max-height:330px;object-fit:contain;margin:auto;border-radius:5px}.source-text textarea{min-height:182px;font-size:13px;line-height:1.5}.samples{display:flex;gap:8px;flex-wrap:wrap}.samples button{flex:1;font-size:13px;min-width:140px}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1;min-width:120px}.status{padding:10px 13px;border-radius:9px;background:#edf5f0;color:#29553f;font-size:13px;white-space:pre-line}.status.error{background:#fff0f0;color:#a03139}.status.warn{background:#fff6df;color:#7a5b13}.form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.full{grid-column:1/-1}.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field-box{border:1px solid var(--line);border-radius:12px;padding:13px;display:grid;gap:11px}.field-box h3{margin-bottom:2px}.warning-list{margin:0;padding-left:20px;color:#785922;font-size:13px}.warnings{background:#fff7e3;border-radius:9px;padding:11px 12px}.data-row{display:grid;grid-template-columns:minmax(110px,1.5fr) minmax(85px,.8fr) minmax(58px,.55fr) minmax(55px,.5fr) minmax(85px,.8fr) minmax(95px,.9fr) 34px;gap:6px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.data-row input,.data-row select{font-size:13px;padding:7px 6px;min-height:40px}.data-row label{font-size:11px;font-weight:500;color:var(--sub);gap:3px}.data-row button{border:0;color:var(--red);padding:3px;min-width:30px;min-height:35px;align-self:end;font-size:20px}.data-row.bad{background:#fff4f4}.totalline{background:#f1f5f2;padding:10px 13px;border-radius:10px;display:grid;gap:6px}.totalline strong.good{color:var(--green)}.totalline strong.bad{color:var(--red)}.stickyfoot{position:sticky;bottom:0;background:white;border-top:1px solid var(--line);padding:13px 19px;display:flex;align-items:center;gap:9px;z-index:2}.stickyfoot button:last-child{flex:1}.history-row{padding:11px 0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto;gap:6px}.history-row small{display:block;color:var(--sub)}.history-row strong{color:var(--green)}.invalid{color:var(--red)}.document-hint{font-size:13px;color:var(--sub);line-height:1.55}.o-list{display:grid;gap:6px}.supplier-new{display:flex;gap:6px}.supplier-new input{flex:1}.supplier-new button{white-space:nowrap}.radio-cards{display:grid;gap:7px}.radio-label{display:flex;align-items:center;gap:9px;font-size:14px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer}.radio-label input{width:auto;min-height:0;accent-color:var(--green)}.radio-label span{display:grid;gap:2px}.radio-label:has(input:checked){border-color:var(--green);background:#eff6f1}
+@media(max-width:680px){main{padding:0 10px 20px;margin-top:10px}.panel{padding:16px}.modalbody{padding:14px}.modalhead{padding:12px 14px}.form-grid{grid-template-columns:1fr 1fr}.preview{grid-template-columns:1fr}.data-row{grid-template-columns:1fr 1fr 1fr;gap:8px;background:#f8faf8;padding:10px;border:1px solid var(--line);border-radius:11px;margin:8px 0}.data-row label:first-child{grid-column:span 2}.data-row button{justify-self:end;grid-column:3;min-height:35px}.funds{grid-template-columns:1fr}.fund{display:flex;align-items:center;justify-content:space-between}.metrics{gap:6px}.metric{padding:9px 7px}.metric span{font-size:11px}.metric strong{font-size:clamp(13px,3.4vw,19px)}.stickyfoot{padding:10px 14px}.image-box img{max-height:270px}}
+</style>
+</head>
+<body>
+<header><div class="bar"><h1>식당 매입내역</h1><span class="tag">테스트 전용</span></div></header>
+<main>
+ <p class="notice"><strong>실제 장부와 연결하지 않은 연습 화면입니다.</strong> 사진 인식과 등록 흐름을 테스트할 수 있으며 아래 모든 거래·잔액은 가상 데이터입니다.</p>
+ <section class="panel">
+  <div class="section-head"><h2>매입내역</h2><button class="subtle" id="reset">테스트 초기화</button></div>
+  <div class="metrics"><div class="metric"><span>매입 합계</span><strong id="sum-total">—</strong></div><div class="metric"><span>지불 합계</span><strong id="sum-paid">—</strong></div><div class="metric"><span>미지급금</span><strong id="sum-due">—</strong></div></div>
+  <button id="launch" class="scan-launch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8V4h4m8 0h4v4M4 16v4h4m8 0h4v-4M4 12h16"/></svg>영수증·거래명세서 인식</button>
+  <div class="section-head"><h2>매입처</h2><span class="small">가상 누적 미지급금</span></div>
+  <div id="suppliers"></div>
+ </section>
+ <section class="panel"><div class="section-head"><h2>자금관리 (가상)</h2></div><div class="funds" id="funds"></div><p class="small" style="margin-top:9px">카드 결제 시 카드 미결제금에 반영되며 통장 잔액은 바로 차감되지 않습니다.</p></section>
+ <section class="panel"><div class="section-head"><h2>테스트 등록내역</h2><span class="small" id="count">0건</span></div><div id="history"><p class="small">등록된 테스트 문서가 없습니다.</p></div></section>
+</main>
+<dialog id="scan-dialog">
+ <div class="modalhead"><div><h2>영수증·명세서 인식</h2><p class="small">확인 후 테스트 등록</p></div><button id="close" class="close" aria-label="닫기">×</button></div>
+ <div class="modalbody">
+  <section><div class="step-title">1. 사진 선택</div>
+   <div class="uploadbox"><label for="photo">사진 촬영 또는 파일 선택</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp,image/bmp,image/*" capture="environment"><span class="small">한 장씩 인식 · JPG, PNG, WEBP · 최대 15MB</span></div>
+   <div class="samples" style="margin-top:9px"><button id="sample-statement" class="soft">거래명세서 예제로 테스트</button><button id="sample-card" class="soft">카드영수증 예제로 테스트</button></div>
+  </section>
+  <div class="preview">
+   <div class="image-box" id="image-box"><span class="small">선택한 사진의 미리보기</span></div>
+   <div class="source-text">
+    <label for="ocr-text">인식한 원본 문자 (수정 가능)</label>
+    <textarea id="ocr-text" placeholder="사진 인식 후 글자가 표시됩니다. 인식 실패 시 거래 문자를 직접 붙여넣어 확인할 수 있습니다." rows="7"></textarea>
+    <div class="actions" style="margin-top:8px"><button class="primary" id="recognize" disabled>사진 인식하기</button><button class="soft" id="parse">문자 다시 구분</button></div>
+   </div>
+  </div>
+  <div id="ocr-status" class="status" role="status">사진을 선택하거나 예제 버튼을 눌러 주세요. 사진 인식은 브라우저 내에서 실행되며 최초 인식 시 인터넷 연결이 필요합니다.</div>
+  <section id="editor" hidden>
+   <div class="step-title">2. 인식 결과 확인</div>
+   <div id="warnings" class="warnings" hidden><ul id="warning-list" class="warning-list"></ul></div>
+   <div class="form-grid" style="margin-top:12px">
+    <label>문서 종류<select id="doc-type"><option value="unknown">직접 확인</option><option value="statement">거래명세서</option><option value="card">카드영수증</option><option value="cash">현금영수증</option></select></label>
+    <label>거래일<input type="date" id="doc-date"></label>
+    <label>문서 합계 (원)<input type="number" id="doc-total" min="1" step="1" inputmode="numeric"></label>
+    <label class="full">매입처<select id="supplier"></select><span class="small" id="supplier-detected"></span></label>
+    <div class="full supplier-new" id="supplier-new" hidden><input id="supplier-name" placeholder="신규 매입처명 (가상)" maxlength="100"><button id="supplier-add" class="soft">매입처 추가</button></div>
+    <label>공급가액 (원)<input type="number" id="doc-supply" min="0" step="1" placeholder="인식값 없음"></label>
+    <label>부가세 (원)<input type="number" id="doc-vat" min="0" step="1" placeholder="인식값 없음"></label>
+    <label>승인/문서번호<input id="doc-approval" maxlength="40" placeholder="있는 경우 입력"></label>
+   </div>
+   <div class="field-box" style="margin-top:14px">
+    <h3>등록 방식</h3>
+    <div class="radio-cards">
+     <label class="radio-label"><input type="radio" name="mode" value="purchase" checked><span><strong>신규 매입 등록 (미지급)</strong><small class="small">품목별 매입만 기록</small></span></label>
+     <label class="radio-label"><input type="radio" name="mode" value="purchase-paid"><span><strong>신규 매입 및 결제 등록</strong><small class="small">매입과 실제 결제를 함께 반영</small></span></label>
+     <label class="radio-label"><input type="radio" name="mode" value="payment"><span><strong>기존 매입 지불만 연결</strong><small class="small">동일한 매입을 중복 등록하지 않음</small></span></label>
+    </div>
+    <label id="target-label" hidden>기존 매입 선택<select id="target"></select><span id="target-hint" class="small"></span></label>
+    <div class="row2" id="payment-fields" hidden><label>결제수단<select id="payment-method"><option value="card">카드</option><option value="bank">계좌이체</option><option value="cash">현금</option></select></label><label>결제 장부<select id="payment-account"></select></label></div>
+   </div>
+   <div id="item-section" class="field-box" style="margin-top:14px">
+    <div class="line"><h3>품목별 인식 내역</h3><button id="add-row" class="subtle">＋ 품목 추가</button></div>
+    <div id="rows"></div>
+    <button id="add-vat" class="soft" hidden>부가세 차액 별도 항목으로 추가</button>
+    <div class="totalline"><div class="line"><span>품목 합계</span><strong id="row-sum">0원</strong></div><div class="line"><span>문서 합계와 차이</span><strong id="row-diff">0원</strong></div></div>
+   </div>
+   <p id="review-status" role="status" class="status warn" style="margin-top:12px">확인할 내용을 입력해 주세요.</p>
+  </section>
+ </div>
+ <div class="stickyfoot"><button id="cancel">닫기</button><button class="primary" id="save" disabled>확인 후 테스트 등록</button></div>
+</dialog>
+<script type="module" src="../js/restaurant-receipt-demo.js"></script>
+</body>
+</html>
