@@ -566,8 +566,11 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=new-purchase-payment-01');
-  await startScan(state,next=>{state=next;draw()});
+  const {startScan}=await import('./bank-scan.js?v=duplicate-review-01');
+  $('scan-result').hidden=true;
+  await startScan(state,next=>{state=next;draw()},count=>{
+   $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
+  });
  }catch(e){alert('거래 인식 화면을 열 수 없습니다. '+e.message)}
 };
 

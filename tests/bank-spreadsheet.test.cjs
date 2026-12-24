@@ -94,7 +94,7 @@ test('limits and integration keep photo OCR and confirmation/duplicate checks in
  assert.match(scan,/runOCR\(prepared\)/);
  assert.match(scan,/rows\.forEach\(addRow\)/);
  assert.match(scan,/duplicate\(seen,r,account\)/);
- assert.match(scan,/확인한 거래를 장부에 저장할까요/);
+ assert.match(scan,/선택한 거래를 장부에 저장하고 창을 닫을까요/);
 });
 test('classic Web Worker loads local SheetJS and parses the selected file without network access',async()=>{
  const vm=require('node:vm'),path=require('node:path');

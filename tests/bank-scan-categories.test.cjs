@@ -1,4 +1,5 @@
 const {test}=require('node:test');
+const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {classifyBankRow,codesForKind,summarizeBankRows,bankScanTypes}=require('../js/bank-scan-categories.js');
@@ -69,7 +70,7 @@ test('summary includes selections from other tabs; saved rows are not selected a
 test('review UI has direction filters, safe bulk selection and final confirmation; card receipt posts a normal deposit',()=>{
  const html=fs.readFileSync('restaurant-funds.html','utf8'),src=fs.readFileSync('js/bank-scan.js','utf8');
  for(const flow of ['all','in','out','review'])assert.match(html,new RegExp('data-flow="'+flow+'"'));
- assert.match(src,/eligible=Array.from\(list.children,row=>\(\{row,\.\.\.row.review\(\)\}\)\).filter\(r=>matchesFilter\(r\)&&r.ready&&!r.saved\)/);
+ assert.match(src,/eligible=reviewRows\(\).filter\(r=>matchesFilter\(r\)&&r.ready&&!r.saved\)/);
  assert.match(src,/ready:valid&&!same/);
  assert.match(src,/confirm\(message\)/);
  assert.match(src,/kind:move\?'transfer':r.kind/);
@@ -278,4 +279,91 @@ test('new purchase mode is an explicit choice with separate registration confirm
  assert.match(src,/setField\(purchaseGroup,active,purchaseRegistration.value==='new'\)/);
  assert.match(src,/if\(receiving\)purchaseRegistration.value='existing'/);
  assert.match(src,/구입|신규 매입 .*실제 매입과 지불로 동시에 등록합니다/);
+});
+
+function scanTestHarness(entries=[],failAt=0){
+ const vm=require('node:vm'),nodes=new Map(),writes=[],confirmations=[],completed=[];
+ let live={accounts:[{id:'bank1',name:'테스트 통장',kind:'bank'}],entries:[...entries]};
+ let fail=failAt;
+ function node(tag='',text=''){
+  return {tag,textContent:text,value:'',children:[],attrs:{},classList:{toggle(){}},open:false,
+   addEventListener(){},replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},
+   setAttribute(key,value){this.attrs[key]=value},focus(){},showModal(){this.open=true},close(){this.open=false;this.onclose?.()},
+   querySelectorAll(){return []},querySelector(){return this.children[0]}};
+ }
+ const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)}};
+ const src=fs.readFileSync('js/bank-scan.js','utf8').replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function').replace(/import\.meta\.url/g,'"file:///bank-scan.js"');
+ const c=vm.createContext({document,el:node,summarizeBankRows,won:n=>n+'원',confirm:m=>{confirmations.push(m);return true},
+  loadFunds:async()=>live,validatePurchaseBatch:()=>{},bankScanMemo:r=>r.name,bankScanItem:()=>'',isHallaSupplier:()=>false,hallaSupplier:'halla-butcher',
+  fundWrite:async(action,data)=>{if(fail&&writes.length+1===fail)throw Error('테스트 저장 실패');writes.push(data);live={...live,entries:[...live.entries,data]};return live;}});
+ vm.runInContext(src,c);
+ const $=id=>document.getElementById(id);
+ const makeRow=(id,amount,kind='out',selected=true,date='2026-12-24')=>{
+  const info={id,date,amount,kind,name:'테스트 거래',selected,saved:false,excluded:false,ready:true,confirmCategory:false,code:kind,partyId:null};
+  const row={info,review(){return {...info,duplicate:vm.runInContext('duplicate',c)(live.entries,info,'bank1')}},setDuplicate(reason){this.reason=reason;if(reason)info.selected=false},exclude(value){info.excluded=value;info.selected=false},select(value){info.selected=value},
+   read(){return info.selected?{...info,row}:undefined},done(){info.saved=true;info.selected=false},querySelector(){return {}},scrollIntoView(){}};
+  return row;
+ };
+ return {c,$,makeRow,writes,completed,confirmations,setLive:e=>{live={...live,entries:e}},allowWrites:()=>{fail=0},
+  async start(){c.snapshot=live;c.commit=()=>{};c.complete=n=>completed.push(n);await vm.runInContext('startScan(snapshot,commit,complete)',c);$('scan-account').value='bank1';}};
+}
+
+test('duplicate exclusion removes only candidates from this review, supports restoring, and never writes a deletion',async()=>{
+ const h=scanTestHarness([{id:'old',account_id:'bank1',date:'2026-12-24',kind:'out',amount:100},
+  {id:'cancelled',account_id:'bank1',date:'2026-12-24',kind:'out',amount:400,cancelled_at:'2026-12-24'}]);
+ await h.start();
+ const a=h.makeRow('a',100),b=h.makeRow('b',200),c=h.makeRow('c',200),d=h.makeRow('d',200,'in'),e=h.makeRow('e',400);
+ h.$('scan-list').children=[a,b,c,d,e];
+ vm.runInContext('updateCount()',h.c);
+ assert.equal(a.reason,'existing');assert.equal(c.reason,'file');assert.equal(d.reason,'');assert.equal(e.reason,'');
+ assert.equal(a.info.selected,false);assert.equal(c.info.selected,false);assert.equal(b.info.selected,true);
+ assert.equal(h.$('scan-exclude-duplicates').textContent,'중복 의심 2건 제외');
+ h.$('scan-exclude-duplicates').onclick();
+ assert.equal(a.info.excluded,true);assert.equal(c.info.excluded,true);assert.equal(b.info.excluded,false);
+ assert.equal(h.$('scan-in-total').textContent,'200원');assert.equal(h.$('scan-out-total').textContent,'600원');
+ assert.equal(h.writes.length,0);
+ h.$('scan-restore-duplicates').onclick();
+ assert.equal(a.info.excluded,false);assert.equal(c.info.excluded,false);assert.equal(a.info.selected,false);assert.equal(c.info.selected,false);
+ assert.equal(h.writes.length,0);
+});
+
+test('selected valid transactions save once and the dialog closes even if some unselected rows remain',async()=>{
+ const h=scanTestHarness();await h.start();
+ const a=h.makeRow('a',100),b=h.makeRow('b',200),c=h.makeRow('c',300,'out',false);
+ h.$('scan-list').children=[a,b,c];
+ await h.$('scan-save').onclick();
+ assert.deepEqual(h.writes.map(r=>r.id),['a','b']);
+ assert.deepEqual(h.completed,[2]);assert.equal(h.$('bank-scan').open,false);
+ assert.match(h.confirmations.at(-1),/선택하지 않거나 제외한 거래는 저장하지 않습니다/);
+});
+
+test('partial failure preserves the review and retry does not re-save the already saved row',async()=>{
+ const h=scanTestHarness([],2);await h.start();
+ const a=h.makeRow('a',100),b=h.makeRow('b',200);
+ h.$('scan-list').children=[a,b];
+ await h.$('scan-save').onclick();
+ assert.equal(h.$('bank-scan').open,true);assert.equal(a.info.saved,true);assert.equal(b.info.saved,false);
+ assert.match(h.$('scan-status').textContent,/1건 저장 후 중단/);
+ h.allowWrites();await h.$('scan-save').onclick();
+ assert.deepEqual(h.writes.map(r=>r.id),['a','b']);assert.equal(h.$('bank-scan').open,false);
+});
+
+test('duplicate found in the latest server snapshot blocks writes and is removable without touching stored records',async()=>{
+ const h=scanTestHarness();await h.start();
+ const a=h.makeRow('a',100),b=h.makeRow('b',200);h.$('scan-list').children=[a,b];
+ h.setLive([{id:'other-session',account_id:'bank1',date:a.info.date,kind:'out',amount:100}]);
+ // Model the actual row's preflight snapshot separately from the newest server response.
+ a.review=()=>({...a.info,duplicate:vm.runInContext('duplicate(scanEntries, {date:"2026-12-24",kind:"out",amount:100}, "bank1")',h.c)});
+ await h.$('scan-save').onclick();
+ assert.equal(h.writes.length,0);assert.equal(h.$('bank-scan').open,true);
+ assert.equal(a.reason,'existing');assert.equal(a.info.selected,false);
+ h.$('scan-exclude-duplicates').onclick();await h.$('scan-save').onclick();
+ assert.deepEqual(h.writes.map(r=>r.id),['b']);assert.equal(h.$('bank-scan').open,false);
+});
+
+test('duplicate controls stay in the fixed footer and completion appears outside the dialog',()=>{
+ const html=fs.readFileSync('restaurant-funds.html','utf8'),src=fs.readFileSync('js/restaurant-funds.js','utf8');
+ assert.match(html,/<footer><div id="scan-status"[^>]*><\/div><div id="scan-duplicate-actions" hidden>/);
+ assert.match(html,/<p id="scan-result" role="status" hidden>/);
+ assert.match(src,/count\+'건 거래 저장 완료'/);
 });
