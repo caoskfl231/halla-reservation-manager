@@ -86,7 +86,7 @@ function stage(review){
  $('scan-first').hidden=$('scan-run').hidden=review;
  $('scan-review').hidden=$('scan-save').hidden=!review;
  $('scan-title').textContent=review?'거래 확인':'거래 인식';
- $('scan-fields').scrollTop=0;
+ $('scan-scroll').scrollTop=0;
  flowFilter='all';updateCount();
  status.textContent='';
 }
