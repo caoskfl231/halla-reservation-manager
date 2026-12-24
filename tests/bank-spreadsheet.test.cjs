@@ -120,3 +120,11 @@ test('classic Web Worker loads local SheetJS and parses the selected file withou
  assert.equal(message.result.rows[0].amount,1200);
  assert.equal(message.result.rows[0].kind,'in');
 });
+
+test('reads transaction description and separate source category and item columns from XLSX',()=>{
+ const result=readBankSpreadsheet(XLSX,workbook([
+ ['거래일','거래처명','입금액','출금액','거래명세','분류','세부항목'],
+ ['2026-12-24','테스트 상점',0,10960,'12월 자동이체','소모품','세제']
+ ]),'bank.xlsx');
+ assert.deepEqual(result.rows,[{date:'2026-12-24',time:'',name:'테스트 상점',kind:'out',amount:10960,memo:'12월 자동이체',sourceCategory:'소모품',sourceItem:'세제'}]);
+});
