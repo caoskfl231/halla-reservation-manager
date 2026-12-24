@@ -24,3 +24,6 @@
 .restaurant-app .period-navigation [data-step]{grid-row:1;width:44px;height:44px;padding:0;border:0;background:transparent;color:#58645e;font:32px/1 system-ui;cursor:pointer}
 .period-navigation [data-step="-1"]{grid-column:1}.period-navigation [data-step="1"]{grid-column:3}.period-navigation [hidden],#fund-filter[hidden]{display:none!important}
 .restaurant-period-dialog [data-all]{grid-column:1/-1}.restaurant-period-dialog .period-presets [aria-pressed=true]{background:#265f42;color:white}
+
+.restaurant-app .restaurant-period-controls,.restaurant-app .period-navigation,.restaurant-app .restaurant-period-dialog,.restaurant-app .restaurant-period-trigger{touch-action:manipulation}
+@media(pointer:coarse){.restaurant-app .restaurant-period-dialog input[type=date]{font-size:16px}}
