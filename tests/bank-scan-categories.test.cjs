@@ -183,8 +183,47 @@ test('bank recognition confines scrolling to the middle region and keeps header 
  assert.match(html,/<div id="scan-scroll"[^>]*><fieldset id="scan-fields">/);
  assert.match(html,/<\/fieldset><\/div>\s*<footer><div id="scan-status"/);
  assert.match(css,/#bank-scan\{[^}]*overflow:hidden/);
- assert.match(css,/#bank-scan\[open\]\{display:grid;grid-template-rows:auto minmax\(0,1fr\) auto/);
+ assert.match(css,/#bank-scan\[open\]\{display:flex;flex-direction:column/);
  assert.match(css,/#scan-scroll\{[^}]*min-height:0[^}]*overflow-y:auto/);
  assert.match(scan,/\$\('scan-scroll'\)\.scrollTop=0/);
  assert.match(scan,/\['scan-fields','scan-save','scan-run','scan-close'\]/);
+});
+
+
+test('bank selection buttons work without a native select popup; card and archived accounts excluded',async()=>{
+ const vm=require('node:vm');
+ const nodes=new Map();
+ function node(tag='',text=''){
+  return {tag,textContent:text,value:'',children:[],attrs:{},classList:{toggle(){}},
+   addEventListener(){},replaceChildren(...children){this.children=children},
+   append(...children){this.children.push(...children)},
+   setAttribute(key,value){this.attrs[key]=value},
+   focus(){this.focused=true},querySelector(tag){return this.children.find(child=>child.tag===tag)}};
+ }
+ const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)}};
+ const src=fs.readFileSync('js/bank-scan.js','utf8')
+  .replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function')
+  .replace(/import\.meta\.url/g,'"file:///bank-scan.js"');
+ const context=vm.createContext({document,el:node});
+ vm.runInContext(src,context);
+ vm.runInContext(`books=[{id:'bank1',name:'테스트국민통장',kind:'bank'},{id:'bank2',name:'테스트신한통장',kind:'bank'},{id:'cash1',name:'테스트현금',kind:'cash'},{id:'card1',name:'카드',kind:'card'},{id:'archived1',name:'삭제 통장',kind:'bank',archived:true}];mountScanAccounts(books)`,context);
+ const choices=document.getElementById('scan-account-choices'),selected=document.getElementById('scan-account'),status=document.getElementById('scan-status');
+ assert.deepEqual(choices.children.map(b=>b.textContent),['테스트국민통장','테스트신한통장','테스트현금']);
+ assert.equal(selected.value,'');
+ await document.getElementById('scan-run').onclick();
+ assert.match(status.textContent,/장부를 선택하세요/);
+ choices.children[1].onclick();
+ assert.equal(selected.value,'bank2');
+ assert.equal(choices.children[1].attrs['aria-pressed'],'true');
+ assert.equal(choices.children[0].attrs['aria-pressed'],'false');
+ assert.equal(status.textContent,'');
+ await document.getElementById('scan-run').onclick();
+ assert.match(status.textContent,/파일을 선택하거나/);
+ choices.children[0].onclick();
+ assert.equal(selected.value,'bank1');
+ assert.equal(choices.children[1].attrs['aria-pressed'],'false');
+ vm.runInContext('busy=true',context);
+ choices.children[2].onclick();
+ assert.equal(selected.value,'bank1');
+ assert.match(fs.readFileSync('restaurant-funds.html','utf8'),/<div id="scan-account-choices" role="group"[^>]*><\/div><input type="hidden" id="scan-account">/);
 });

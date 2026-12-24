@@ -83,6 +83,7 @@ function lock(value){
  for(const key of ['scan-fields','scan-save','scan-run','scan-close'])$(key).disabled=value;
 }
 function stage(review){
+ dialog.classList.toggle('scan-reviewing',review);
  $('scan-first').hidden=$('scan-run').hidden=review;
  $('scan-review').hidden=$('scan-save').hidden=!review;
  $('scan-title').textContent=review?'거래 확인':'거래 인식';
@@ -118,7 +119,7 @@ function prepare(selected,text=''){
 $('scan-run').onclick=async()=>{
  if(busy)return;
  const account=books.find(a=>a.id===$('scan-account').value);
- if(!account){status.textContent='장부를 선택하세요.';return}
+ if(!account){status.textContent='위 장부 버튼을 눌러 거래를 가져올 장부를 선택하세요.';$('scan-account-choices').querySelector('button')?.focus();return}
  if(!files.length&&!pasted){status.textContent='파일을 선택하거나 거래내역을 붙여넣으세요.';return}
  lock(true);status.textContent='거래내역을 인식하고 있습니다…';
  try{
@@ -462,13 +463,34 @@ async function loadChoices(){
   return '거래처를 불러오지 못했습니다. 지출 등록은 다시 시도해 주세요.';
  }
 }
+// A native select popup can fail to open inside some embedded browsers.
+ // Use ordinary, visible buttons and keep the selected ledger as a single value.
+function mountScanAccounts(accounts){
+ const choices=$('scan-account-choices'),selected=$('scan-account');
+ const buttons=[];
+ selected.value='';
+ choices.replaceChildren();
+ for(const a of accounts.filter(a=>!a.archived&&a.kind!=='card')){
+  const button=el('button',a.name);
+  button.type='button';
+  button.setAttribute('aria-pressed','false');
+  button.onclick=()=>{
+   if(busy)return;
+   selected.value=String(a.id);
+   for(const candidate of buttons)candidate.setAttribute('aria-pressed',String(candidate===button));
+   status.textContent='';
+  };
+  buttons.push(button);choices.append(button);
+ }
+ if(!buttons.length)choices.append(el('p','등록된 통장 또는 현금 장부가 없습니다.'));
+}
 export async function startScan(snapshot,commit){
  if(dialog.open||busy)return;
  fundState=snapshot;
  books=snapshot.accounts.filter(a=>!a.archived);
  scanEntries=snapshot.entries||[];
- fillAccountSelect($('scan-account'),books.filter(a=>a.kind!=='card'));
- list.replaceChildren();stage(false);prepare([]);dialog.showModal();
+ mountScanAccounts(books);
+ lock(false);list.replaceChildren();stage(false);prepare([]);dialog.showModal();
  $('scan-save').onclick=async()=>{
   if(busy)return;
   let done=0;
