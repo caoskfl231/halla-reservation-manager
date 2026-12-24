@@ -71,3 +71,9 @@
 #bank-scan .scan-row .scan-entry-item-input,#bank-scan .scan-row .scan-expense-item-input,#bank-scan .scan-row .scan-expense-name-input,#bank-scan .scan-row .scan-expense-group-input,#bank-scan .scan-row .scan-purchase-group-input,#bank-scan .scan-row .scan-purchase-item-input{padding:9px}
 
 .scan-purchase-balance:not([hidden]){padding:10px 12px;border-radius:8px;background:#e4f1e9;color:#16583f;font-size:14px;line-height:1.5;font-weight:600}
+
+#scan-duplicate-actions:not([hidden]){display:flex;gap:6px;margin:0 0 8px;flex-wrap:wrap}
+#bank-scan #scan-duplicate-actions button{flex:1 1 130px;min-height:38px;font-size:14px;padding:6px 8px;background:#fff;border:1px solid #d7bb8c;color:#875315}
+#bank-scan #scan-restore-duplicates{border-color:#adcbbc;color:#14633e}
+#bank-scan #scan-duplicate-actions button:disabled{opacity:.5}
+#scan-result:not([hidden]){margin:6px 0 10px;padding:9px 12px;border-radius:8px;background:#e4f1e9;color:#16583f;text-align:center;font-size:14px}
