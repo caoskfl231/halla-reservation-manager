@@ -1,6 +1,6 @@
 import {won,today,el,fillAccountSelect,loadFunds,fundWrite} from './restaurant-fund-api.js?v=bank-purchase-01';
 import {bankScanTypes as types,bankScanCategories as categories,codesForKind,bankScanMetadata,bankScanDescription,normalizedParty,summarizeBankRows,bankScanItem,bankScanMemo,expenseGroupChoices,expenseItemSuggestions,newScannedExpense,defaultExpenseItems} from './bank-scan-categories.js?v=6';
-import {hallaSupplier,isHallaSupplier,purchaseChoices,purchaseDue,purchasePayload,validatePurchaseBatch,purchaseGroupChoices,purchaseItemSuggestions,purchaseScanMetadata} from './restaurant-bank-purchase.js?v=2';
+import {hallaSupplier,isHallaSupplier,purchaseChoices,purchaseDue,purchasePayload,validatePurchaseBatch,purchaseGroupChoices,purchaseItemSuggestions,purchaseScanMetadata} from './restaurant-bank-purchase.js?v=3';
 const $=id=>document.getElementById(id);
 const dialog=$('bank-scan'), list=$('scan-list'), status=$('scan-status');
 let busy=false,db,fundState,parties=[],items=[],books=[],transactions=[],expenseGroups=[],archivedExpenseGroups=new Set(),scanEntries=[],flowFilter='all';
@@ -193,6 +193,7 @@ function addRow(r){
  <label class="scan-party"><span>거래처</span><select></select></label>
  <label class="wide scan-expense-name" hidden>지출처명<input class="scan-expense-name-input" type="text" maxlength="160" placeholder="예: 보험사, 거래처명" disabled></label>
  <label class="wide scan-entry-item" hidden>항목<input class="scan-entry-item-input" type="text" maxlength="120" placeholder="예: 인건비, 식자재비, 수리비" disabled></label>
+ <label class="wide scan-purchase-registration" hidden>매입 등록 방식<select class="scan-purchase-registration-select" disabled><option value="existing">기존 매입 미지급금 지불</option><option value="new">신규 매입·지불 동시 등록</option></select></label>
  <label class="wide scan-purchase-group" hidden>매입 구분<select class="scan-purchase-group-select" disabled></select></label>
  <label class="wide scan-purchase-group-custom" hidden>매입 구분 직접 입력<input class="scan-purchase-group-input" type="text" maxlength="60" placeholder="예: 식재료" disabled></label>
  <label class="wide scan-purchase-item" hidden>세부 항목<input class="scan-purchase-item-input" type="text" maxlength="120" placeholder="예: 소주, 생수, 양파" disabled><datalist class="scan-purchase-item-suggestions"></datalist></label>
@@ -213,6 +214,7 @@ function addRow(r){
  const [check,date,amount,name,memo]=row.querySelectorAll('.scan-check input,.scan-edit input');
  const type=row.querySelector('.scan-category select'),party=row.querySelector('.scan-party select'),kind=row.querySelector('.scan-edit select');
  const expenseName=row.querySelector('.scan-expense-name-input'),entryItem=row.querySelector('.scan-entry-item-input');
+ const purchaseRegistration=row.querySelector('.scan-purchase-registration-select');
  const purchaseGroup=row.querySelector('.scan-purchase-group-select'),customPurchaseGroup=row.querySelector('.scan-purchase-group-input'),purchaseItem=row.querySelector('.scan-purchase-item-input');
  const purchaseSuggestions=row.querySelector('.scan-purchase-item-suggestions');
  const expenseMode=row.querySelector('.scan-expense-mode-select'),expenseGroup=row.querySelector('.scan-expense-group-select');
@@ -291,7 +293,10 @@ function addRow(r){
  }
  function refreshPurchaseFields(autofill=false){
   const active=type.value==='purchase';
-  setField(purchaseGroup,active);
+  const receiving=parties[party.value]?.id===hallaSupplier;
+  if(receiving)purchaseRegistration.value='existing';
+  setField(purchaseRegistration,active&&!receiving);
+  setField(purchaseGroup,active,purchaseRegistration.value==='new');
   setField(purchaseItem,active);
   if(active&&autofill){
    const proposed=purchaseScanMetadata({...r,name:original,memo:memo.value},
@@ -302,6 +307,7 @@ function addRow(r){
   setField(customPurchaseGroup,active&&purchaseGroup.value===directGroup,true);
   if(active)purchaseSuggestions.replaceChildren(...purchaseItemSuggestions(chosenPurchaseGroup(),transactions,scanEntries,parties[party.value]?.id).map(v=>new Option(v,v)));
  }
+ purchaseRegistration.onchange=()=>{refreshPurchaseFields();refreshPurchase();mark()};
  purchaseGroup.onchange=()=>{purchaseGroupEdited=true;refreshPurchaseFields(true);mark()};
  customPurchaseGroup.oninput=()=>{refreshPurchaseFields();updateCount()};
  customPurchaseGroup.onchange=()=>mark();
@@ -320,10 +326,11 @@ function addRow(r){
    if([...butcherAccount.options].some(o=>o.value===prior))butcherAccount.value=prior;
   }
   if(active){
+   const isNew=!receiving&&purchaseRegistration.value==='new';
    const due=purchaseDue(fundState,transactions,sid,date.value);
    const left=due-Number(amount.value||0);
-   purchaseBalance.textContent=!sid?'등록된 매입처를 선택해 주세요.':!due?'해당 날짜까지 미지급금이 없습니다. 매입내역 또는 이전 지불을 확인해 주세요.':'미지급금 '+won(due)+' · 지불 후 '+won(Math.max(0,left))+' (오래된 매입부터 차감)';
-   amount.setCustomValidity(sid&&left<0?'지불액이 미지급금을 초과합니다.':'');
+   purchaseBalance.textContent=!sid?'등록된 매입처를 선택해 주세요.':isNew?'신규 매입 '+won(amount.value)+' · 지불 '+won(amount.value)+' · 신규 매입 미지급금 0원. 기존 미지급금은 변경하지 않습니다.':left<0&&!receiving?'기존 미지급금 '+won(due)+' · 실제 신규 매입이라면 신규 매입·지불 동시 등록을 선택해 주세요.':'미지급금 '+won(due)+' · 지불 후 '+won(Math.max(0,left))+' (오래된 매입부터 차감)';
+   amount.setCustomValidity(sid&&!isNew&&left<0?'지불액이 미지급금을 초과합니다. 신규 매입이면 매입 등록 방식을 변경해 주세요.':'');
    party.setCustomValidity(!sid?'등록된 매입처를 선택해 주세요.':'');
   }else{amount.setCustomValidity('');party.setCustomValidity('')}
  }
@@ -351,12 +358,12 @@ function addRow(r){
    if(matches.length===1)party.value=String(matches[0]);
    else if(code!=='purchase'&&name.value.trim())party.value='manual';
   }
-  refreshPurchase();refreshPurchaseFields(true);
+  refreshPurchaseFields(true);refreshPurchase();
  }
  party.onchange=()=>{
   if(parties[party.value])name.value=parties[party.value].name;
   else name.value=original;
-  expenseName.value=name.value;caption();refreshPurchase();refreshPurchaseFields(true);mark();
+  expenseName.value=name.value;caption();refreshPurchaseFields(true);refreshPurchase();mark();
  };
  let original=name.value;
  name.oninput=()=>{original=name.value;syncDescription();refreshPurchaseFields(true);expenseName.value=name.value;if(categories[type.value]&&type.value!=='purchase')party.value=name.value.trim()?'manual':'';caption();updateCount()};
@@ -422,9 +429,14 @@ function addRow(r){
   const isExpense=type.value==='expense';
   const newExpense=isExpense&&expenseMode.value==='new';
   if(!name.value.trim()){if(isExpense)expenseName.focus();else{details.open=true;name.focus()}throw Error('거래처를 확인하세요.')}
-  if(type.value==='purchase'&&(!p?.id||Number(amount.value)>purchaseDue(fundState,transactions,String(p.id),date.value)))throw Error('매입처 및 미지급금을 확인해 주세요.');
+  if(type.value==='purchase'){
+   if(!p?.id)throw Error('매입처를 선택해 주세요.');
+   if(purchaseRegistration.value==='new'){
+    if(p.id===hallaSupplier||!chosenPurchaseGroup())throw Error('신규 매입처 및 매입 구분을 확인해 주세요.');
+   }else if(Number(amount.value)>purchaseDue(fundState,transactions,String(p.id),date.value))throw Error('기존 매입 미지급금을 확인하거나 신규 매입·지불 동시 등록을 선택해 주세요.');
+  }
   const oldExpense=isExpense&&!newExpense?transactions[Number(item.value.split(':')[1])]:null;
-  return {row,id,kind:kind.value,code:type.value,amount:Number(amount.value),date:date.value,name:name.value.trim(),partyId:p?.id||null,butcherAccount:butcherAccount.value,memo:memo.value.trim(),item:isExpense&&expenseMode.value==='old'?item.value:'',detailItem:recordedItem,purchaseGroup:type.value==='purchase'?chosenPurchaseGroup():'',detailMemo:detailMemo.value.trim(),expenseMode:isExpense?expenseMode.value:'',expenseGroup:newExpense?chosenGroup():oldExpense?.expenseGroup||'',expenseItem:newExpense?expenseItem.value.trim():oldExpense?.itemName||oldExpense?.expenseItemName||'',sourceCategory:r.sourceCategory||'',other:other.value,confirmCategory};
+  return {row,id,kind:kind.value,code:type.value,amount:Number(amount.value),date:date.value,name:name.value.trim(),partyId:p?.id||null,butcherAccount:butcherAccount.value,memo:memo.value.trim(),item:isExpense&&expenseMode.value==='old'?item.value:'',detailItem:recordedItem,purchaseGroup:type.value==='purchase'?chosenPurchaseGroup():'',purchaseRegistration:type.value==='purchase'?purchaseRegistration.value:'',detailMemo:detailMemo.value.trim(),expenseMode:isExpense?expenseMode.value:'',expenseGroup:newExpense?chosenGroup():oldExpense?.expenseGroup||'',expenseItem:newExpense?expenseItem.value.trim():oldExpense?.itemName||oldExpense?.expenseItemName||'',sourceCategory:r.sourceCategory||'',other:other.value,confirmCategory};
  };
  row.done=()=>{alreadySaved=true;check.checked=false;for(const field of row.querySelectorAll('input,select,textarea,button'))field.disabled=true;note.textContent='저장 완료';row.classList.add('saved');updateCount()};
  list.append(row);
@@ -546,9 +558,11 @@ export async function startScan(snapshot,commit){
    validatePurchaseBatch(rows,current,transactions);
    const sum=kind=>won(rows.filter(r=>r.kind===kind).reduce((n,r)=>n+r.amount,0));
    const unknown=rows.filter(r=>r.confirmCategory).length;
+   const newPurchases=rows.filter(r=>r.code==='purchase'&&r.purchaseRegistration==='new');
    const message=a.name+' · '+rows.length+'건\n입금 '+sum('in')+' / 출금 '+sum('out')+
     (unknown?'\n용도를 확인하지 않은 기타 입출금 '+unknown+'건은 자금 장부에만 반영됩니다.':'')+
-    (rows.some(r=>r.code==='purchase')?'\n매입처 지불은 출금과 미지급금에 동시에 반영됩니다. 할라축산은 정육점 수금도 등록됩니다.':'')+
+    (rows.some(r=>r.code==='purchase'&&r.purchaseRegistration!=='new')?'\n기존 매입처 지불은 미지급금에서 차감됩니다. 할라축산은 정육점 수금도 등록됩니다.':'')+
+    (newPurchases.length?'\n신규 매입 '+newPurchases.length+'건 '+won(newPurchases.reduce((sum,r)=>sum+r.amount,0))+'을 실제 매입과 지불로 동시에 등록합니다. 기존 매입내역과 중복되지 않는지 확인하세요.':'')+
     '\n확인한 거래를 장부에 저장할까요?';
    if(!confirm(message)){status.textContent='저장하지 않았습니다.';return}
    for(const r of [...rows].sort((a,b)=>a.date.localeCompare(b.date))){
