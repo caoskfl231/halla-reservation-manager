@@ -81,6 +81,7 @@ function readSpreadsheet(file){
 function lock(value){
  busy=value;
  for(const key of ['scan-fields','scan-save','scan-run','scan-close'])$(key).disabled=value;
+ for(const key of ['scan-exclude-duplicates','scan-restore-duplicates'])$(key).disabled=value;
 }
 function stage(review){
  dialog.classList.toggle('scan-reviewing',review);
@@ -144,20 +145,43 @@ $('scan-run').onclick=async()=>{
    if(sheetInfo.skipped)notices.push('날짜를 읽지 못한 '+sheetInfo.skipped+'행 제외');
    if(sheetInfo.unrecognizedSheets)notices.push('거래 표로 인식하지 못한 시트 '+sheetInfo.unrecognizedSheets+'개 제외');
   }
-  const initial=Array.from(list.children,row=>row.review());
+  const initial=reviewRows();
   const duplicateCount=initial.filter(r=>r.duplicate).length;
-  if(duplicateCount)notices.push('기존 거래 중복 의심 '+duplicateCount+'건');
+  if(duplicateCount)notices.push('중복 의심 '+duplicateCount+'건은 선택 제외됨');
   if(warning)notices.push(warning);
   status.textContent=notices.join(' · ');
  }catch(e){status.textContent=e.message}finally{lock(false);updateCount()}
 };
 $('scan-back').onclick=()=>{if(canClose()){list.replaceChildren();stage(false)}};
+// Date, amount and direction are a conservative duplicate warning, not proof.
+// A statement may contain two genuine equal-value transactions: never delete a stored entry.
+function reviewRows(){
+ const seen=new Set();
+ return Array.from(list.children,row=>{
+  const info=row.review();
+  if(info.saved||info.excluded)return {row,...info};
+  const key=info.date&&info.kind&&info.amount>0?JSON.stringify([info.date,info.kind,info.amount]):null;
+  const fileDuplicate=!!key&&seen.has(key);
+  if(key&&!info.duplicate)seen.add(key);
+  const reason=info.duplicate?'existing':fileDuplicate?'file':'';
+  row.setDuplicate(reason);
+  return {row,...info,duplicate:!!reason,ready:info.ready&&!reason,selected:info.selected&&!reason};
+ });
+}
 function matchesFilter(info){
- return flowFilter==='all'||(flowFilter==='review'?!info.saved&&(!info.ready||info.confirmCategory):info.kind===flowFilter);
+ return !info.excluded&&(flowFilter==='all'||(flowFilter==='review'?!info.saved&&(!info.ready||info.confirmCategory):info.kind===flowFilter));
 }
 function updateCount(){
- const rows=Array.from(list.children,row=>({row,...row.review()}));
- const summary=summarizeBankRows(rows);
+ const rows=reviewRows();
+ const summary=summarizeBankRows(rows.filter(r=>!r.excluded));
+ const duplicates=rows.filter(r=>r.duplicate&&!r.saved&&!r.excluded).length;
+ const excluded=rows.filter(r=>r.excluded).length;
+ $('scan-duplicate-actions').hidden=!duplicates&&!excluded;
+ const exclude=$('scan-exclude-duplicates'),restore=$('scan-restore-duplicates');
+ exclude.hidden=!duplicates;exclude.disabled=busy||!duplicates;
+ exclude.textContent='중복 의심 '+duplicates+'건 제외';
+ restore.hidden=!excluded;restore.disabled=busy||!excluded;
+ restore.textContent='제외 '+excluded+'건 복원';
  $('scan-in-total').textContent=won(summary.inAmount);$('scan-out-total').textContent=won(summary.outAmount);
  const counts={all:summary.total,in:summary.in,out:summary.out,review:summary.review};
  for(const button of $('scan-filters').querySelectorAll('button')){
@@ -181,10 +205,26 @@ $('scan-filters').onclick=e=>{
 };
 $('scan-select-all').onclick=()=>{
  if(busy)return;
- const eligible=Array.from(list.children,row=>({row,...row.review()})).filter(r=>matchesFilter(r)&&r.ready&&!r.saved);
+ const eligible=reviewRows().filter(r=>matchesFilter(r)&&r.ready&&!r.saved);
  if(!eligible.length)return;
  const select=!eligible.every(r=>r.selected);
  eligible.forEach(r=>r.row.select(select));updateCount();
+};
+$('scan-exclude-duplicates').onclick=()=>{
+ if(busy)return;
+ const suspects=reviewRows().filter(r=>r.duplicate&&!r.excluded&&!r.saved);
+ if(!suspects.length)return;
+ if(!confirm('중복 의심 '+suspects.length+'건을 이번 인식 목록에서 제외할까요?\n같은 날짜·금액 거래가 실제로 여러 건일 수도 있습니다. 기존 장부 데이터는 삭제되지 않으며, 저장 전 제외 내역을 복원할 수 있습니다.'))return;
+ suspects.forEach(r=>r.row.exclude(true));
+ flowFilter='all';updateCount();
+ status.textContent='중복 의심 '+suspects.length+'건 제외 완료 · 나머지 거래를 확인해 저장하세요.';
+};
+$('scan-restore-duplicates').onclick=()=>{
+ if(busy)return;
+ const excluded=reviewRows().filter(r=>r.excluded);
+ excluded.forEach(r=>r.row.exclude(false));
+ flowFilter='all';updateCount();
+ status.textContent=excluded.length+'건 복원 · 중복 의심 거래는 선택 해제 상태입니다.';
 };
 function addRow(r){
  const row=el('article','','scan-row');
@@ -237,7 +277,7 @@ function addRow(r){
  purchaseGroup.add(new Option('직접 입력',directGroup));
  purchaseSuggestions.id='scan-purchase-items-'+id;purchaseItem.setAttribute('list',purchaseSuggestions.id);
  let purchaseGroupEdited=false,purchaseItemEdited=false;
- let confirmCategory=false,suggestion='',alreadySaved=false,descriptionEdited=false;
+ let confirmCategory=false,suggestion='',alreadySaved=false,descriptionEdited=false,excluded=false;
  function syncDescription(){
   if(!descriptionEdited)detailMemo.value=bankScanDescription({name:original,memo:memo.value});
  }
@@ -405,19 +445,24 @@ function addRow(r){
  details.open=!kind.value||!amount.value||!date.value||!date.checkValidity()||!name.value;
  row.review=()=>{
   const info={date:date.value,kind:kind.value,amount:Number(amount.value),name:name.value.trim(),
-   selected:check.checked,saved:alreadySaved,confirmCategory};
-  if(alreadySaved)return {...info,ready:false,duplicate:false};
+   selected:check.checked,saved:alreadySaved,excluded,confirmCategory};
+  if(alreadySaved||excluded)return {...info,ready:false,duplicate:false};
   refreshPurchase();
   if(type.value==='purchase'&&parties[party.value]?.id===hallaSupplier)info.name='할라축산';
   const same=!!(info.date&&info.kind&&info.amount&&duplicate(scanEntries,info,$('scan-account').value));
   const valid=!!type.value&&!!info.name&&Array.from(row.querySelectorAll('input,select,textarea')).every(field=>field.disabled||field.validity.valid);
-  row.dataset.duplicate=String(same);
-  note.textContent=same?'중복 의심 · 같은 날짜·금액의 기존 거래가 있습니다.':date.min&&date.value&&date.value<date.min?'장부 시작일 이전 거래 · 계좌 시작일을 확인해 주세요.':'';
   return {...info,ready:valid&&!same,duplicate:same};
  };
- row.select=value=>{check.checked=value;};
+ row.setDuplicate=reason=>{
+  row.dataset.duplicate=String(!!reason);
+  check.disabled=!!reason||alreadySaved||excluded;
+  if(reason)check.checked=false;
+  note.textContent=reason==='existing'?'중복 의심 · 같은 날짜·금액의 기존 거래가 있습니다.':reason==='file'?'중복 의심 · 같은 파일에 동일 날짜·금액의 거래가 있습니다.':date.min&&date.value&&date.value<date.min?'장부 시작일 이전 거래 · 계좌 시작일을 확인해 주세요.':'';
+ };
+ row.select=value=>{if(!check.disabled)check.checked=value;};
+ row.exclude=value=>{excluded=value;check.checked=false;check.disabled=value;row.classList.toggle('excluded',value);};
  row.read=()=>{
-  if(!check.checked||check.disabled)return;
+  if(!check.checked||check.disabled||excluded)return;
   if(row.review().duplicate){flowFilter='all';updateCount();row.scrollIntoView({block:'center'});throw Error('중복 의심 거래를 비교하고 선택을 해제해 주세요.');}
   for(const field of row.querySelectorAll('input,select,textarea'))if(!field.checkValidity()){
    flowFilter='all';updateCount();row.scrollIntoView({block:'center'});
@@ -527,7 +572,7 @@ function mountScanAccounts(accounts){
  }
  if(!buttons.length)choices.append(el('p','등록된 통장 또는 현금 장부가 없습니다.'));
 }
-export async function startScan(snapshot,commit){
+export async function startScan(snapshot,commit,complete=()=>{}){
  if(dialog.open||busy)return;
  fundState=snapshot;
  books=snapshot.accounts.filter(a=>!a.archived);
@@ -536,22 +581,23 @@ export async function startScan(snapshot,commit){
  lock(false);list.replaceChildren();stage(false);prepare([]);dialog.showModal();
  $('scan-save').onclick=async()=>{
   if(busy)return;
-  let done=0;
+  let done=0,success=false;
   try{
    const account=$('scan-account').value,a=books.find(v=>v.id===account);
    if(!a)throw Error('거래를 가져올 통장을 선택하세요.');
-   const rows=Array.from(list.children,row=>row.read()).filter(Boolean);
+   const reviews=reviewRows();
+   const rows=reviews.filter(r=>r.selected&&!r.saved&&!r.excluded).map(r=>r.row.read()).filter(Boolean);
    if(!rows.length)throw Error('등록할 거래에 체크하세요.');
    lock(true);status.textContent='중복 확인 중…';
    let current=await loadFunds();fundState=current;commit(current);
    scanEntries=current.entries||[];updateCount();
-   const seen=[...current.entries];
+   const seen=[...(current.entries||[])];
    for(const r of rows){
     if(duplicate(seen,r,account)){
      flowFilter='all';updateCount();
      r.row.querySelector('small.wide').textContent='중복 의심 · 기존 거래와 비교해 주세요.';
      r.row.scrollIntoView({block:'center'});
-     throw Error(r.date+' '+r.name+' '+won(r.amount)+' · 같은 날짜와 금액의 거래가 있습니다. 중복 여부를 확인하고 선택을 해제하세요.');
+     throw Error(r.date+' '+r.name+' '+won(r.amount)+' · 새로 발견된 중복 의심 거래입니다. 하단의 중복 제외 버튼으로 제외한 후 다시 저장하세요.');
     }
     seen.push(payload(r,account));
    }
@@ -563,16 +609,21 @@ export async function startScan(snapshot,commit){
     (unknown?'\n용도를 확인하지 않은 기타 입출금 '+unknown+'건은 자금 장부에만 반영됩니다.':'')+
     (rows.some(r=>r.code==='purchase'&&r.purchaseRegistration!=='new')?'\n기존 매입처 지불은 미지급금에서 차감됩니다. 할라축산은 정육점 수금도 등록됩니다.':'')+
     (newPurchases.length?'\n신규 매입 '+newPurchases.length+'건 '+won(newPurchases.reduce((sum,r)=>sum+r.amount,0))+'을 실제 매입과 지불로 동시에 등록합니다. 기존 매입내역과 중복되지 않는지 확인하세요.':'')+
-    '\n확인한 거래를 장부에 저장할까요?';
+    (reviews.some(r=>!r.saved&&!r.selected)?'\n선택하지 않거나 제외한 거래는 저장하지 않습니다.':'')+
+    '\n선택한 거래를 장부에 저장하고 창을 닫을까요?';
    if(!confirm(message)){status.textContent='저장하지 않았습니다.';return}
    for(const r of [...rows].sort((a,b)=>a.date.localeCompare(b.date))){
     const data=payload(r,account);
     current=r.code==='expense'?await expense(r,a,data):r.code==='purchase'?await fundWrite('bank_purchase',purchasePayload(r,data)):await fundWrite('post',data);
     fundState=current;scanEntries=current.entries||[];r.row.done();done++;commit(current);
    }
-   status.textContent=done+'건 저장 완료';
+   success=true;
   }catch(e){status.textContent=(done?done+'건 저장 후 중단 · ':'')+e.message}
-  finally{lock(false);updateCount()}
+  finally{
+   lock(false);updateCount();
+   // Only close after every selected write succeeds; a partial failure keeps the remaining rows.
+   if(success){dialog.close();complete(done);}
+  }
  };
 }
 $('scan-files').onchange=e=>{prepare([...e.target.files]);e.target.value=''};
@@ -587,7 +638,7 @@ $('scan-manual').onclick=()=>{
  updateCount();list.lastElementChild.scrollIntoView({block:'nearest'});
 };
 function canClose(){
- return !busy&&(!list.querySelector('.scan-row:not(.saved)')||confirm('저장하지 않은 인식 내역을 닫을까요?'));
+ return !busy&&(!list.querySelector('.scan-row:not(.saved):not(.excluded)')||confirm('저장하지 않은 인식 내역을 닫을까요?'));
 }
 dialog.addEventListener('cancel',e=>{if(!canClose())e.preventDefault()});
 $('scan-close').onclick=()=>{if(canClose())dialog.close()};
