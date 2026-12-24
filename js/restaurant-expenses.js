@@ -1,5 +1,6 @@
 import {rpc} from './cloud-session.js?v=app-20261018-working-mobile-02';
 import {business} from './business-context.js';
+import {defaultExpenseGroups} from './bank-scan-categories.js?v=5';
 const $=id=>document.getElementById(id),money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 let db,records=[],editing=null,busy=false;
@@ -12,7 +13,7 @@ const isArchived=name=>expenseGroups.some(g=>g.archived&&g.name===name);
 const bucket=r=>isArchived(groupOf(r))?archive:groupOf(r);
 function groupNames(){
  const hidden=new Set(expenseGroups.filter(r=>r.archived).map(r=>r.name));
- const names=['인건비','임대료','공과금','소모품','수수료','기타',...expenseGroups.map(r=>r.name),...legacyGroups];
+ const names=[...defaultExpenseGroups,...expenseGroups.map(r=>r.name),...legacyGroups];
  return [...new Set([...names,...records.map(groupOf)].filter(n=>n&&!hidden.has(n)))].sort((a,b)=>a.localeCompare(b,'ko'));
 }
 function groupLabel(name){return expenseGroups.find(r=>r.name===name)?.displayName||name}
