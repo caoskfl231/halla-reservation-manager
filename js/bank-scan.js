@@ -1,5 +1,5 @@
 import {won,today,el,fillAccountSelect,loadFunds,fundWrite} from './restaurant-fund-api.js?v=bank-purchase-01';
-import {bankScanTypes as types,bankScanCategories as categories,codesForKind,bankScanMetadata,bankScanDescription,normalizedParty,summarizeBankRows,bankScanItem,bankScanMemo,expenseGroupChoices,expenseItemSuggestions,newScannedExpense} from './bank-scan-categories.js?v=4';
+import {bankScanTypes as types,bankScanCategories as categories,codesForKind,bankScanMetadata,bankScanDescription,normalizedParty,summarizeBankRows,bankScanItem,bankScanMemo,expenseGroupChoices,expenseItemSuggestions,newScannedExpense,defaultExpenseItems} from './bank-scan-categories.js?v=5';
 import {hallaSupplier,isHallaSupplier,purchaseChoices,purchaseDue,purchasePayload,validatePurchaseBatch} from './restaurant-bank-purchase.js?v=1';
 const $=id=>document.getElementById(id);
 const dialog=$('bank-scan'), list=$('scan-list'), status=$('scan-status');
@@ -451,7 +451,7 @@ async function loadChoices(){
   db=await import('./db.js?v=app-20261018-working-mobile-02');
   const [records,customers,saved,groups]=await Promise.all([db.getTransactions(),db.getCustomers().catch(()=>[]),db.getCashflowItems(),db.getCashflowGroups()]);
   transactions=records;
-  const map=new Map(defaults.map(v=>[v.code,v]));
+  const map=new Map(defaultExpenseItems.map(v=>[v.code,v]));
   for(const v of saved)if(v.source==='restaurant-expense-items')map.set(v.code,v);
   items=[...map.values()].filter(v=>!v.archived);
   expenseGroups=expenseGroupChoices(groups,items,records);
@@ -547,4 +547,3 @@ function canClose(){
 dialog.addEventListener('cancel',e=>{if(!canClose())e.preventDefault()});
 $('scan-close').onclick=()=>{if(canClose())dialog.close()};
 dialog.onclose=()=>{list.replaceChildren();scanEntries=[];stage(false);prepare([]);$('scan-save').onclick=null};
-const defaults=[['인건비','직원급여'],['인건비','일당'],['임대료','월세'],['임대료','관리비'],['공과금','전기요금'],['공과금','수도요금'],['공과금','가스요금'],['소모품','세제'],['소모품','휴지'],['소모품','청소용품']].map(([group,name],i)=>({code:'restaurant-expense-default-'+i,group,name,source:'restaurant-expense-items'}));
