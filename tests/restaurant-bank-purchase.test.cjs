@@ -35,3 +35,26 @@ test('purchase payload routes external and Halla settlement through specific ato
  assert.deepEqual(purchasePayload({partyId:'veg'},base),{...base,kind:'purchase',purchaseMode:'external',supplier_id:'veg',butcher_account:null});
  assert.deepEqual(purchasePayload({partyId:hallaSupplier,butcherAccount:'receiving'},base),{...base,kind:'purchase',purchaseMode:'butcher',supplier_id:hallaSupplier,butcher_account:'receiving'});
 });
+
+
+test('purchase detail suggestions recognize explicit liquor or beverage and the original payee prefix, but not an invented product',()=>{
+ const {purchaseScanMetadata,purchaseGroupChoices,purchaseItemSuggestions}=require('../js/restaurant-bank-purchase.js');
+ assert.ok(purchaseGroupChoices().includes('음료'));
+ assert.ok(purchaseItemSuggestions('주류').includes('맥주'));
+ assert.deepEqual(purchaseScanMetadata({name:'테스트거래처',memo:'18:28:13 · 테스트거래처음료 · 스마트출금'}),{group:'음료',item:''});
+ assert.deepEqual(purchaseScanMetadata({name:'테스트거래처',memo:'생수'}),{group:'음료',item:'생수'});
+ assert.deepEqual(purchaseScanMetadata({name:'테스트거래처',memo:'스마트출금'}),{group:'',item:''});
+ assert.deepEqual(purchaseScanMetadata({name:'테스트거래처',memo:'소주 · 생수'}),{group:'',item:''});
+ assert.deepEqual(purchaseScanMetadata({name:'테스트거래처',sourceCategory:'주류비',sourceItem:'소주'}),{group:'주류',item:'소주'});
+});
+
+test('purchase classification uses registered supplier history and remembers manually named payment groups',()=>{
+ const {purchaseScanMetadata,purchaseGroupChoices,purchaseItemSuggestions}=require('../js/restaurant-bank-purchase.js');
+ const records=[{category:'purchase',supplierId:'a',itemGroup:'빵류',itemName:'식빵'},{category:'purchase',supplierId:'b',itemGroup:'빵류',itemName:'단팥빵'}];
+ const entries=[{linked_source:'supplier-payment',supplier_id:'a',memo:'매입처 지불 · 매입 구분: 빵류 · 항목: 모닝빵 · 자동이체'}];
+ assert.ok(purchaseGroupChoices(records,entries).includes('빵류'));
+ assert.deepEqual(purchaseItemSuggestions('빵류',records,entries,'a'),['모닝빵','식빵']);
+ assert.deepEqual(purchaseScanMetadata({name:'테스트 업체',memo:'스마트출금'},{supplier:{id:'a'},records,entries}),{group:'빵류',item:''});
+ assert.deepEqual(purchaseScanMetadata({name:'테스트 업체',memo:'모닝빵'},{supplier:{id:'a'},records,entries}),{group:'빵류',item:'모닝빵'});
+ assert.deepEqual(purchaseScanMetadata({name:'테스트 업체',memo:'단팥빵'},{supplier:{id:'a'},records,entries}),{group:'빵류',item:''});
+});
