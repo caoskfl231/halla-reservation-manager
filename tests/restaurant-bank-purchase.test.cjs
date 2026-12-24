@@ -58,3 +58,27 @@ test('purchase classification uses registered supplier history and remembers man
  assert.deepEqual(purchaseScanMetadata({name:'테스트 업체',memo:'모닝빵'},{supplier:{id:'a'},records,entries}),{group:'빵류',item:'모닝빵'});
  assert.deepEqual(purchaseScanMetadata({name:'테스트 업체',memo:'단팥빵'},{supplier:{id:'a'},records,entries}),{group:'빵류',item:''});
 });
+
+
+test('new already-paid external purchase can be registered without consuming an existing payable',()=>{
+ const row={code:'purchase',partyId:'veg',name:'TEST',date:'2026-12-24',amount:114000,purchaseRegistration:'new',purchaseGroup:'음료',detailItem:'생수'};
+ const result=purchasePayload(row,{memo:'TEST'});
+ assert.deepEqual(result.newPurchase,{group:'음료',item:'생수'});
+ assert.equal(result.purchaseMode,'external');
+ assert.deepEqual(purchasePayload({...row,detailItem:''},{}).newPurchase,{group:'음료',item:'일괄 매입 (품목 미확인)'});
+ assert.throws(()=>purchasePayload({...row,partyId:hallaSupplier,butcherAccount:'bank'},{}),/정육점/);
+ assert.throws(()=>purchasePayload({...row,purchaseGroup:''},{}),/매입 구분/);
+ assert.doesNotThrow(()=>validatePurchaseBatch([row],{allocations:[]},[]));
+ assert.throws(()=>validatePurchaseBatch([{...row,purchaseRegistration:'existing'}],{allocations:[]},[]),/미지급금/);
+});
+test('server SQL creates and settles only the new purchase atomically, preserving duplicate guard and existing FIFO',()=>{
+ const sql=require('node:fs').readFileSync('docs/restaurant-bank-purchase-payments.sql','utf8');
+ const functionPart=sql.split('CREATE OR REPLACE FUNCTION halla_restaurant_private.fund_snapshot()')[0];
+ assert.match(functionPart,/if new_purchase is not null then/);
+ assert.match(functionPart,/same|같은 날짜·금액의 매입내역이 이미 있습니다/);
+ assert.match(functionPart,/halla_restaurant_private.reserve_transaction_id\(\)/);
+ assert.match(functionPart,/'bankImportId',eid::text/);
+ assert.match(functionPart,/fund_allocations\(entry_id,purchase_id,amount\) values\(eid,txid,amt\)/);
+ assert.match(functionPart,/remaining:=amt/);
+ assert.match(functionPart,/revoke all on function halla_restaurant_private.bank_purchase_payment/);
+});
