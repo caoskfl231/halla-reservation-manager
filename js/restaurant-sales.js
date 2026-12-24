@@ -6,6 +6,16 @@ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(
 let db,records=[],editing=null,busy=false;
 const element=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
 $('from').value=today().slice(0,7)+'-01';$('to').value=today();
+let selectedMethod='';
+const main=document.querySelector('main');
+$('sale-methods').addEventListener('click',event=>{
+ const button=event.target.closest('button[data-method]');
+ if(!button)return;
+ selectedMethod=button.dataset.method;
+ render();
+ main.dispatchEvent(new CustomEvent('sale-open',{detail:selectedMethod}));
+});
+main.addEventListener('sale-close',()=>{selectedMethod=''});
 function totals(rows){return rows.reduce((s,r)=>{for(const k of ['amount','vat','cardFee','netSales'])s[k]+=Number(r[k])||0;return s},{amount:0,vat:0,cardFee:0,netSales:0})}
 async function reload(){records=(await db.getTransactions()).filter(r=>r.source==='restaurant-sales');render()}
 function render(){
@@ -16,12 +26,14 @@ function render(){
   const target=$('total-'+id);
   if(target)target.textContent=money(totals(rows.filter(row=>row.paymentMethod===method)).amount);
  }
+ const transactions=rows.filter(row=>row.paymentMethod===selectedMethod);
+ $('method-total').textContent='합계 '+money(totals(transactions).amount);
  const opened=new Set([...$('rows').querySelectorAll('details[open]')].map(e=>e.dataset.date));
  $('rows').replaceChildren();const days=new Map();
- for(const r of rows){if(!days.has(r.date))days.set(r.date,[]);days.get(r.date).push(r)}
+ for(const r of transactions){if(!days.has(r.date))days.set(r.date,[]);days.get(r.date).push(r)}
  for(const [date,list] of days){
   const d=element('details','','purchase-day'),s=element('summary');d.dataset.date=date;d.open=opened.has(date);
-  s.append(element('span',date,'day-date'),element('span',list.length+'건','day-count'),element('span','실매출 '+money(totals(list).netSales),'day-total'));d.append(s);
+  s.append(element('span',date,'day-date'),element('span',list.length+'건','day-count'),element('span',money(totals(list).amount),'day-total'));d.append(s);
   for(const r of list){
    const row=element('article','','sale-row'),title=element('div','','sale-title'),edit=element('button','수정');
    edit.type='button';edit.onclick=()=>open(r);
@@ -31,7 +43,7 @@ function render(){
    row.append(title,breakdown);if(r.memo)row.append(element('p',r.memo));d.append(row);
   }$('rows').append(d);
  }
- $('count').textContent=rows.length+'건';$('empty').hidden=rows.length>0;$('status').textContent='날짜를 누르면 상세내역이 펼쳐집니다.';
+ $('count').textContent=transactions.length+'건';$('empty').hidden=transactions.length>0;$('status').textContent='날짜를 누르면 상세내역이 펼쳐집니다.';
 }
 function preview(){
  $('entry-rate').disabled=busy||$('entry-payment').value!=='카드';
@@ -39,7 +51,7 @@ function preview(){
  for(const [id,key] of [['vat','vat'],['fee','cardFee'],['net','netSales']])$('preview-'+id).textContent=money(c[key]);$('entry-error').textContent='';
  }catch(e){for(const id of ['vat','fee','net'])$('preview-'+id).textContent='—';$('entry-error').textContent=e.message}
 }
-function open(r=null){editing=r;$('entry').reset();$('entry-date').value=r?.date||today();$('entry-payment').value=r?.paymentMethod||'카드';$('entry-amount').value=r?.amount??'';$('entry-rate').value=r?.paymentMethod==='카드'?r.feeRate:3;$('entry-memo').value=r?.memo||'';$('remove').hidden=!r;$('editor-title').textContent=r?'매출 수정':'매출 등록';preview();$('editor').showModal();$('editor-title').focus()}
+function open(r=null){editing=r;$('entry').reset();$('entry-date').value=r?.date||today();$('entry-payment').value=r?.paymentMethod||selectedMethod||'카드';$('entry-amount').value=r?.amount??'';$('entry-rate').value=r?.paymentMethod==='카드'?r.feeRate:3;$('entry-memo').value=r?.memo||'';$('remove').hidden=!r;$('editor-title').textContent=r?'매출 수정':'매출 등록';preview();$('editor').showModal();$('editor-title').focus()}
 async function mutate(fn){
  if(busy)return;busy=true;for(const b of $('entry').querySelectorAll('button,input,select,textarea'))b.disabled=true;
  let saved=false;

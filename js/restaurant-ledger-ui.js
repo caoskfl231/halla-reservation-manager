@@ -8,7 +8,6 @@ export function ledgerView({id,title,content,footer=[],onClose}){
  back.onclick=close.onclick=()=>d.close();d.addEventListener('close',()=>onClose?.());document.body.append(d);return d;
 }
 const $=id=>document.getElementById(id);
-function listButton(label,fn){const b=document.createElement('button');b.type='button';b.className='ledger-list-link';b.textContent=label;b.onclick=fn;return b}
 export function installLedgerUI(page){
  if(!['restaurant-sales.html','restaurant-purchases.html','restaurant-expenses.html','restaurant-funds.html'].includes(page))return;
  document.body.classList.add('ledger-common');
@@ -33,18 +32,23 @@ export function installLedgerUI(page){
  const main=document.querySelector('main'),filter=$('filters')?.closest('.filter-panel'),meta=main?.querySelector('.list-meta'),rows=$('rows'),empty=$('empty'),add=$('add');
  if(!main||!filter||!meta||!rows||!add)return;
  const list=rows.closest('.purchase-list')||rows;
- const title=page==='restaurant-sales.html'?'매출내역':'지출내역';
-
- const marker=document.createComment('ledger summary position');summary?.before(marker);
- const d=ledgerView({id:'transaction-view',title,content:[filter,meta,list,empty],footer:[add],onClose:()=>{if(summary){marker.after(summary);restorePeriod();}if(page==='restaurant-expenses.html')main.dispatchEvent(new Event('expense-close'));}});
- if(period&&page==='restaurant-sales.html')filter.hidden=true;
- if(list.contains(empty))list.append(empty);
- const openView=()=>{const body=d.querySelector('.ledger-view-content');if(summary)body.prepend(summary);showPeriod(d);d.showModal();};
- if(page==='restaurant-expenses.html'){
-  main.addEventListener('expense-open',openView);
-  return;
- }
- const open=listButton(title+' 조회',openView);
- summary?.after(open);
- if(!summary)main.append(open);
+ const sales=page==='restaurant-sales.html';
+ const nav=sales?document.querySelector('.app-bottom-nav'):null;
+ const marker=document.createComment('ledger summary position');
+ summary?.before(marker);
+ const d=ledgerView({id:'transaction-view',title:sales?'매출내역':'지출내역',content:[filter,meta,list,empty],footer:[add],onClose:()=>{
+  if(nav)document.body.append(nav);
+  if(!sales&&summary)marker.after(summary);
+  restorePeriod();
+  main.dispatchEvent(new Event(sales?'sale-close':'expense-close'));
+ }});
+ if(period&&sales)filter.hidden=true;
+ main.addEventListener(sales?'sale-open':'expense-open',event=>{
+  if(sales){
+   d.querySelector('h2').textContent=event.detail+'매출';
+   if(nav)d.append(nav);
+  }else if(summary)d.querySelector('.ledger-view-content').prepend(summary);
+  showPeriod(d);
+  d.showModal();
+ });
 }
