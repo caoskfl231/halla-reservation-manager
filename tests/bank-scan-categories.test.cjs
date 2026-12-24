@@ -227,3 +227,26 @@ test('bank selection buttons work without a native select popup; card and archiv
  assert.equal(selected.value,'bank1');
  assert.match(fs.readFileSync('restaurant-funds.html','utf8'),/<div id="scan-account-choices" role="group"[^>]*><\/div><input type="hidden" id="scan-account">/);
 });
+
+
+test('shared default expense classifications include liquor and beverages without changing legacy item IDs',()=>{
+ const {defaultExpenseGroups,defaultExpenseItems,expenseGroupChoices,expenseItemSuggestions,bankScanMetadata}=require('../js/bank-scan-categories.js');
+ for(const group of ['주류비','음료비','통신비','광고비','보험료','장비비','수리비','세금','차량유지비'])assert.ok(defaultExpenseGroups.includes(group),group);
+ assert.equal(defaultExpenseItems[0].code,'restaurant-expense-default-0');
+ assert.equal(defaultExpenseItems[9].name,'청소용품');
+ const groups=expenseGroupChoices([],defaultExpenseItems,[]);
+ assert.ok(expenseItemSuggestions('주류비',defaultExpenseItems).includes('소주'));
+ assert.ok(expenseItemSuggestions('음료비',defaultExpenseItems).includes('탄산음료'));
+ const props={groups,items:defaultExpenseItems};
+ assert.equal(bankScanMetadata({kind:'out',name:'테스트 상점',memo:'맥주'},props).expenseGroup,'주류비');
+ assert.equal(bankScanMetadata({kind:'out',name:'테스트 상점',memo:'생수'},props).expenseGroup,'음료비');
+ assert.equal(bankScanMetadata({kind:'out',name:'테스트 상점',memo:'음료비'},props).expenseGroup,'음료비');
+ const purchase={name:'테스트 주류 거래처',category:'purchase'};
+ const row={kind:'out',name:purchase.name,memo:'맥주'};
+ assert.equal(bankScanMetadata(row,{...props,parties:[purchase]}).code,'purchase');
+ assert.equal(bankScanMetadata(row,{...props,parties:[purchase,{...purchase,category:'expense'}]}).code,'out');
+ assert.equal(bankScanMetadata({...row,kind:'in'},props).code,'in');
+ const archived=expenseGroupChoices([{name:'주류비',source:'restaurant-expense-groups',archived:true}],defaultExpenseItems,[]);
+ assert.ok(!archived.some(g=>g.name==='주류비'));
+ assert.match(fs.readFileSync('js/restaurant-expenses.js','utf8'),/const names=\[\.\.\.defaultExpenseGroups/);
+});

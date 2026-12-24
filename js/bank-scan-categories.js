@@ -65,16 +65,20 @@ export function bankScanMetadata(row,{parties=[],groups=[],items=[],records=[],e
  const only=values=>{const set=[...new Set(values.filter(Boolean))];return set.length===1?set[0]:''};
  const partyGroup=only(parties.filter(p=>p.category==='expense'&&name&&normalizedParty(p.name)===name).map(p=>groupNames.get(normalizedParty(p.group))));
  const matchedGroup=only(matched.map(i=>i.group));
+ const textGroup=only([row.name,...splitDetail(row.memo)].map(v=>groupNames.get(normalizedParty(v))).filter(g=>g!=='기타'));
  const historicalGroup=only(history.map(r=>r.expenseGroup));
  // Conflicting item and historical classifications must be reviewed.
- const suggestedGroup=explicitGroup||only([matchedGroup,partyGroup,historicalGroup]);
+ const suggestedGroup=explicitGroup||only([matchedGroup,textGroup,partyGroup,historicalGroup]);
  const matchingHistory=history.filter(r=>r.expenseGroup===suggestedGroup);
  const saved=entries.filter(e=>!e.cancelled_at&&name&&e.kind===row.kind&&splitDetail(e.memo).some(v=>normalizedParty(v)===name));
  const previous=only(saved.map(e=>Object.keys(bankScanTypes).find(code=>codesForKind(row.kind).includes(code)&&splitDetail(e.memo)[0]===bankScanTypes[code])).filter(Boolean));
  let code=base.code,reason=base.reason;
  // An explicit application category or unambiguous expense classification
  // may refine "other"; never override a registered supplier or card settlement.
- if(['in','out'].includes(code)){
+ // A name registered in both purchase and expense ledgers must not
+ // be turned into a new expense merely because an item matches.
+ const ambiguousParty=row.kind==='out'&&parties.some(p=>p.category==='purchase'&&name&&normalizedParty(p.name)===name)&&base.code!=='purchase';
+ if(['in','out'].includes(code)&&!ambiguousParty){
   if(explicitType&& !['purchase','sales','transfer'].includes(explicitType)){code=explicitType;reason='원본 분류에서 제안'}
   else if(row.kind==='out'&&suggestedGroup){code='expense';reason='등록된 지출 분류·항목에서 제안'}
   else if(previous&& !['purchase','sales','expense','transfer','in','out'].includes(previous)){code=previous;reason='동일 거래처의 기존 분류에서 제안'}
@@ -92,7 +96,25 @@ export function bankScanMemo(row){
   ...uniqueDetails([row.name,row.detailMemo,row.memo]),
   row.sourceCategory?'원본 분류: '+row.sourceCategory:''].filter(Boolean).join(' · ').slice(0,1000);
 }
-export const defaultExpenseGroups=['인건비','임대료','공과금','소모품','수수료','기타'];
+// Shared restaurant categories: the manual expense ledger and bank scanner
+// use the same defaults. Keep the existing keys and the original ten item IDs.
+export const defaultExpenseGroups=['인건비','임대료','공과금','소모품','수수료','통신비','광고비','보험료','장비비','수리비','세금','차량유지비','주류비','음료비','기타'];
+export const defaultExpenseItems=[
+ ['인건비','직원급여'],['인건비','일당'],['임대료','월세'],['임대료','관리비'],
+ ['공과금','전기요금'],['공과금','수도요금'],['공과금','가스요금'],['소모품','세제'],['소모품','휴지'],['소모품','청소용품'],
+ ['인건비','퇴직금'],['인건비','4대보험'],
+ ['통신비','인터넷'],['통신비','전화'],['통신비','통신요금'],
+ ['소모품','위생용품'],['소모품','포장용품'],
+ ['수수료','카드수수료'],['수수료','배달앱수수료'],['수수료','은행수수료'],
+ ['광고비','네이버 광고'],['광고비','당근 광고'],['광고비','전단지'],
+ ['보험료','화재보험'],['보험료','영업배상보험'],
+ ['장비비','포스기'],['장비비','테이블오더'],['장비비','장비렌탈'],
+ ['수리비','냉장고 수리'],['수리비','에어컨 수리'],['수리비','주방기기 수리'],
+ ['세금','부가세'],['세금','지방세'],['세금','원천세'],
+ ['차량유지비','주유비'],['차량유지비','주차비'],
+ ['주류비','소주'],['주류비','맥주'],['주류비','막걸리'],['주류비','와인'],['주류비','기타 주류'],
+ ['음료비','탄산음료'],['음료비','생수'],['음료비','주스'],['음료비','커피'],['음료비','기타 음료']
+].map(([group,name],i)=>({code:'restaurant-expense-default-'+i,group,name,source:'restaurant-expense-items'}));
 export function expenseGroupChoices(saved=[],items=[],records=[]){
  const groups=saved.filter(row=>row.source==='restaurant-expense-groups');
  const hidden=new Set(groups.filter(row=>row.archived).map(row=>row.name));
