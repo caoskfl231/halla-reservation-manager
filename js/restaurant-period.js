@@ -42,7 +42,7 @@ export function installRestaurantPeriod(){
  if(fromLabel)fromLabel.hidden=true;if(toLabel)toLabel.hidden=true;if(submit)submit.hidden=true;if(refresh)refresh.hidden=true;
  form.classList.add('shared-period-filters');
  const controls=document.createElement('div');controls.className='restaurant-period-controls';
- controls.innerHTML='<button type="button" class="restaurant-period-trigger" aria-haspopup="dialog">'+calendar+' 기간 선택</button><div class="period-navigation"><button type="button" data-step="-1" aria-label="이전 기간">‹</button><span class="restaurant-period-range" aria-live="polite"><small></small><strong></strong></span><button type="button" data-step="1" aria-label="다음 기간">›</button></div>';
+ controls.innerHTML='<button type="button" class="restaurant-period-trigger" aria-haspopup="dialog">'+calendar+' 기간 선택</button><div class="period-navigation"><button type="button" data-step="-1" aria-label="이전 기간"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><span class="restaurant-period-range" aria-live="polite"><small></small><strong></strong></span><button type="button" data-step="1" aria-label="다음 기간"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>';
  const title=document.querySelector('main h1');
  if(funds)document.querySelector('#history-panel .history-controls').append(controls);
  else if(title){
