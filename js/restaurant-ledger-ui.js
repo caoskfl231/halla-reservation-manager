@@ -18,8 +18,12 @@ export function installLedgerUI(page){
  for(const d of document.querySelectorAll('dialog:not(.app-menu):not(.restaurant-period-dialog)'))if(d.querySelector('form'))d.classList.add('ledger-editor');
  const heading=document.querySelector('main .period-heading');
  const period=heading?.querySelector('.restaurant-period-controls');
- function showPeriod(d){if(period)d.querySelector('.ledger-view-header h2').after(period)}
- function restorePeriod(){if(period)heading.append(period)}
+ const navigation=document.querySelector('.app-header > .period-navigation');
+ function showPeriod(d){
+  if(period)d.querySelector('.ledger-view-header h2').after(period);
+  if(navigation)d.querySelector('.ledger-view-header').append(navigation);
+ }
+ function restorePeriod(){if(period)heading.append(period);if(navigation)document.querySelector('.app-header').append(navigation)}
  if(page==='restaurant-purchases.html'){
   const detail=$('supplier-detail');if(!detail)return;
   const add=$('purchase-add'),back=$('supplier-back');back.hidden=true;

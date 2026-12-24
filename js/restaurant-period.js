@@ -50,6 +50,8 @@ export function installRestaurantPeriod(){
  const trigger=controls.querySelector('button'),caption=controls.querySelector('.restaurant-period-range small'),dates=controls.querySelector('.restaurant-period-range strong'),custom=dialog.querySelector('form'),start=custom.elements.start,end=custom.elements.end,all=dialog.querySelector('[data-all]');
  let mode='month';
  const steps=controls.querySelectorAll('[data-step]'),presets=dialog.querySelectorAll('[data-period]');
+ const navigation=controls.querySelector('.period-navigation');
+ if(!funds)document.querySelector('.app-header').append(navigation);
  function sync(){
   const [context,value]=periodCaption(mode,from.value,to.value);
   if(caption.textContent!==context)caption.textContent=context;
