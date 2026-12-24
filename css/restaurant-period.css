@@ -21,7 +21,9 @@
 .shared-period-filters [hidden]{display:none!important}.shared-period-filters{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}.shared-period-filters:has(> :not([hidden]):is(label,button)) {margin-top:8px}.filter-panel:has(.shared-period-filters){background:transparent!important;padding:0!important}.shared-period-filters:not(:has(> :not([hidden]):is(label,button))){display:none!important}.restaurant-period-dialog{box-sizing:border-box;width:min(520px,calc(100% - 24px));max-height:90dvh;overflow:auto;background:white;color:#20382d;border:1px solid #bdcdc2;border-radius:14px;padding:14px!important}.restaurant-period-dialog::backdrop{background:#0007}.restaurant-period-dialog header{display:flex;align-items:center;justify-content:space-between}.restaurant-period-dialog h2{margin:0;font-size:19px}.restaurant-period-dialog header button{width:42px!important;font-size:24px;border:none;background:white;color:#183e2e}.restaurant-period-dialog .view-content{padding:10px 0 0}.restaurant-period-dialog :is(.period-presets,.period-custom){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.restaurant-period-dialog button{font:inherit;font-weight:600;cursor:pointer}.restaurant-period-dialog :is(.period-presets) button{background:white;color:#14563d;border:1px solid #d4e2d9;border-radius:10px;height:44px;width:100%}.restaurant-period-dialog button:disabled{opacity:.5}.restaurant-period-dialog .period-custom{padding:10px}.restaurant-period-dialog label{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:600}.restaurant-period-dialog input{box-sizing:border-box;width:100%;min-width:0;height:38px;padding:4px;border:1px solid #bdcdc2;border-radius:6px;background:white;color:#20382d;font:inherit}.restaurant-period-dialog .period-custom button{grid-column:1/-1;height:42px;background:#14633e;color:white;border:0;border-radius:6px}.restaurant-period-dialog .period-custom [role=alert]{grid-column:1/-1;margin:0;color:#a12626}
 .restaurant-app .period-navigation{grid-column:1/-1;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;width:100%}
 .restaurant-app .period-navigation .restaurant-period-range{grid-area:1/2;justify-self:center;text-align:center;display:flex;align-items:baseline;justify-content:center;gap:4px;line-height:1.2;font-variant-numeric:tabular-nums}
-.restaurant-app .period-navigation [data-step]{grid-row:1;width:44px;height:44px;padding:0;border:0;background:transparent;color:#58645e;font:32px/1 system-ui;cursor:pointer}
+.restaurant-app .period-navigation [data-step]{grid-row:1;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent;color:#58645e;font-size:0;cursor:pointer}
+.period-navigation [data-step]::before{content:"";width:9px;height:9px;box-sizing:border-box;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.period-navigation [data-step="-1"]::before{transform:rotate(-135deg)}
 .period-navigation [data-step="-1"]{grid-column:1}.period-navigation [data-step="1"]{grid-column:3}.period-navigation [hidden],#fund-filter[hidden]{display:none!important}
 .restaurant-period-dialog [data-all]{grid-column:1/-1}.restaurant-period-dialog .period-presets [aria-pressed=true]{background:#265f42;color:white}
 
@@ -38,7 +40,6 @@
  padding-block:0;
 }
 .restaurant-app .app-header > .app-brand{align-self:end;line-height:1.2;margin-bottom:4px}
-.restaurant-app .app-header > .period-navigation .restaurant-period-range{align-self:start;margin-top:5px}
 @media(max-width:360px){
  .restaurant-app .period-navigation{grid-template-columns:44px minmax(0,1fr) 44px}
  .restaurant-app .period-navigation .restaurant-period-range{flex-wrap:wrap;gap:0 3px}
