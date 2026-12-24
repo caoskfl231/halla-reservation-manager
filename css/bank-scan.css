@@ -68,6 +68,6 @@
 .scan-category:has(+.scan-party[hidden]){grid-column:1/-1}
 
 #bank-scan .scan-row textarea{padding:9px;min-height:64px;resize:vertical;border:1px solid #c0d4c9;font-family:inherit;line-height:1.5}
-#bank-scan .scan-row .scan-entry-item-input,#bank-scan .scan-row .scan-expense-item-input,#bank-scan .scan-row .scan-expense-name-input,#bank-scan .scan-row .scan-expense-group-input{padding:9px}
+#bank-scan .scan-row .scan-entry-item-input,#bank-scan .scan-row .scan-expense-item-input,#bank-scan .scan-row .scan-expense-name-input,#bank-scan .scan-row .scan-expense-group-input,#bank-scan .scan-row .scan-purchase-group-input,#bank-scan .scan-row .scan-purchase-item-input{padding:9px}
 
 .scan-purchase-balance:not([hidden]){padding:10px 12px;border-radius:8px;background:#e4f1e9;color:#16583f;font-size:14px;line-height:1.5;font-weight:600}

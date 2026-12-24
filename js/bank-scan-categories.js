@@ -90,7 +90,7 @@ export function bankScanMetadata(row,{parties=[],groups=[],items=[],records=[],e
 }
 export function bankScanMemo(row){
  const item=bankScanItem(row);
- return [bankScanTypes[row.code],item?'항목: '+item:'',
+ return [bankScanTypes[row.code],row.code==='purchase'&&row.purchaseGroup?'매입 구분: '+row.purchaseGroup:'',item?'항목: '+item:'',
   row.code==='expense'&&row.expenseGroup?'지출 구분: '+row.expenseGroup:'',
   row.code==='expense'&&row.expenseItem?'항목: '+row.expenseItem:'',
   ...uniqueDetails([row.name,row.detailMemo,row.memo]),
