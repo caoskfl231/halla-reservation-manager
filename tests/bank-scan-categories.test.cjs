@@ -174,3 +174,17 @@ test('a classified expense retains all bank details in the expense record used b
  const result=newScannedExpense(row,{kind:'bank'},payment);
  assert.equal(result.memo,bankScanMemo(row));assert.equal(result.expenseGroup,'공과금');assert.deepEqual(result.expensePayments,[payment]);
 });
+
+
+test('bank recognition confines scrolling to the middle region and keeps header and save footer outside it',()=>{
+ const html=fs.readFileSync('restaurant-funds.html','utf8');
+ const css=fs.readFileSync('css/bank-scan.css','utf8');
+ const scan=fs.readFileSync('js/bank-scan.js','utf8');
+ assert.match(html,/<div id="scan-scroll"[^>]*><fieldset id="scan-fields">/);
+ assert.match(html,/<\/fieldset><\/div>\s*<footer><div id="scan-status"/);
+ assert.match(css,/#bank-scan\{[^}]*overflow:hidden/);
+ assert.match(css,/#bank-scan\[open\]\{display:grid;grid-template-rows:auto minmax\(0,1fr\) auto/);
+ assert.match(css,/#scan-scroll\{[^}]*min-height:0[^}]*overflow-y:auto/);
+ assert.match(scan,/\$\('scan-scroll'\)\.scrollTop=0/);
+ assert.match(scan,/\['scan-fields','scan-save','scan-run','scan-close'\]/);
+});
