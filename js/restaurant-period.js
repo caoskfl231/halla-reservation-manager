@@ -3,7 +3,12 @@ const iso=d=>d.toISOString().slice(0,10);
 export const today=()=>dayFormat.format(new Date());
 export function shiftDay(day,delta){const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+delta);return iso(d)}
 export function shiftMonth(day,delta){const d=new Date(day.slice(0,7)+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+delta);return iso(d)}
-export function periodRange(mode,anchor,step=0){
+export function periodRange(mode,anchor,step=0,limit=today()){
+ const [first,last]=calendarRange(mode,anchor,step);
+ if(first>limit)return periodRange(mode,limit,0,limit);
+ return [first,last>limit?limit:last];
+}
+function calendarRange(mode,anchor,step){
  if(mode==='day'){const day=shiftDay(anchor,step);return [day,day]}
  if(mode==='week'){
   const weekday=new Date(anchor+'T00:00:00Z').getUTCDay();
@@ -59,6 +64,8 @@ export function installRestaurantPeriod(){
   for(const button of steps){
    const hidden=mode==='all'||mode==='custom'||!from.value;
    if(button.hidden!==hidden)button.hidden=hidden;
+   const atLimit=button.dataset.step==='1'&&to.value>=today();
+   if(button.disabled!==atLimit)button.disabled=atLimit;
   }
   for(const button of presets)button.setAttribute('aria-pressed',String(button.dataset.period===mode));
   all.setAttribute('aria-pressed',String(mode==='all'));
