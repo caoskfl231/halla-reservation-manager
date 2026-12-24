@@ -14,6 +14,18 @@ export function periodRange(mode,anchor,step=0){
  const first=shiftMonth(months===12?anchor.slice(0,4)+'-01-01':anchor,months*step);
  return [first,shiftDay(shiftMonth(first,months),-1)];
 }
+const periodNames={day:'일별',week:'주별',month:'월별',year:'년별',custom:'직접 선택'};
+function periodCaption(mode,from,to){
+ if(mode==='all')return ['', '전체 기간'];
+ if(!from||!to)return ['', ''];
+ const year=from.slice(0,4),lastYear=to.slice(0,4);
+ const years=year===lastYear?year+'년':year+'년 ~ '+lastYear+'년';
+ function shortDate(value){
+  const weekday=new Date(value+'T00:00:00Z').getUTCDay();
+  return value.slice(5).replace('-','.')+'('+'일월화수목금토'[weekday]+')';
+ }
+ return [years+' · '+periodNames[mode],from===to?shortDate(from):shortDate(from)+' ~ '+shortDate(to)];
+}
 const calendar='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 10h18"/></svg>';
 export function installRestaurantPeriod(){
  const funds=document.getElementById('fund-filter');
@@ -25,7 +37,7 @@ export function installRestaurantPeriod(){
  if(fromLabel)fromLabel.hidden=true;if(toLabel)toLabel.hidden=true;if(submit)submit.hidden=true;if(refresh)refresh.hidden=true;
  form.classList.add('shared-period-filters');
  const controls=document.createElement('div');controls.className='restaurant-period-controls';
- controls.innerHTML='<button type="button" class="restaurant-period-trigger" aria-haspopup="dialog">'+calendar+' 기간 선택</button><div class="period-navigation"><button type="button" data-step="-1" aria-label="이전 기간">‹</button><span class="restaurant-period-range" aria-live="polite"></span><button type="button" data-step="1" aria-label="다음 기간">›</button></div>';
+ controls.innerHTML='<button type="button" class="restaurant-period-trigger" aria-haspopup="dialog">'+calendar+' 기간 선택</button><div class="period-navigation"><button type="button" data-step="-1" aria-label="이전 기간">‹</button><span class="restaurant-period-range" aria-live="polite"><small></small><strong></strong></span><button type="button" data-step="1" aria-label="다음 기간">›</button></div>';
  const title=document.querySelector('main h1');
  if(funds)document.querySelector('#history-panel .history-controls').append(controls);
  else if(title){
@@ -35,13 +47,13 @@ export function installRestaurantPeriod(){
  const dialog=document.createElement('dialog');dialog.className='restaurant-period-dialog';dialog.setAttribute('aria-label','기간 선택');
  dialog.innerHTML='<header><h2>기간 선택</h2><button type="button" data-period-close aria-label="닫기">×</button></header><div class="view-content"><div class="period-presets"><button type="button" data-period="day">일별</button><button type="button" data-period="week">주별</button><button type="button" data-period="month">월별</button><button type="button" data-period="year">년별</button><button type="button" data-all>전체보기</button></div><form class="period-custom"><label>시작일<input type="date" required name="start"></label><label>종료일<input type="date" required name="end"></label><button type="submit">조회하기</button><p role="alert"></p></form></div>';
  document.body.append(dialog);
- const trigger=controls.querySelector('button'),label=controls.querySelector('span'),custom=dialog.querySelector('form'),start=custom.elements.start,end=custom.elements.end,all=dialog.querySelector('[data-all]');
+ const trigger=controls.querySelector('button'),caption=controls.querySelector('.restaurant-period-range small'),dates=controls.querySelector('.restaurant-period-range strong'),custom=dialog.querySelector('form'),start=custom.elements.start,end=custom.elements.end,all=dialog.querySelector('[data-all]');
  let mode='month';
  const steps=controls.querySelectorAll('[data-step]'),presets=dialog.querySelectorAll('[data-period]');
  function sync(){
-  const pair=[from.value,to.value].map(v=>v.replaceAll('-','.'));
-  const value=mode==='all'?'전체 기간':pair[0]===pair[1]?pair[0]:pair.join(' ~ ');
-  if(label.textContent!==value)label.textContent=value;
+  const [context,value]=periodCaption(mode,from.value,to.value);
+  if(caption.textContent!==context)caption.textContent=context;
+  if(dates.textContent!==value)dates.textContent=value;
   for(const button of steps){
    const hidden=mode==='all'||mode==='custom'||!from.value;
    if(button.hidden!==hidden)button.hidden=hidden;
