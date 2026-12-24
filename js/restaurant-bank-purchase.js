@@ -38,3 +38,63 @@ export function validatePurchaseBatch(rows,state,records){
   spent.set(r.partyId,(spent.get(r.partyId)||0)+r.amount);
  }
 }
+
+// Classification describes a payment; it never creates a new invoice or changes its allocation.
+export const defaultPurchaseItems={
+ '정육':['한우','한돈','수입육','닭고기','정육'],
+ '야채':['상추','깻잎','대파','양파','마늘','배추','버섯'],
+ '수산물':['생선','오징어','새우','해산물'],
+ '곡류·쌀':['쌀','잡곡','밀가루','전분'],
+ '식자재':['계란','두부','김치','반찬','식자재'],
+ '가공·냉동식품':['어묵','만두','냉동식품','가공식품'],
+ '양념·소스':['고추장','된장','간장','설탕','식용유','양념'],
+ '주류':['소주','맥주','막걸리','와인','기타 주류'],
+ '음료':['탄산음료','생수','주스','커피','기타 음료'],
+ '포장·소모품':['포장용기','비닐봉투','일회용품','휴지','세제'],
+ '복합 매입':[],
+ '기타':[]
+};
+const norm=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+const tokens=v=>String(v??'').split(/\s+·\s+/).map(s=>s.trim()).filter(Boolean);
+const distinct=values=>[...new Set(values.filter(Boolean))];
+const one=values=>{const a=distinct(values);return a.length===1?a[0]:''};
+const validPurchaseRecord=r=>r.category==='purchase';
+const bankPayment=e=>!e.cancelled_at&&['supplier-payment','butcher-payment'].includes(e.linked_source);
+const paymentGroup=e=>tokens(e.memo).find(v=>v.startsWith('매입 구분: '))?.slice(7).trim()||'';
+const paymentItem=e=>tokens(e.memo).find(v=>v.startsWith('항목: '))?.slice(4).trim()||'';
+export function purchaseGroupChoices(records=[],entries=[]){
+ return distinct([...Object.keys(defaultPurchaseItems),
+  ...records.filter(validPurchaseRecord).map(r=>r.itemGroup),
+  ...entries.filter(bankPayment).map(paymentGroup)]).filter(g=>typeof g==='string'&&g.length<=60&&g!=='__direct_group__');
+}
+export function purchaseItemSuggestions(group,records=[],entries=[],supplierId=''){
+ if(!group)return [];
+ const matches=records.filter(r=>validPurchaseRecord(r)&&r.itemGroup===group&&(!supplierId||String(r.supplierId||'')===String(supplierId)||(supplierId===hallaSupplier&&r.source==='butcher-sales')));
+ const paid=entries.filter(e=>bankPayment(e)&&paymentGroup(e)===group&&(!supplierId||String(e.supplier_id||'')===String(supplierId)));
+ return distinct([...(Object.hasOwn(defaultPurchaseItems,group)?defaultPurchaseItems[group]:[]),...matches.map(r=>r.itemName),...paid.map(paymentItem)]).filter(v=>String(v).length<=120).sort((a,b)=>a.localeCompare(b,'ko'));
+}
+export function purchaseScanMetadata(row,{supplier,records=[],entries=[]}={}){
+ const groups=purchaseGroupChoices(records,entries);
+ const groupNames=new Map(groups.map(g=>[norm(g),g]));
+ // Expense-style labels from an exported file can describe the same purchase items.
+ for(const [alias,group] of [['주류비','주류'],['음료비','음료'],['식자재비','식자재'],['채소','야채'],['채소류','야채']])if(!groupNames.has(norm(alias)))groupNames.set(norm(alias),group);
+ const lookup=v=>groupNames.get(norm(v));
+ const name=norm(row.name);
+ const source=[row.sourceCategory,row.sourceItem,...tokens(row.memo),row.name].filter(Boolean);
+ // The bank sometimes concatenates the recognized payee and category
+ // (e.g. "테스트상점음료"). Only strip the actual payee prefix.
+ const evidence=distinct([...source,...source.map(v=>{const n=norm(v);return name&&n.startsWith(name)&&n!==name?n.slice(name.length):'';})]);
+ const matchedGroups=distinct(evidence.map(lookup).filter(g=>g&&g!=='기타'&&g!=='복합 매입'));
+ const sid=supplier?.id||'';
+ const history=sid?records.filter(r=>validPurchaseRecord(r)&&(String(r.supplierId||'')===String(sid)||(sid===hallaSupplier&&r.source==='butcher-sales'))):[];
+ const prior=sid?entries.filter(e=>bankPayment(e)&&String(e.supplier_id||'')===String(sid)):[];
+ const candidateItems=[...Object.entries(defaultPurchaseItems).flatMap(([group,items])=>items.map(item=>({group,item}))),
+  ...history.map(r=>({group:r.itemGroup,item:r.itemName})),...prior.map(e=>({group:paymentGroup(e),item:paymentItem(e)}))];
+ const matched=candidateItems.filter(v=>v.group&&v.item&&evidence.some(e=>norm(e)===norm(v.item)));
+ const explicit=lookup(row.sourceCategory);
+ const fromText=distinct([...matchedGroups,...matched.map(v=>v.group)]);
+ const historical=one([...history.map(r=>r.itemGroup),...prior.map(paymentGroup)]);
+ const group=explicit||(fromText.length?one(fromText):historical);
+ const item=String(row.sourceItem||'').trim().slice(0,120)||one(matched.filter(v=>!group||v.group===group).map(v=>v.item));
+ return {group:group||'',item:item||''};
+}
