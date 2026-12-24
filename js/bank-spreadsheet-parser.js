@@ -11,7 +11,9 @@
   amount:['거래금액','거래액','입출금액','입출금금액','입지급금액','금액','원화금액','amount','transactionamount'],
   kind:['입출금구분','입출구분','입출금','입지급구분','입지급','거래구분','구분','거래종류','거래유형','수입지출구분','수입지출','type','direction','transactiontype'],
   name:['거래처명','거래처','상대방명','상대방','상대예금주','상대방예금주','상대계좌명','상대방계좌명','송금인','입금자명','입금자','수취인명','수취인','보낸분받는분','받는분보낸분','보낸사람받는사람','받는사람보낸사람','보낸분','받는분','보낸사람','받는사람','의뢰인','예금주','기재내용','통장기재내용','통장표시내용','내통장표시','거래처상호','상호명','상호','name','counterparty','payee'],
-  detail:['거래내용','내용','거래내역','적요','거래적요','메모','비고','거래메모','통장메모','description','memo','remarks']
+  sourceCategory:['거래분류','분류','지출구분','회계분류','계정과목','카테고리','category'],
+  sourceItem:['세부항목','지출항목','거래항목','항목','품목','item'],
+  detail:['거래명세','거래명세서','상세내용','거래상세','거래설명','거래내용','내용','거래내역','적요','거래적요','메모','비고','거래메모','통장메모','description','memo','remarks']
  };
  const normalize=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/\s+/g,'').replace(/\((?:krw|원|원화)\)|\[(?:krw|원|원화)\]/g,'').replace(/[^a-z0-9가-힣]/g,'');
  const labels=Object.fromEntries(Object.entries(aliases).map(([k,v])=>[k,v.map(normalize)]));
@@ -134,7 +136,10 @@
    const detailParts=map.details.map(i=>cleanText(cells[i])).filter(Boolean);
    const name=nameParts[0]||detailParts[0]||'';
    notes.unshift(...[...new Set([...nameParts,...detailParts])].filter(v=>v!==name));
-   result.rows.push({date,time:time||parseTime(cell('time')),name:name.slice(0,160),kind,amount,memo:notes.join(' · ').slice(0,300)});
+   const sourceCategory=cleanText(cell('sourceCategory')).slice(0,120);
+   const sourceItem=cleanText(cell('sourceItem')).slice(0,120);
+   result.rows.push({date,time:time||parseTime(cell('time')),name:name.slice(0,160),kind,amount,memo:notes.join(' · ').slice(0,300),
+    ...(sourceCategory?{sourceCategory}:{}),...(sourceItem?{sourceItem}:{})});
    if(result.rows.length>MAX_ROWS)throw Error('한 번에 최대 '+MAX_ROWS+'건을 인식할 수 있습니다. 엑셀 파일을 나누어 선택해 주세요.');
   }
   return found;
