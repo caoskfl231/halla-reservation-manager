@@ -1,4 +1,3 @@
-import {presetRange,monthRange} from './restaurant-period.js?v=period-01';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {requireLedgerSession,sessionIdentity} from './cloud-session.js?v=app-20261018-working-mobile-02';
@@ -59,7 +58,6 @@ function drawHistory(){
  $('fund-list').replaceChildren();
  const [from,to]=historyRange,account=$('fund-account-filter').value;
  const entries=state.entries.filter(e=>!e.cancelled_at&&e.date>=from&&e.date<=to&&(!account||e.account_id===account||e.to_account_id===account));
- $('history-month').textContent=[from,to].map(d=>d.replaceAll('-','.')).join(' ~ ');
  const summary=$('history-summary');
  summary.replaceChildren();
  // Transfers between ledgers are neutral in the combined view.
@@ -441,27 +439,15 @@ for(const [suffix,delta] of [['prev',-1],['next',1]]){
 }
 function applyPeriod(from,to){
  historyRange=[from,to];
- $('history-picker').close();
  drawHistory();
  $('history-panel').querySelector('.view-content').scrollTop=0;
-}
-$('history-filter-toggle').onclick=()=>{
- $('fund-from').value=historyRange[0];
- $('fund-to').value=historyRange[1];
- $('history-picker').showModal();
-};
-for(const button of document.querySelectorAll('#history-picker [data-period]')){
- button.onclick=()=>applyPeriod(...presetRange(button.dataset.period,today()));
-}
-for(const [key,n] of [['history-prev',-1],['history-next',1]]){
- $(key).onclick=()=>{
-  applyPeriod(...monthRange(historyRange[0],n));
- };
 }
 $('cal-list').onclick=()=>{
  historyMode=2;
  const first=dayKey.slice(0,7)+'-01';
  historyRange=[first,shift(shift(first,1,true),-1)];
+ [$('fund-from').value,$('fund-to').value]=historyRange;
+ $('fund-filter').dispatchEvent(new Event('period-month'));
  openPanel('history-panel',ledgerId);
 };
 $('cal-new').onclick=()=>{
