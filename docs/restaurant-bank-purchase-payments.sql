@@ -8,6 +8,7 @@ declare
  acc halla_restaurant_private.fund_accounts%rowtype; amt bigint; dt date;
  sid text; mode text; customer jsonb; ck jsonb; ca jsonb; txid bigint; lid text;
  receipt jsonb; ledger jsonb; due numeric; remaining bigint; part bigint; p record; memo text;
+ new_purchase jsonb; purchase_record jsonb; group_name text; item_name text;
 begin
  perform halla_restaurant_private.require_member();
  perform 1 from halla_ledger_private.state where id for update;
@@ -21,6 +22,18 @@ begin
  or mode is distinct from (case when sid='halla-butcher' then 'butcher' else 'external' end)
  or p_data->>'kind' is distinct from 'purchase' or length(memo)>1000 then
  raise exception '매입처·날짜·금액을 확인해 주세요.'; end if;
+ new_purchase:=p_data->'newPurchase';
+ if p_data ? 'newPurchase' then
+  if mode<>'external' or jsonb_typeof(new_purchase) is distinct from 'object' then
+   raise exception '신규 매입·지불 동시 등록은 외부 매입처만 가능합니다.';
+  end if;
+  group_name:=btrim(coalesce(new_purchase->>'group',''));
+  item_name:=btrim(coalesce(new_purchase->>'item',''));
+  if group_name='' or length(group_name)>60 or length(item_name)>120 then
+   raise exception '매입 구분 및 세부 항목을 확인해 주세요.';
+  end if;
+  if item_name='' then item_name:='일괄 매입 (품목 미확인)'; end if;
+ end if;
  select * into ent from halla_restaurant_private.fund_entries where id=eid;
  if found then
  if ent.request_data is distinct from p_data or ent.cancelled_at is not null then raise exception '저장 번호가 중복되거나 취소되었습니다.';end if;
@@ -52,6 +65,35 @@ begin
  insert into halla_ledger_private.records(store_name,record_key,row_data) values('transactions',to_jsonb(txid),receipt),('ledger_tx',to_jsonb(lid),ledger);
  update halla_ledger_private.state set revision=revision+1,updated_at=now(),updated_by=auth.uid() where id;
  else
+ if new_purchase is not null then
+  -- Only an explicitly chosen, registered external supplier may get a new purchase.
+  select row_data into customer from halla_restaurant_private.records
+   where store_name='customers' and row_data->>'id'=sid
+   and (row_data->>'source'='restaurant-purchase-supplier' or row_data->>'type' like '%매입%')
+   and coalesce(row_data->>'archived','false')<>'true'
+   and coalesce(row_data->>'status','active')<>'inactive'
+   and nullif(btrim(row_data->>'name'),'') is not null
+   limit 1;
+  if customer is null then raise exception '등록된 사용 중인 매입처를 먼저 선택해 주세요.';end if;
+  if exists(select 1 from halla_restaurant_private.records where store_name='transactions'
+    and row_data->>'source'='restaurant-manual-purchase' and row_data->>'category'='purchase'
+    and row_data->>'supplierId'=sid and row_data->>'date'=dt::text and (row_data->>'amount')::numeric=amt) then
+   raise exception '같은 날짜·금액의 매입내역이 이미 있습니다. 기존 매입 지불을 선택해 주세요.';
+  end if;
+  txid:=halla_restaurant_private.reserve_transaction_id();
+  -- A bank statement supplies a total only, not individual quantities. Use one aggregate transaction.
+  purchase_record:=jsonb_build_object('id',txid,'date',dt::text,'type','expense','category','purchase',
+   'source','restaurant-manual-purchase','supplierId',customer->'id','supplierName',customer->>'name',
+   'itemGroup',group_name,'itemName',item_name,'unit','건','quantity',1,'unitPrice',amt,
+   'amount',amt,'payment',0,'paymentDiscount',0,'memo',memo,'bankImportId',eid::text);
+  insert into halla_restaurant_private.records(store_name,record_key,row_data)
+   values('transactions',to_jsonb(txid),purchase_record);
+  insert into halla_restaurant_private.fund_entries(id,kind,date,account_id,amount,memo,request_data,created_by)
+   values(eid,'purchase',dt,aid,amt,memo,p_data,auth.uid());
+  -- Settle only this newly registered purchase; never consume older unpaid invoices.
+  insert into halla_restaurant_private.fund_allocations(entry_id,purchase_id,amount) values(eid,txid,amt);
+  update halla_restaurant_private.state set revision=revision+1,updated_at=now(),updated_by=auth.uid() where id;
+ else
  -- Supplier must have registered manual purchase rows, not arbitrary bank text.
  if not exists(select 1 from halla_restaurant_private.records where store_name='transactions' and row_data->>'source'='restaurant-manual-purchase' and row_data->>'category'='purchase' and row_data->>'supplierId'=sid and (row_data->>'id')::bigint>0) then
  raise exception '등록한 매입처와 매입내역을 선택해 주세요.';end if;
@@ -74,6 +116,7 @@ begin
  remaining:=remaining-part;end if;exit when remaining=0;
  end loop;
  if remaining<>0 then raise exception '해당 날짜까지의 매입처 미지급금을 초과합니다. 매입내역을 확인해 주세요.';end if;
+ end if;
  end if;
  return halla_restaurant_private.fund_snapshot();
 end $payment$;

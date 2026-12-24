@@ -580,7 +580,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=purchase-details-01');
+  const {startScan}=await import('./bank-scan.js?v=new-purchase-payment-01');
   await startScan(state,next=>{state=next;draw()});
  }catch(e){alert('거래 인식 화면을 열 수 없습니다. '+e.message)}
 };

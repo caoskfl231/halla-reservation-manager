@@ -28,11 +28,23 @@ export function purchasePayload(row,base){
  if(!row.partyId)throw Error('매입처를 선택해 주세요.');
  const butcher=row.partyId===hallaSupplier;
  if(butcher&&!row.butcherAccount)throw Error('정육점 입금 장부를 선택해 주세요.');
- return {...base,kind:'purchase',purchaseMode:butcher?'butcher':'external',supplier_id:row.partyId,butcher_account:butcher?row.butcherAccount:null};
+ const result={...base,kind:'purchase',purchaseMode:butcher?'butcher':'external',supplier_id:row.partyId,butcher_account:butcher?row.butcherAccount:null};
+ if(row.purchaseRegistration==='new'){
+  if(butcher)throw Error('할라축산 매입은 정육점에서 먼저 등록해 주세요.');
+  const group=String(row.purchaseGroup||'').trim(),item=String(row.detailItem||'').trim();
+  if(!group||group.length>60||item.length>120)throw Error('신규 매입 구분 및 세부 항목을 확인해 주세요.');
+  result.newPurchase={group,item:item||'일괄 매입 (품목 미확인)'};
+ }
+ return result;
 }
 export function validatePurchaseBatch(rows,state,records){
  const spent=new Map();
  for(const r of rows.filter(r=>r.code==='purchase').sort((a,b)=>a.date.localeCompare(b.date))){
+  if(r.purchaseRegistration==='new'){
+   purchasePayload(r,{});
+   // A new, already-paid purchase neither consumes nor increases old outstanding balances.
+   continue;
+  }
   const available=purchaseDue(state,records,r.partyId,r.date)-(spent.get(r.partyId)||0);
   if(!r.partyId||r.amount>available)throw Error(r.name+' · 선택된 지불 총액이 '+r.date+'까지의 미지급금을 초과합니다.');
   spent.set(r.partyId,(spent.get(r.partyId)||0)+r.amount);

@@ -269,3 +269,13 @@ test('purchase payment shows separate classification and editable detail and ret
  assert.match(src,/purchaseGroup:r.purchaseGroup/);
  assert.match(src,/purchaseDue\(fundState,transactions,String\(p.id\),date.value\)/);
 });
+
+
+test('new purchase mode is an explicit choice with separate registration confirmation',()=>{
+ const src=fs.readFileSync('js/bank-scan.js','utf8');
+ assert.match(src,/매입 등록 방식<select class="scan-purchase-registration-select"/);
+ assert.match(src,/<option value="existing">기존 매입 미지급금 지불<\/option><option value="new">신규 매입·지불 동시 등록/);
+ assert.match(src,/setField\(purchaseGroup,active,purchaseRegistration.value==='new'\)/);
+ assert.match(src,/if\(receiving\)purchaseRegistration.value='existing'/);
+ assert.match(src,/구입|신규 매입 .*실제 매입과 지불로 동시에 등록합니다/);
+});
