@@ -29,6 +29,17 @@
 @media(pointer:coarse){.restaurant-app .restaurant-period-dialog input[type=date]{font-size:16px}}
 
 
-.period-navigation .restaurant-period-range small{color:#566e60;font-size:clamp(10px,2.8vw,12px);font-weight:500}
+.period-navigation .restaurant-period-range small{color:#566e60;font-size:clamp(11px,3.1vw,13px);font-weight:500}
 .period-navigation .restaurant-period-range small:empty{display:none}
-.period-navigation .restaurant-period-range strong{color:#203e30;font-size:clamp(14px,3.7vw,18px);font-weight:700;white-space:nowrap}
+.period-navigation .restaurant-period-range strong{color:#203e30;font-size:clamp(15px,4.35vw,20px);font-weight:700;white-space:nowrap}
+
+.restaurant-app .app-header:has(> .period-navigation){
+ row-gap:0;
+ padding-block:0;
+}
+.restaurant-app .app-header > .app-brand{align-self:end;line-height:1.2;margin-bottom:4px}
+.restaurant-app .app-header > .period-navigation .restaurant-period-range{align-self:start;margin-top:5px}
+@media(max-width:360px){
+ .restaurant-app .period-navigation{grid-template-columns:44px minmax(0,1fr) 44px}
+ .restaurant-app .period-navigation .restaurant-period-range{flex-wrap:wrap;gap:0 3px}
+}
