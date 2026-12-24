@@ -128,7 +128,7 @@ test('new expense persists custom group, detail, counterparty, memo and linked p
 test('bank scan separates direct details, new expense categories and existing unpaid expense selection',()=>{
  const src=fs.readFileSync('js/bank-scan.js','utf8');
  assert.match(src,/class="wide scan-entry-item" hidden>항목/);
- assert.match(src,/class="wide scan-detail" hidden>상세 메모/);
+ assert.match(src,/class="wide scan-detail" hidden>거래명세/);
  assert.match(src,/class="wide scan-expense-name" hidden>지출처명/);
  assert.match(src,/class="wide scan-expense-group" hidden>지출 구분/);
  assert.match(src,/class="wide scan-expense-item" hidden>세부 항목/);
@@ -140,4 +140,37 @@ test('bank scan separates direct details, new expense categories and existing un
  assert.match(src,/db.addTransaction\(newScannedExpense\(r,a,pay,expenseGroups,items\)\)/);
  assert.match(src,/기존 지출의 미결제액을 초과합니다/);
  assert.match(src,/db.updateTransaction\(updated\)/);
+});
+
+
+test('description and source classification are stored, and original text is not duplicated',()=>{
+ const {bankScanMetadata,bankScanMemo}=require('../js/bank-scan-categories.js');
+ const row={kind:'out',name:'테스트 상점',memo:'자동이체 · 12월분',sourceCategory:'소모품',sourceItem:'세제'};
+ const groups=[{name:'소모품',label:'소모품'}],items=[{name:'세제',group:'소모품'}];
+ const info=bankScanMetadata(row,{groups,items});
+ assert.equal(info.code,'expense');assert.equal(info.expenseGroup,'소모품');assert.equal(info.expenseItem,'세제');
+ assert.equal(info.description,'테스트 상점 · 자동이체 · 12월분');
+ assert.equal(bankScanMemo({...row,...info,detailMemo:info.description}), '지출처 · 지출 등록 · 지출 구분: 소모품 · 항목: 세제 · 테스트 상점 · 자동이체 · 12월분 · 원본 분류: 소모품');
+});
+
+test('historical expense details are suggested only on agreement and registered supplier takes precedence',()=>{
+ const {bankScanMetadata}=require('../js/bank-scan-categories.js');
+ const groups=[{name:'공과금',label:'공과금'},{name:'소모품',label:'소모품'}];
+ const row={kind:'out',name:'테스트 회사',memo:'자동이체'};
+ const records=[{category:'expense',supplierName:'테스트회사',expenseGroup:'공과금',itemName:'전기요금'}];
+ const props={groups,records};
+ assert.equal(bankScanMetadata(row,props).expenseGroup,'공과금');
+ assert.equal(bankScanMetadata(row,props).expenseItem,'전기요금');
+ assert.equal(bankScanMetadata(row,{...props,records:[...records,{...records[0],expenseGroup:'소모품'}]}).code,'out');
+ assert.equal(bankScanMetadata(row,{...props,parties:[{name:row.name,category:'purchase'}]}).code,'purchase');
+ assert.equal(bankScanMetadata({...row,kind:'in'},props).code,'in');
+ assert.equal(bankScanMetadata({...row,sourceCategory:'미등록 분류'},{}).code,'out');
+});
+
+test('a classified expense retains all bank details in the expense record used by the fund ledger',()=>{
+ const {newScannedExpense,bankScanMemo}=require('../js/bank-scan-categories.js');
+ const row={code:'expense',name:'테스트 상점',expenseGroup:'공과금',expenseItem:'전기요금',sourceCategory:'공과금',detailMemo:'테스트 상점 · 자동이체',memo:'자동이체',date:'2026-12-24',amount:12345};
+ const payment={id:'fake',memo:bankScanMemo(row)};
+ const result=newScannedExpense(row,{kind:'bank'},payment);
+ assert.equal(result.memo,bankScanMemo(row));assert.equal(result.expenseGroup,'공과금');assert.deepEqual(result.expensePayments,[payment]);
 });

@@ -10,6 +10,12 @@ export function codesForKind(kind){
  return kind==='in'?['cardReceipt','sales','interest','transfer','in']:kind==='out'?['purchase','expense','fee','transfer','out']:[];
 }
 export const normalizedParty=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+const splitDetail=value=>String(value??'').split(/\s+·\s+/).map(v=>v.trim()).filter(Boolean);
+const uniqueDetails=values=>[...new Set(values.flatMap(splitDetail))];
+// Only original bank text; do not invent an invoice or purpose.
+export function bankScanDescription(row){
+ return uniqueDetails([row.name,row.memo]).join(' · ').slice(0,300);
+}
 const compact=value=>normalizedParty(value).replace(/[·._-]/g,'');
 const explicitIssuer=/^(?:(?:kb)?국민카드|kb카드|신한카드|삼성카드|현대카드|롯데카드|하나카드|비씨카드|bc카드|농협카드|nh카드|우리카드)(?:\d+)?$/i;
 const settlementPG=/^(?:코페이|copay|이오스페이먼츠|미로스페이먼츠|kg이니시스|케이지이니시스|토스페이먼츠|나이스페이먼츠|한국정보통신|kicc|ksnet|케이에스넷|스마트로|다날|카카오페이|네이버페이|페이코)(?:\d+)?$/i;
@@ -43,12 +49,48 @@ export function summarizeBankRows(rows){
 export function bankScanItem(row){
  return row.code&&row.code!=='expense'?String(row.detailItem??'').trim().slice(0,120):'';
 }
+// Reuse a saved classification only when all matching records agree.
+export function bankScanMetadata(row,{parties=[],groups=[],items=[],records=[],entries=[]}={}){
+ const base=classifyBankRow(row,parties), groupNames=new Map(groups.flatMap(g=>[[normalizedParty(g.name),g.name],[normalizedParty(g.label),g.name]]));
+ const activeGroups=new Set(groups.map(g=>g.name));
+ const name=normalizedParty(row.name);
+ const history=records.filter(r=>r.category==='expense'&&name&&normalizedParty(r.supplierName)===name&&activeGroups.has(r.expenseGroup));
+ const knownItems=items.filter(i=>!i.archived&&activeGroups.has(i.group)&&i.name);
+ const sameText=(a,b)=>!!a&&!!b&&normalizedParty(a)===normalizedParty(b);
+ const candidates=[row.sourceItem,row.sourceCategory,row.name,...splitDetail(row.memo)].filter(Boolean);
+ const matched=knownItems.filter(i=>candidates.some(v=>sameText(v,i.name)));
+ const explicitType=Object.keys(bankScanTypes).find(code=>codesForKind(row.kind).includes(code)&&
+  (sameText(row.sourceCategory,bankScanTypes[code])||sameText(row.sourceCategory,code)));
+ const explicitGroup=groupNames.get(normalizedParty(row.sourceCategory))||groupNames.get(normalizedParty(row.sourceItem));
+ const only=values=>{const set=[...new Set(values.filter(Boolean))];return set.length===1?set[0]:''};
+ const partyGroup=only(parties.filter(p=>p.category==='expense'&&name&&normalizedParty(p.name)===name).map(p=>groupNames.get(normalizedParty(p.group))));
+ const matchedGroup=only(matched.map(i=>i.group));
+ const historicalGroup=only(history.map(r=>r.expenseGroup));
+ // Conflicting item and historical classifications must be reviewed.
+ const suggestedGroup=explicitGroup||only([matchedGroup,partyGroup,historicalGroup]);
+ const matchingHistory=history.filter(r=>r.expenseGroup===suggestedGroup);
+ const saved=entries.filter(e=>!e.cancelled_at&&name&&e.kind===row.kind&&splitDetail(e.memo).some(v=>normalizedParty(v)===name));
+ const previous=only(saved.map(e=>Object.keys(bankScanTypes).find(code=>codesForKind(row.kind).includes(code)&&splitDetail(e.memo)[0]===bankScanTypes[code])).filter(Boolean));
+ let code=base.code,reason=base.reason;
+ // An explicit application category or unambiguous expense classification
+ // may refine "other"; never override a registered supplier or card settlement.
+ if(['in','out'].includes(code)){
+  if(explicitType&& !['purchase','sales','transfer'].includes(explicitType)){code=explicitType;reason='원본 분류에서 제안'}
+  else if(row.kind==='out'&&suggestedGroup){code='expense';reason='등록된 지출 분류·항목에서 제안'}
+  else if(previous&& !['purchase','sales','expense','transfer','in','out'].includes(previous)){code=previous;reason='동일 거래처의 기존 분류에서 제안'}
+ }
+ const historicalItem=only(saved.filter(e=>splitDetail(e.memo)[0]===bankScanTypes[code]).map(e=>splitDetail(e.memo).find(v=>v.startsWith('항목: '))?.slice(4)));
+ const expenseItem=row.sourceItem||(suggestedGroup?only(matched.filter(i=>i.group===suggestedGroup).map(i=>i.name))||only(matchingHistory.map(r=>r.itemName||r.expenseItemName)):'');
+ return {code,reason,expenseGroup:code==='expense'?suggestedGroup||'':'',expenseItem:code==='expense'?expenseItem||'':'',
+  detailItem:code!=='expense'?(row.sourceItem||historicalItem||''):'',description:bankScanDescription(row)};
+}
 export function bankScanMemo(row){
  const item=bankScanItem(row);
  return [bankScanTypes[row.code],item?'항목: '+item:'',
   row.code==='expense'&&row.expenseGroup?'지출 구분: '+row.expenseGroup:'',
   row.code==='expense'&&row.expenseItem?'항목: '+row.expenseItem:'',
-  row.name,row.detailMemo,row.memo].filter(Boolean).join(' · ');
+  ...uniqueDetails([row.name,row.detailMemo,row.memo]),
+  row.sourceCategory?'원본 분류: '+row.sourceCategory:''].filter(Boolean).join(' · ').slice(0,1000);
 }
 export const defaultExpenseGroups=['인건비','임대료','공과금','소모품','수수료','기타'];
 export function expenseGroupChoices(saved=[],items=[],records=[]){
@@ -77,5 +119,5 @@ export function newScannedExpense(row,account,payment,groups=[],items=[]){
   expenseItemCode:known?.code||'',expenseItemName:detail||label,
   itemName:detail||label,supplierName:row.name,amount:row.amount,
   paymentMethod:account.kind==='cash'?'현금':'계좌이체',expensePayments:[payment],
-  memo:[row.name,row.detailMemo,row.memo].filter(Boolean).join(' · '),source:'restaurant-expenses'};
+  memo:row.code==='expense'?bankScanMemo(row):uniqueDetails([row.name,row.detailMemo,row.memo]).join(' · '),source:'restaurant-expenses'};
 }
