@@ -1,13 +1,13 @@
-#bank-scan{padding:0;border:0;width:min(100%,540px);max-width:100%;max-height:94vh;max-height:94dvh;overflow:hidden;border-radius:18px 18px 0 0;margin:auto auto 0;color:#183d2c}
+#bank-scan{position:fixed;inset:auto 0 0;padding:0;border:0;width:min(100%,540px);max-width:100%;max-height:94vh;max-height:94dvh;overflow:hidden;border-radius:18px 18px 0 0;margin:0 auto;color:#183d2c;box-sizing:border-box}
 /* The dialog itself must never scroll. Only the middle, ordinary div does.
    A native fieldset has an anonymous content box which can overflow a flex layout. */
-#bank-scan[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
-#bank-scan[open]:has(#scan-review:not([hidden])){height:94vh;height:94dvh}
-#bank-scan>header,#bank-scan>footer{position:static;min-width:0;background:white;padding:12px 16px}
+#bank-scan[open]{display:flex;flex-direction:column}
+#bank-scan[open].scan-reviewing{height:94vh;height:94dvh}
+#bank-scan>header,#bank-scan>footer{position:static;flex:0 0 auto;min-width:0;background:white;padding:12px 16px}
 #bank-scan header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dde6df}
 #bank-scan h2{margin:0;font-size:20px}
 #bank-scan #scan-close{width:42px;font-size:24px;color:#183d2c;background:white;border:0}
-#scan-scroll{min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding-block:16px;-webkit-overflow-scrolling:touch}
+#scan-scroll{flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding-block:16px;-webkit-overflow-scrolling:touch;touch-action:pan-y pinch-zoom}
 #scan-fields{display:block;padding:16px;margin:0;min-width:0;min-inline-size:0;border:0}
 #bank-scan label{margin:0;display:grid;gap:5px;font-size:14px}
 #bank-scan [hidden]{display:none}
@@ -22,7 +22,12 @@
 #scan-status:not(:empty){font-size:14px;padding-bottom:8px;max-height:16dvh;overflow:auto;overflow-wrap:anywhere}
 #bank-scan :is(#scan-save,#scan-run){background:#10613d;color:white;height:46px}
 #scan-first{display:grid;gap:16px}
-#bank-scan .scan-upload{position:relative;place-items:center;border:1.5px dashed #8baea0;border-radius:14px;background:#f2f8f5;color:#145939;padding:24px 4px;font-size:17px}
+.scan-account-label{font-size:14px;font-weight:650;margin:0 0 7px}
+#scan-account-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px}
+#bank-scan #scan-account-choices button{background:#fff;color:#234c38;border:1px solid #bfcfc5;padding:10px 8px;min-height:46px;line-height:1.35;overflow-wrap:anywhere;touch-action:manipulation}
+#bank-scan #scan-account-choices button[aria-pressed=true]{background:#10613d;color:#fff;border-color:#10613d}
+#scan-account-choices p{grid-column:1/-1;margin:0;color:#a42f2f;font-size:14px}
+#bank-scan .scan-upload{position:relative;isolation:isolate;overflow:hidden;place-items:center;border:1.5px dashed #8baea0;border-radius:14px;background:#f2f8f5;color:#145939;padding:24px 4px;font-size:17px}
 #bank-scan .scan-upload:focus-within{outline:2px solid #136444}
 #bank-scan input[type=file]{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
 #scan-preview:empty,.scan-row small:empty{display:none}
