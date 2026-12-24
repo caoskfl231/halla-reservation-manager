@@ -1,5 +1,5 @@
 // This worker parses the file in memory. No bank data is sent to a server.
-importScripts('./vendor/xlsx.full.min.js','./bank-spreadsheet-parser.js?v=1');
+importScripts('./vendor/xlsx.full.min.js','./bank-spreadsheet-parser.js?v=2');
 self.onmessage=async event=>{
  try{
   const file=event.data;
