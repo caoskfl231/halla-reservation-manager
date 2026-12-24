@@ -132,7 +132,7 @@ test('bank scan separates direct details, new expense categories and existing un
  assert.match(src,/class="wide scan-expense-name" hidden>지출처명/);
  assert.match(src,/class="wide scan-expense-group" hidden>지출 구분/);
  assert.match(src,/class="wide scan-expense-item" hidden>세부 항목/);
- assert.match(src,/setField\(entryItem,!!code&&code!=='expense'\)/);
+ assert.match(src,/setField\(entryItem,!!code&&code!=='expense'&&code!=='purchase'\)/);
  assert.match(src,/setField\(expenseGroup,isNew,true\)/);
  assert.match(src,/setField\(item,active&&!isNew,true\)/);
  assert.match(src,/db.getCashflowGroups\(\)/);
@@ -249,4 +249,23 @@ test('shared default expense classifications include liquor and beverages withou
  const archived=expenseGroupChoices([{name:'주류비',source:'restaurant-expense-groups',archived:true}],defaultExpenseItems,[]);
  assert.ok(!archived.some(g=>g.name==='주류비'));
  assert.match(fs.readFileSync('js/restaurant-expenses.js','utf8'),/const names=\[\.\.\.defaultExpenseGroups/);
+});
+
+
+test('purchase payment shows separate classification and editable detail and retains both in linked payment metadata',()=>{
+ const {bankScanMemo}=require('../js/bank-scan-categories.js');
+ const {purchasePayload}=require('../js/restaurant-bank-purchase.js');
+ const row={code:'purchase',name:'테스트 거래처',partyId:'supplier',purchaseGroup:'음료',detailItem:'생수',memo:'스마트출금'};
+ const memo=bankScanMemo(row);
+ assert.equal(memo,'매입처 지불 · 매입 구분: 음료 · 항목: 생수 · 테스트 거래처 · 스마트출금');
+ const data=purchasePayload(row,{memo,bankParty:{category:'purchase',id:'supplier',purchaseGroup:row.purchaseGroup,item:row.detailItem}});
+ assert.equal(data.kind,'purchase');assert.equal(data.supplier_id,'supplier');
+ assert.equal(data.memo,memo);assert.equal(data.bankParty.purchaseGroup,'음료');assert.equal(data.bankParty.item,'생수');
+ const src=fs.readFileSync('js/bank-scan.js','utf8');
+ assert.match(src,/class="wide scan-purchase-group" hidden>매입 구분/);
+ assert.match(src,/class="wide scan-purchase-item" hidden>세부 항목/);
+ assert.match(src,/purchaseGroup:type.value==='purchase'\?chosenPurchaseGroup\(\):''/);
+ assert.match(src,/purchaseItemEdited=true/);
+ assert.match(src,/purchaseGroup:r.purchaseGroup/);
+ assert.match(src,/purchaseDue\(fundState,transactions,String\(p.id\),date.value\)/);
 });
