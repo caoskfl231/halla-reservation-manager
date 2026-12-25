@@ -28,7 +28,7 @@ export function installLedgerUI(page){
   const detail=$('supplier-detail');if(!detail)return;
   const add=$('purchase-add'),back=$('supplier-back');back.hidden=true;
   if(period)detail.querySelector('.filter-panel').hidden=true;
-  const d=ledgerView({id:'supplier-view',title:'매입처 거래내역',content:[detail],footer:[add],onClose:()=>{if(!detail.hidden)back.click();}});
+  const d=ledgerView({id:'supplier-view',title:'매입처 거래내역',content:[detail],footer:[$('purchase-scan'),add],onClose:()=>{if(!detail.hidden)back.click();}});
   const observer=new MutationObserver(()=>{if(!detail.hidden&&!d.open){showPeriod(d);d.querySelector('h2').textContent=$('supplier-title').textContent;d.showModal()}else if(detail.hidden){restorePeriod();if(d.open)d.close();}});
   observer.observe(detail,{attributes:true,attributeFilter:['hidden']});
   $('supplier-title').hidden=true;return;

@@ -37,14 +37,15 @@ function renderOverview(){
  }
 }
 function openSupplier(id){
- activeSupplier=id;$('purchase-overview').hidden=true;$('supplier-detail').hidden=false;
+ activeSupplier=String(id);$('purchase-overview').hidden=true;$('supplier-detail').hidden=false;
  $('group').value='';$('search').value='';
  render();globalThis.scrollTo?.(0,0);
 }
 function render(){
  if(!ready)return;renderOverview();if(!activeSupplier)return;
  const selected=supplierGroups().find(g=>g.id===activeSupplier);if(!selected)return;
- $('supplier-title').textContent=selected.name;$('purchase-add').hidden=selected.linked||!suppliers.some(s=>String(s.id)===selected.id);$('linked-note').hidden=!selected.linked;$('receipt-section').hidden=false;
+ $('supplier-title').textContent=selected.name;const title=$('supplier-view-title');if(title)title.textContent=selected.name;
+ $('purchase-add').hidden=selected.linked||!suppliers.some(s=>String(s.id)===selected.id);$('purchase-scan').hidden=$('purchase-add').hidden;$('linked-note').hidden=!selected.linked;$('receipt-section').hidden=false;
  $('detail-balance').textContent=displayAmount(balance(selected));
  if(!$('from').value||!$('to').value||$('from').value>$('to').value){$('status').textContent='조회 기간을 확인해 주세요.';return}
  const query=$('search').value.trim().toLowerCase(),group=$('group').value;
@@ -162,4 +163,35 @@ $('purchase-form').onsubmit=async e=>{
  }catch(error){$('purchase-error').textContent=error.message||'저장 실패'}finally{setBusy(false)}
 };
 
-if(ready){$('supplier-add').disabled=false;$('purchase-add').disabled=false;}
+if(ready){$('supplier-add').disabled=false;$('purchase-add').disabled=false;$('purchase-scan').disabled=false;$('purchase-scan-all').disabled=false;}
+
+async function openPurchaseRecognition(currentSupplier=''){
+ if(busy||!ready||$('purchase-scan-dialog').open)return;
+ if(!suppliers.length){$('supplier-add').click();return}
+ if(currentSupplier&&!suppliers.some(s=>String(s.id)===String(currentSupplier)))return;
+ try{
+  const {startPurchaseScan}=await import('./restaurant-purchase-scan.js?v=1');
+  const {buildPurchaseDocument}=await import('./restaurant-purchase-recognition.js?v=1');
+  $('purchase-scan-result').hidden=true;$('purchase-scan-overview-result').hidden=true;
+  startPurchaseScan({suppliers,records,currentSupplier:String(currentSupplier||''),groups:[...new Set(records.map(groupOf))],today:date,
+    save:async draft=>{
+     // Re-check the current local ledger snapshot before the existing atomic batch API.
+     await loadSuppliers();
+     const existing=(await db.getTransactions()).filter(r=>r&&r.category==='purchase');
+     const additions=buildPurchaseDocument(draft,{suppliers,records:existing,today:date});
+     await db.saveTransactionBatch({add:additions});
+     // The batch has committed. Do not present a refresh failure as a failed write.
+     let message=additions.length+'개 품목 · '+money(draft.total)+' 매입 등록 완료';
+     try{
+      records=(await db.getTransactions()).filter(r=>r&&r.category==='purchase');
+      const group=$('group').value;$('group').replaceChildren(new Option('전체',''));for(const g of [...new Set(records.map(groupOf))].sort())$('group').add(new Option(g,g));$('group').value=group;
+      if(draft.date<$('from').value)$('from').value=draft.date;if(draft.date>$('to').value)$('to').value=draft.date;
+      openSupplier(draft.supplierId);
+     }catch{message+=' · 최신 불러오기로 목록을 확인해 주세요.';}
+     for(const id of ['purchase-scan-result','purchase-scan-overview-result']){$(id).textContent=message;$(id).hidden=false;}
+    }
+  });
+ }catch(e){alert('매입 인식 화면을 열 수 없습니다. '+e.message);}
+}
+$('purchase-scan').onclick=()=>openPurchaseRecognition(activeSupplier);
+$('purchase-scan-all').onclick=()=>openPurchaseRecognition();

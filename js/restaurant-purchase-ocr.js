@@ -1,0 +1,159 @@
+import {parseReceipt} from './restaurant-purchase-recognition.js?v=1';
+// Find an isolated light sheet against a darker background. Fit all four paper edges
+// from interior boundary samples; use the original image whenever detection is uncertain.
+function paperCorners(ctx,w,h){
+ const scale=Math.min(1,320/w,420/h),sw=Math.round(w*scale),sh=Math.round(h*scale);
+ const small=document.createElement('canvas');small.width=sw;small.height=sh;
+ const c=small.getContext('2d',{willReadFrequently:true});c.drawImage(ctx.canvas,0,0,sw,sh);
+ const rgba=c.getImageData(0,0,sw,sh).data,N=sw*sh;
+ for(const threshold of [195,185,175]){
+  const mask=new Uint8Array(N),q=new Int32Array(N);for(let i=0;i<N;i++){
+   const j=i*4,r=rgba[j],g=rgba[j+1],b=rgba[j+2];mask[i]=Math.min(r,g,b)>=threshold&&Math.max(r,g,b)-Math.min(r,g,b)<52?1:0;
+  }
+  let best=null;
+  for(let i=0;i<N;i++)if(mask[i]===1){
+   let start=0,end=1,x0=sw,x1=0,y0=sh,y1=0;q[0]=i;mask[i]=2;
+   while(start<end){const at=q[start++],x=at%sw,y=Math.floor(at/sw);
+    x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+    for(const t of [x>0?at-1:-1,x<sw-1?at+1:-1,y>0?at-sw:-1,y<sh-1?at+sw:-1])if(t>=0&&mask[t]===1){mask[t]=2;q[end++]=t;}
+   }
+   const bw=x1-x0+1,bh=y1-y0+1;
+   if(end>N*.10&&end/(bw*bh)>.60&&bw>=sw*.2&&bh>=sh*.3&&x0>1&&y0>1&&x1<sw-2&&y1<sh-2&&(!best||end>best.pts.length))best={pts:q.slice(0,end),x0,x1,y0,y1};
+  }
+  if(!best)continue;
+  const L=new Array(sh).fill(sw),R=new Array(sh).fill(-1),T=new Array(sw).fill(sh),B=new Array(sw).fill(-1);
+  for(const k of best.pts){const x=k%sw,y=Math.floor(k/sw);L[y]=Math.min(L[y],x);R[y]=Math.max(R[y],x);T[x]=Math.min(T[x],y);B[x]=Math.max(B[x],y);}
+  const fit=(v,lo,hi)=>{const pts=[];for(let i=Math.ceil(lo+(hi-lo)*.22);i<hi-(hi-lo)*.22;i++)if(v[i]>=0&&v[i]<Math.max(sw,sh))pts.push([i,v[i]]);if(pts.length<12)return null;
+   const mx=pts.reduce((s,p)=>s+p[0],0)/pts.length,my=pts.reduce((s,p)=>s+p[1],0)/pts.length,den=pts.reduce((s,p)=>s+(p[0]-mx)**2,0);if(!den)return null;
+   const m=pts.reduce((s,p)=>s+(p[0]-mx)*(p[1]-my),0)/den,b=my-m*mx,err=pts.reduce((s,p)=>s+Math.abs(p[1]-m*p[0]-b),0)/pts.length;return err<5?{m,b}:null;
+  };
+  const l=fit(L,best.y0,best.y1),r=fit(R,best.y0,best.y1),t=fit(T,best.x0,best.x1),b=fit(B,best.x0,best.x1);
+  if(!l||!r||!t||!b||Math.abs(l.m)>.35||Math.abs(r.m)>.35||Math.abs(t.m)>.35||Math.abs(b.m)>.35)continue;
+  const cross=(v,h)=>{const y=(h.m*v.b+h.b)/(1-h.m*v.m);return [(v.m*y+v.b)/scale,y/scale]};
+  const corners=[cross(l,t),cross(r,t),cross(l,b),cross(r,b)];
+  if(corners.every(([x,y])=>x>=0&&x<w&&y>=0&&y<h))return corners;
+ }
+ return null;
+}
+async function prepareImage(file,enhanced=true){
+ const url=URL.createObjectURL(file),img=new Image();
+ try{
+  img.src=url;await img.decode();const scale=Math.min(3,2600/img.width,4000/img.height),c=document.createElement('canvas');
+  c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
+  let out=c;
+  if(enhanced){
+   const corners=paperCorners(ctx,c.width,c.height);
+   if(corners){
+    const [tl,tr,bl,br]=corners,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+    const width=(dist(tl,tr)+dist(bl,br))/2,height=(dist(tl,bl)+dist(tr,br))/2,ratio=Math.min(2,1900/width,3800/height);
+    out=document.createElement('canvas');out.width=Math.round(width*ratio)+20;out.height=Math.round(height*ratio)+20;
+    const dest=out.getContext('2d',{willReadFrequently:true}),data=ctx.getImageData(0,0,c.width,c.height).data,im=dest.createImageData(out.width,out.height);im.data.fill(255);
+    for(let y=10;y<out.height-10;y++){const v=(y-10)/(out.height-21),lx=tl[0]+v*(bl[0]-tl[0]),ly=tl[1]+v*(bl[1]-tl[1]),rx=tr[0]+v*(br[0]-tr[0]),ry=tr[1]+v*(br[1]-tr[1]);for(let x=10;x<out.width-10;x++){
+     const u=(x-10)/(out.width-21),sx=Math.max(0,Math.min(c.width-1,Math.round(lx+u*(rx-lx)))),sy=Math.max(0,Math.min(c.height-1,Math.round(ly+u*(ry-ly)))),j=(sy*c.width+sx)*4,k=(y*out.width+x)*4,g=.299*data[j]+.587*data[j+1]+.114*data[j+2];
+     const adjusted=Math.max(0,Math.min(255,(g-45)*1.45));im.data[k]=im.data[k+1]=im.data[k+2]=adjusted;
+    }}dest.putImageData(im,0,0);
+   }
+  }
+  return await new Promise((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error('이미지 변환 실패')),'image/png'));
+ }finally{URL.revokeObjectURL(url)}
+}
+// Use the same pinned browser-only OCR architecture as the existing bank image recognition.
+// The sandboxed frame has no same-origin credentials or access to the parent page.
+function runOCR(blob,progress,language="kor+eng",psm="6"){
+ const frame=document.createElement('iframe');frame.hidden=true;frame.setAttribute('sandbox','allow-scripts');
+ frame.srcdoc=`<!doctype html><meta charset="utf-8"><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"><\/script><script>
+ onmessage=async e=>{if(e.source!==parent||e.data?.type!=='ocr')return;
+ let worker;try{
+  if(!globalThis.Tesseract)throw Error('OCR 모듈을 불러오지 못했습니다.');
+  worker=await Tesseract.createWorker(e.data.language,1,{cacheMethod:'none',workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',logger:m=>parent.postMessage({type:'progress',status:m.status,progress:m.progress},'*')});
+  await worker.setParameters({tessedit_pageseg_mode:e.data.psm,preserve_interword_spaces:'1'});
+  const result=await worker.recognize(e.data.blob);
+  parent.postMessage({type:'result',text:result.data.text},'*');
+ }catch(e){parent.postMessage({type:'error',message:String(e.message||e)},'*');}finally{if(worker)await worker.terminate();}
+ };<\/script>`;
+ return new Promise((resolve,reject)=>{
+  const timeout=setTimeout(()=>done(Error('사진 인식 시간이 초과되었습니다. 인터넷 연결을 확인하거나 원본 문자를 붙여넣어 주세요.')),120000);
+  const done=(error,value)=>{clearTimeout(timeout);window.removeEventListener('message',receive);frame.remove();if(error)reject(error);else resolve(value)};
+  const receive=e=>{if(e.source!==frame.contentWindow)return;const d=e.data||{};if(d.type==='progress')progress(d.status,d.progress);else if(d.type==='result')done(null,d.text);else if(d.type==='error')done(Error('사진 인식 모듈 또는 언어 모델을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'));};
+  window.addEventListener('message',receive);frame.onload=()=>frame.contentWindow.postMessage({type:'ocr',blob,language,psm},'*');document.body.append(frame);
+ });
+}
+// Local-only Korean PP-OCRv5: model files are downloaded; the photo never leaves the browser.
+// The model runs in the same restricted iframe as the existing OCR engine.
+async function paddleReceiptTask(event){
+ if(event.source!==parent||event.data?.type!=='paddle')return;
+ const notify=(status,progress)=>parent.postMessage({type:'progress',status,progress},'*');
+ let det,rec;
+ try{
+  if(!globalThis.ort)throw Error('한글 OCR 실행 모듈 로딩 실패');
+  ort.env.wasm.numThreads=1;ort.env.wasm.proxy=false;
+  ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+  const base='https://huggingface.co/Rheechan/paddleocr-v5-korean-onnx/resolve/main/';
+  const fetchModel=async(name,hash)=>{const r=await fetch(base+name,{credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('모델 다운로드 실패');const data=await r.arrayBuffer();const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),v=>v.toString(16).padStart(2,'0')).join('');if(digest!==hash)throw Error('모델 무결성 검증 실패');return data;};
+  notify('loading',0);
+  const [d,r,dict]=await Promise.all([fetchModel('det.onnx','a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d'),fetchModel('rec.onnx','322f140154c820fcb83c3d24cfe42c9ec70dd1a1834163306a7338136e4f1eaa'),fetchModel('dict.txt','a88071c68c01707489baa79ebe0405b7beb5cca229f4fc94cc3ef992328802d7')]);
+  const dictionary=['',...new TextDecoder().decode(dict).split(/\r?\n/).filter(x=>x!==''),' '];
+  const options={executionProviders:['wasm'],graphOptimizationLevel:'all'};
+  det=await ort.InferenceSession.create(d,options);rec=await ort.InferenceSession.create(r,options);
+  notify('loading',1);
+  const img=await createImageBitmap(event.data.blob),canvas=document.createElement('canvas');
+  canvas.width=img.width;canvas.height=img.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);img.close();
+  const dw=Math.max(32,Math.round(canvas.width*Math.min(1,1280/Math.max(canvas.width,canvas.height))/32)*32),dh=Math.max(32,Math.round(canvas.height*Math.min(1,1280/Math.max(canvas.width,canvas.height))/32)*32);
+  const bitmap=document.createElement('canvas');bitmap.width=dw;bitmap.height=dh;const bc=bitmap.getContext('2d',{willReadFrequently:true});bc.drawImage(canvas,0,0,dw,dh);const pixels=bc.getImageData(0,0,dw,dh).data,N=dw*dh;
+  const data=new Float32Array(N*3),means=[.485,.456,.406],stds=[.229,.224,.225];for(let i=0;i<N;i++)for(let c=0;c<3;c++)data[c*N+i]=(pixels[i*4+2-c]/255-means[c])/stds[c];
+  notify('detecting',0);
+  const detection=await det.run({[det.inputNames[0]]:new ort.Tensor('float32',data,[1,3,dh,dw])}),out=detection[det.outputNames[0]],H=out.dims.at(-2),W=out.dims.at(-1),prob=out.data;
+  if(!(H>0&&W>0&&H*W===prob.length))throw Error('문자 영역 인식 실패');
+  const visited=new Uint8Array(H*W),queue=new Int32Array(H*W),boxes=[];
+  for(let k=0;k<prob.length;k++)if(!visited[k]&&prob[k]>=.3){
+   let start=0,end=1,sum=0,sx=0,sy=0,xx=0,yy=0,xy=0;queue[0]=k;visited[k]=1;
+   while(start<end){const i=queue[start++],x=i%W,y=Math.floor(i/W);sum+=prob[i];sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;
+    for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,y>0?i-W:-1,y<H-1?i+W:-1])if(j>=0&&!visited[j]&&prob[j]>=.3){visited[j]=1;queue[end++]=j;}}
+   if(end<6||sum/end<.46)continue;
+   const cx=sx/end,cy=sy/end,angle=.5*Math.atan2(2*(xy/end-cx*cy),xx/end-cx*cx-(yy/end-cy*cy));
+   // Text on receipts is near horizontal; use the component axis to straighten each line.
+   const theta=Math.abs(angle)<.45?angle:0,cos=Math.cos(theta),sin=Math.sin(theta);let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+   for(let i=0;i<end;i++){const x=queue[i]%W-cx,y=Math.floor(queue[i]/W)-cy,u=x*cos+y*sin,v=-x*sin+y*cos;a=Math.min(a,u);b=Math.min(b,v);c=Math.max(c,u);d=Math.max(d,v);}
+   let w=c-a+1,h=d-b+1;if(w<3||h<3||w/h<.30||h>H*.17)continue;
+   const margin=Math.min(12,Math.max(2,Math.min(w,h)*.62));a-=margin;b-=margin;c+=margin;d+=margin;w=c-a;h=d-b;
+   boxes.push({cx,cy,cos,sin,a,b,w,h,x:cx+(a+c)/2*cos-(b+d)/2*sin,y:cy+(a+c)/2*sin+(b+d)/2*cos});
+  }
+  if(!boxes.length)throw Error('읽을 수 있는 글자 영역이 없습니다.');
+  boxes.sort((a,b)=>a.y-b.y);const lines=[];
+  // Process detections in reading order and retain horizontal separation between numeric columns.
+  const rx=canvas.width/W,ry=canvas.height/H;
+  for(let n=0;n<Math.min(220,boxes.length);n++){
+   const b=boxes[n],rawWidth=Math.max(8,Math.round(b.w*rx)),rawHeight=Math.max(8,Math.round(b.h*ry)),R=48,iw=Math.max(8,Math.min(2048,Math.round(rawWidth*R/rawHeight))),rw=Math.max(160,Math.ceil(iw/8)*8);
+   const temp=document.createElement('canvas');temp.height=rawHeight;temp.width=rawWidth;const tt=temp.getContext('2d');tt.fillStyle='white';tt.fillRect(0,0,rawWidth,rawHeight);tt.setTransform(b.cos,-b.sin*ry/rx,b.sin*rx/ry,b.cos,-(b.cos*b.cx+b.sin*b.cy+b.a)*rx,(b.sin*b.cx-b.cos*b.cy-b.b)*ry);tt.drawImage(canvas,0,0);tt.resetTransform();
+   const crop=document.createElement('canvas');crop.width=iw;crop.height=R;const cc=crop.getContext('2d',{willReadFrequently:true});cc.drawImage(temp,0,0,iw,R);const p=cc.getImageData(0,0,iw,R).data,grid=new Float32Array(3*R*rw);
+   for(let y=0;y<R;y++)for(let x=0;x<iw;x++){const j=(y*iw+x)*4;for(let c=0;c<3;c++)grid[c*R*rw+y*rw+x]=(p[j+2-c]/255-.5)*2;}
+   try{const result=await rec.run({[rec.inputNames[0]]:new ort.Tensor('float32',grid,[1,3,R,rw])}),output=result[rec.outputNames[0]],steps=output.dims.at(-2),classes=output.dims.at(-1),vals=output.data;if(classes!==dictionary.length&&classes!==dictionary.length-1)throw Error('한글 사전 버전 불일치');
+    let text='',prev=-1,score=0,count=0;for(let t=0;t<steps;t++){let best=0,max=vals[t*classes];for(let c=1;c<classes;c++){const v=vals[t*classes+c];if(v>max){max=v;best=c;}}if(best!==0&&best!==prev){text+=dictionary[best]||'';score+=max;count++;}prev=best;}
+    text=text.trim();if(text&&count&&score/count>=(b.w/b.h<.65?.65:.38)){let line=lines.find(l=>Math.abs(l.y-b.y)<=Math.min(l.h,b.h)*.48);if(!line){line={y:b.y,h:b.h,parts:[]};lines.push(line);}line.parts.push({x:b.x,text});}
+   }catch(e){if(String(e).includes('사전'))throw e;}
+   notify('reading',(n+1)/Math.min(220,boxes.length));
+  }
+  const text=lines.sort((a,b)=>a.y-b.y).map(l=>l.parts.sort((a,b)=>a.x-b.x).map(v=>v.text).join('  ')).join('\n');
+  if(!text.trim())throw Error('한글 OCR 결과가 비어 있습니다.');
+  parent.postMessage({type:'result',text},'*');
+ }catch(e){parent.postMessage({type:'error',message:String(e?.message||e)},'*');}finally{if(det)await det.release();if(rec)await rec.release();}
+}
+function runPaddleOCR(blob,progress){
+ const frame=document.createElement('iframe');frame.hidden=true;frame.setAttribute('sandbox','allow-scripts');
+ frame.srcdoc='<!doctype html><meta charset="utf-8"><script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"><'+'/script><script>onmessage='+paddleReceiptTask.toString()+';<'+ '/script>';
+ return new Promise((resolve,reject)=>{const timer=setTimeout(()=>finish(Error('한글 OCR 대기 시간 초과')),100000);const finish=(e,v)=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();e?reject(e):resolve(v)};const receive=e=>{if(e.source!==frame.contentWindow)return;const d=e.data||{};if(d.type==='progress')progress(d.status,d.progress);else if(d.type==='result')finish(null,d.text);else if(d.type==='error')finish(Error(d.message));};window.addEventListener('message',receive);frame.onload=()=>frame.contentWindow.postMessage({type:'paddle',blob},'*');document.body.append(frame);});
+}
+
+export async function recognizePurchasePhoto(photo,suppliers,setStatus=()=>{}){
+ const progress=(status,p)=>setStatus('사진 인식 중… '+(Number.isFinite(p)?Math.round(p*100)+'%':''));
+ const quality=t=>{const r=parseReceipt(t,suppliers),sum=r.rows.reduce((n,x)=>n+x.amount,0);return (r.type!=='unknown'?3:0)+(r.date?3:0)+(r.supplierName?2:0)+(r.total>0?2:0)+(r.rows.length?4:0)+(r.rows.length&&sum===r.total?5:0)+(r.supply!==null&&r.vat!==null&&r.supply+r.vat===r.total?3:0);};
+ const image=await prepareImage(photo,true);
+ let text='';
+ try{text=await runPaddleOCR(image,(status,p)=>setStatus((status==='loading'?'무료 한글 인식 모델 준비':'영수증 글자 읽는 중')+' '+Math.round(p*100)+'%'));}
+ catch{setStatus('정밀 OCR을 불러오지 못해 기존 인식 방식으로 전환합니다.');}
+ if(!text)text=await runOCR(image,progress,'kor','4');
+ if(quality(text)<14){setStatus('원본 사진으로 한 번 더 확인합니다…');try{const other=await runOCR(await prepareImage(photo,false),progress,'kor+eng','6');if(quality(other)>quality(text))text=other;}catch(e){if(!text?.trim())throw e;}}
+ if(!text?.trim())throw Error('사진에서 글자를 읽지 못했습니다. 더 선명한 사진을 선택해 주세요.');
+ return text;
+}
