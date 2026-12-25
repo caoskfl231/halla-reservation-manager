@@ -22,21 +22,31 @@ export function inferGroup(name){
  return '기타';
 }
 const findDate=lines=>{
- for(const line of lines){
+ for(const line of [...lines.filter(v=>/거\s*래\s*(?:일\s*시|일\s*자|일)|승\s*인\s*일|결\s*제\s*일/.test(v)),...lines]){
   const m=line.match(/(?:^|[^\d])(20\d{2}|\d{2})\s*[.\/년-]\s*(\d{1,2})\s*[.\/월-]\s*(\d{1,2})(?:\s*일|\b)/);
   if(m){const y=Number(m[1])+(m[1].length===2?2000:0);const date=validDate(y,Number(m[2]),Number(m[3]));if(date)return date;}
  }
  return '';
 };
+// OCR sometimes separates a printed total label from the right-hand amount.
 function amounts(lines,patterns){
+ const candidates=tail=>{
+  const normalized=tail.replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g,'$1,')
+   .replace(/\b(\d{1,3})\s+(?=\d{3}(?:\s+\d{3})*(?:\s*원)?\s*$)/g,'$1,');
+  return [...normalized.matchAll(/(?:^|\s|[:：₩])([\d,]+)\s*원?(?=\s|$|[)])/g)].map(m=>digits(m[1])).filter(validMoney);
+ };
  for(const pattern of patterns){
-  for(const line of [...lines].reverse()){
-   const match=line.match(pattern);
+  for(let i=lines.length-1;i>=0;i--){
+   const line=lines[i],match=line.match(pattern);
    if(!match)continue;
-   const tail=line.slice(match.index+match[0].length).replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g,'$1,');
-   const matches=[...tail.matchAll(/(?:^|\s|[:：₩])([\d,]+)\s*원?(?=\s|$|[)])/g)].map(m=>digits(m[1])).filter(validMoney);
+   const tail=line.slice(match.index+match[0].length),matches=candidates(tail);
    if(matches.length===1)return matches[0];
    if(matches.length>1)return matches.at(-1);
+   // A bare amount on the immediately following line is safe to propose.
+   // Never consume a card, approval, quantity, or another labelled amount.
+   if(!tail.replace(/[:：\s]/g,'')&&/^\s*₩?\s*\d[\d, ]*\s*(?:원)?\s*$/.test(lines[i+1]||'')){
+    const next=candidates(lines[i+1]);if(next.length===1)return next[0];
+   }
   }
  }
  return null;
@@ -47,8 +57,12 @@ function supplierFrom(lines,suppliers,statement){
  // Retail receipts commonly print a logo followed by a clearer shop/branch line.
  // A branch is a more useful candidate than an incomplete logo, but never create a supplier automatically.
  if(!explicit&&!statement){
+  // Unlabelled merchant header on card slips: keep the corporate part before
+  // the station name but omit the representative printed in the right column.
+  const station=lines.slice(0,15).map(l=>l.match(/^\s*([^\d:：]{2,80}?(?:주\s*유\s*소|충\s*전\s*소))(?=\s|$|[()])/)).find(Boolean);
+  if(station)explicit=station[1].trim().replace(/주\s*유\s*소/g,'주유소').replace(/충\s*전\s*소/g,'충전소');
   const branch=lines.slice(0,12).map(l=>l.match(/([가-힣A-Za-z0-9]{2,30}(?:마트|슈퍼|식품|식자재|유통|상사|백화점|편의점|축산|정육|주류|스토어))\s+([가-힣A-Za-z0-9]{2,16}(?:지점|점))(?=\s|[(（]|$)/)).find(Boolean);
-  if(branch)explicit=(branch[1].replace(/^[a-z](?=[가-힣]{2,})/,'')+' '+branch[2]).slice(0,100);
+  if(!explicit&&branch)explicit=(branch[1].replace(/^[a-z](?=[가-힣]{2,})/,'')+' '+branch[2]).slice(0,100);
   if(!explicit){
    const heads=lines.slice(0,10).filter(l=>!/(영수증|매출전표|사업자|사업장|주소|전화|TEL|등록번호|대표|홈페이지|https?|www\.|카드|승인)/i.test(l));
    explicit=heads.find(l=>/[가-힣]/.test(l)&&/(마트|슈퍼|시장|상회|식품|식자재|유통|상사|백화점|편의점|농협|축산|정육|주류|매장|스토어)/.test(l))||'';
@@ -64,7 +78,7 @@ function supplierFrom(lines,suppliers,statement){
 }
 function readRows(lines){
  let rows=[],reading=false,priceFirst=false,pendingName="";
- const ignored=/합\s*계|총\s*(?:액|합계)|결\s*제\s*(?:금\s*액|총\s*액)|승\s*인|공\s*급\s*가|부\s*가\s*(?:세|가치세)|과\s*세|면\s*세|세\s*액|미\s*수|미\s*지\s*급|잔\s*액|할\s*인|받\s*은\s*금|거\s*스\s*름|사업자|대표자|전\s*화|카드|거\s*래\s*일|^\s*\d{4}[-./년]/;
+ const ignored=/합\s*계|총\s*(?:액|합계)|결\s*제\s*(?:금\s*액|총\s*액)|승\s*인|공\s*급\s*가|부\s*가\s*(?:세|가치세)|과\s*세|면\s*세|세\s*액|미\s*수|미\s*지\s*급|잔\s*액|할\s*인|받\s*은\s*금|거\s*스\s*름|사업자|대표자|전\s*화|카드|단\s*말\s*번\s*호|가\s*맹\s*점\s*번\s*호|전\s*표\s*번\s*호|거\s*래\s*일|^\s*\d{4}[-./년]/;
  const money='(?:\\d{1,3}(?:,\\d{3})+|\\d+)';
  const qty='(?:\\d+(?:\\.\\d+)?)';
  const u='(?:'+unitPattern+')';
@@ -115,15 +129,45 @@ function readRows(lines){
  }
  return rows;
 }
+// Card slips from fuel stations show litres and price/litre rather than a
+// separate item total. Preserve the paid total (including VAT) without
+// inventing a line amount when additional merchandise may be present.
+function fuelRows(lines,rows,total,type,supplier){
+ if(!['card','cash'].includes(type)||!validMoney(total)||total<=0||rows.length)return rows;
+ const hits=[];
+ for(const l of lines){
+  const line=l.replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g,'$1,');
+  const m=line.match(/^\s*(?:\d{1,3}[.)]?\s+)?((?:초\s*저\s*유\s*황\s*)?(?:고\s*급\s*)?(?:경\s*유|휘\s*발\s*유|등\s*유|디\s*젤|가\s*솔\s*린|LPG))\s+(\d+(?:[.,]\d{1,4})?)\s*(?:[lLℓ]|리터)\s+(\d{1,3}(?:,\d{3})+|\d+)\s*(?:원)?\s*$/i);
+  if(m)hits.push({product:m[1].replace(/\s/g,''),quantity:Number(m[2].replace(',','.')),price:digits(m[3])});
+ }
+ if(hits.length!==1){
+  // A single explicitly identified fuel product on a station slip may be proposed
+  // even when the litres or unit price are unreadable. Do not infer it from the
+  // station name alone, and keep the amount as the printed document total.
+  if(!hits.length&&/주유소|충전소/.test(compact(supplier.supplierName))){
+   const partial=lines.map(l=>l.match(/^\s*(?:\d{1,3}[.)]?\s+)?((?:초\s*저\s*유\s*황\s*)?(?:고\s*급\s*)?(?:경\s*유|휘\s*발\s*유|등\s*유|디\s*젤|가\s*솔\s*린|LPG))(?=\s|$)/i)).filter(Boolean);
+   if(partial.length===1){const product=partial[0][1].replace(/\s/g,'');return [{name:'주유비 · '+product,group:'기타',unit:'건',quantity:1,unitPrice:total,amount:total,review:false,fuelDetail:'주유량·단가 미확인: 결제합계 기준, 원본 확인 필요'}];}
+  }
+  return rows;
+ }
+ const {product,quantity,price}=hits[0];
+ if(!(quantity>0&&quantity<=10000&&price>=100&&price<=100000))return rows;
+ const computed=Math.round(quantity*price);
+ // The fuel amount and receipt total must reconcile within rounding tolerance.
+ // If a larger discrepancy occurs, a manual review is necessary.
+ if(Math.abs(computed-total)>Math.max(3,Math.ceil(price*.005)))return rows;
+ const detail=product+' '+quantity+'L · 리터당 '+won(price);
+ return [{name:'주유비 · '+product,group:'기타',unit:computed===total?'L':'건',quantity:computed===total?quantity:1,unitPrice:computed===total?price:total,amount:total,review:false,fuelDetail:detail}];
+}
 export function parseReceipt(text,suppliers=[]){
  const lines=normalize(text).split(/\r?\n/).map(v=>v.trim().replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g,'$1,')).filter(Boolean).slice(0,500);
  const joined=lines.join('\n'),flat=compact(joined);
  const statement=/거래명세서|거래명세표|납품서|공급받는자|거래명세/.test(flat);
- const card=/카드매출전표|신용카드|체크카드|카드승인|승인번호|승인금액|국민카드|신한카드|삼성카드|현대카드|롯데카드|하나카드|우리카드|비씨카드|cardapproval/.test(flat);
+ const card=/카드매출전표|신용매출전표|신용승인|IC신용|신용카드|체크카드|카드승인|승인번호|승인금액|국민카드|신한카드|삼성카드|현대카드|롯데카드|하나카드|우리카드|비씨카드|cardapproval/.test(flat);
  const cash=/현금영수증|현금결제/.test(flat);
  const type=statement?'statement':card?'card':cash?'cash':'unknown';
  const paymentMethod=card?'card':cash?'cash':'unpaid';
- const supply=amounts(lines,[/공\s*급\s*가\s*액\s*[:：]?/,/과\s*세\s*(?:금\s*액|합\s*계)\s*[:：]?/]);
+ const supply=amounts(lines,[/공\s*급\s*가\s*액\s*[:：]?/,/부\s*가\s*세\s*물\s*품\s*가\s*액\s*[:：]?/,/과\s*세\s*(?:금\s*액|합\s*계)\s*[:：]?/]);
  const vat=amounts(lines,[/부\s*가\s*(?:가\s*치\s*)?세\s*[:：]?/,/세\s*액\s*[:：]?/]);
  const cardPatterns=[/결\s*제\s*총\s*액\s*[:：]?/,/청\s*구\s*금\s*액\s*[:：]?/,/승\s*인\s*금\s*액\s*[:：]?/,/카\s*드\s*결\s*제\s*금\s*액\s*[:：]?/,/결\s*제\s*금\s*액\s*[:：]?/];
  const totalPatterns=[/합\s*계\s*금\s*액\s*[:：]?/,/총\s*(?:합\s*계|금\s*액|액)\s*[:：]?/,/^\s*합\s*계\s*[:：]?/,/청\s*구\s*금\s*액\s*[:：]?/];
@@ -135,12 +179,13 @@ export function parseReceipt(text,suppliers=[]){
   const adjacent=lines.flatMap((l,i)=>/^승\s*인\s*번\s*호\s*[:：]?$/.test(l)?[lines[i-1],lines[i+1]].filter(Boolean).map(v=>v.match(/^[:：]?\s*([0-9]{6,12})$/)?.[1]).filter(Boolean):[]);
   if(new Set(adjacent).size===1)rawApproval=adjacent[0];
  }
- let rows=readRows(lines);
+ let rows=fuelRows(lines,readRows(lines),total,type,supplier);
  const rowSum=rows.reduce((s,r)=>s+r.amount,0),warnings=[];
  if(!supplier.matched)warnings.push(supplier.supplierName?'등록된 매입처와 직접 연결해 주세요.':'매입처명을 확인해 주세요.');
  if(!date)warnings.push('거래일자가 인식되지 않았습니다.');
  if(total===null)warnings.push('합계 또는 승인금액을 직접 확인해 주세요.');
  if(!rows.length)warnings.push('품목 상세가 없습니다. 직접 입력하거나 합계만 등록할 수 있습니다.');
+ if(rows.some(r=>r.fuelDetail))warnings.push('주유비로 분류했습니다. 주유량·단가와 결제총액을 원본에서 확인해 주세요.');
  if(rows.some(r=>r.inferredQuantity))warnings.push('수량이 흐릿한 품목은 금액 ÷ 단가로 계산했습니다. 영수증 원본과 수량을 확인해 주세요.');
  if(rows.some(r=>r.review))warnings.push('수량 × 단가와 금액이 다른 품목이 있습니다.');
  if(type==='unknown')warnings.push('문서 종류를 직접 선택해 주세요.');
