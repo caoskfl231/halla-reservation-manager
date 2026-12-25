@@ -1,5 +1,5 @@
 import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=1';
-import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=2';
+import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=3';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=6';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
 const active=s=>s.status!=='inactive'&&!s.archived;
@@ -87,13 +87,45 @@ export function aggregateEvidenceSuggestion(parsed,context){
 export function parseEvidence(text,context){
  const parsed=parseReceipt(text,context.parties||context.suppliers);
  const merchant=parsed.supplierName;
- const supplier=context.suppliers.find(s=>String(s.id)===String(parsed.supplierId)||key(s.name)===key(merchant));
+ const supplier=matchedSupplier(merchant,context);
  const settlement=receiptSettlement(parsed);
  let rows=parsed.rows.map(r=>({...r,...classifyEvidenceItem(r.name,merchant,context.records,context.expenseGroups.map(g=>g.name))}));
  if(!rows.length)rows=simpleAmountRows(parsed,context);
  if(!rows.length){const suggested=aggregateEvidenceSuggestion(parsed,context);if(suggested)rows=[suggested]}
  const warnings=rows.length&&parsed.rows.length===0?parsed.warnings.filter(w=>!w.startsWith('품목 상세가 없습니다.')).concat('일부 품목은 금액 또는 서비스 합계만 인식했습니다. 원본과 구분을 확인해 주세요.'):parsed.warnings;
  return {...parsed,warnings,receiptSettlement:settlement.method,receiptCardKind:settlement.cardKind,merchant,supplierId:supplier?String(supplier.id):'',rows};
+}
+export const NEW_SUPPLIER='__new_purchase_supplier__';
+const reservedMerchant=name=>/^(?:할라$|할라(?:정육|축산))/.test(key(name));
+const sameMerchant=(s,name)=>!!key(name)&&[s.name,...(s.aliases||[])].some(v=>key(v)===key(name));
+function matchedSupplier(name,context){
+ const matches=context.suppliers.filter(s=>sameMerchant(s,name));
+ return matches.length===1?matches[0]:undefined;
+}
+export function supplierProposal(name,context){
+ name=String(name||'').trim();
+ if(!name||name.length>100||!/[가-힣A-Za-z]/.test(name)||!key(name)||reservedMerchant(name))return {id:'',note:'공급 업체명을 확인해 주세요.'};
+ const matches=context.suppliers.filter(s=>sameMerchant(s,name));
+ if(matches.length===1)return {id:String(matches[0].id),note:'기존 매입처 연결: '+matches[0].name};
+ if(matches.length>1)return {id:'',note:'같은 이름의 매입처가 여러 개입니다. 직접 선택해 주세요.'};
+ const all=context.customers||context.parties||context.suppliers;
+ const id='restaurant-supplier:'+encodeURIComponent(key(name));
+ if(all.some(s=>sameMerchant(s,name)||String(s.id)===id))return {id:'',note:'같은 이름의 거래처가 이미 있습니다. 기존 거래처의 구분을 확인해 주세요.'};
+ return {id:NEW_SUPPLIER,note:'저장 시 신규 매입처 등록: '+name,customer:{id,name,type:'매입처',group:'기타',status:'active',source:'restaurant-purchase-supplier',openingBalance:0}};
+}
+// The plan is pure; it creates no customer until the reviewed document and all
+// rows can be committed together. Reevaluate against fresh masters on save.
+export function planEvidenceSave(d,context){
+ if(!d.rows.some(r=>r.kind==='purchase'))return {additions:buildEvidenceDocument({...d,supplierId:''},context),customer:null};
+ if(d.supplierId!==NEW_SUPPLIER){
+  const selected=context.suppliers.find(s=>String(s.id)===String(d.supplierId));
+  return {additions:buildEvidenceDocument(selected&&sameMerchant(selected,d.merchant)?{...d,merchant:selected.name}:d,context),customer:null};
+ }
+ const p=supplierProposal(d.merchant,context);
+ if(!p.id)throw Error(p.note);
+ const supplier=p.customer||context.suppliers.find(s=>String(s.id)===p.id);
+ const next={...d,supplierId:String(supplier.id),merchant:supplier.name};
+ return {additions:buildEvidenceDocument(next,p.customer?{...context,suppliers:[...context.suppliers,p.customer]}:context),customer:p.customer||null};
 }
 export function evidenceTotals(rows){return rows.reduce((a,r)=>{const n=Number(r.amount)||0;a.total+=n;if(r.kind==='purchase')a.purchase+=n;else if(r.kind==='expense')a.expense+=n;else a.unclassified+=n;return a;},{total:0,purchase:0,expense:0,unclassified:0});}
 function merchantSupplier(d,context){return context.suppliers.find(s=>String(s.id)===String(d.supplierId)||(!d.supplierId&&key(s.name)===key(d.merchant)));}
