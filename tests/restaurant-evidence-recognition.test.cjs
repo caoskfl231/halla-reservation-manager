@@ -39,7 +39,7 @@ test('fuel card slip recognizes an unlabelled station, short transaction date, t
  const d={...parseEvidence('신용매출전표 (IC 신용)\n가상석유(주)직영한빛주유소   김대표\n거래 일시 : 26/12/21 07:48:13\n부가세물품가액: 45,455원\n부 가 가 치 세: 4,545원\n합 계 금 액:\n50,000원\n04 초저유황경유 25.0L 2,000원',context()),confirmed:true,memo:''};
  assert.equal(d.type,'card');assert.equal(d.merchant,'가상석유(주)직영한빛주유소');assert.equal(d.date,'2026-12-21');assert.equal(d.total,50000);assert.equal(d.supply,45455);assert.equal(d.vat,4545);
  assert.equal(d.rows.length,1);assert.equal(d.rows[0].kind,'expense');assert.equal(d.rows[0].group,'차량유지비');assert.equal(d.rows[0].quantity,25);assert.equal(d.rows[0].unitPrice,2000);
- const [r]=buildEvidenceDocument(d,context());assert.equal(r.amount,50000);assert.equal(r.category,'expense');assert.match(r.memo,/25L/);assert.equal(r.paymentMethod,'미결제');
+ const [r]=buildEvidenceDocument(d,context());assert.equal(r.amount,50000);assert.equal(r.category,'expense');assert.match(r.memo,/25L/);assert.equal(r.paymentMethod,'카드');assert.equal(r.priorPaid,50000);
 });
 test('rounded fuel volume uses the actual receipt total once without inventing VAT or a quantity',()=>{
  const d={...parseEvidence('신용매출전표\n한빛주유소\n거래일시 26/12/21\n합계금액: 50,000원\n01 경유 27.37L 1,827원',context()),confirmed:true,memo:''};
@@ -60,4 +60,22 @@ test('illumination flattening brightens shadows while keeping dark characters di
  const {flattenReceiptLighting}=require('../js/restaurant-purchase-ocr.js'),width=96,height=64,data=new Uint8ClampedArray(width*height*4);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4,base=x<48?145:222,v=(y>=28&&y<=32)?base-90:base;data[i]=data[i+1]=data[i+2]=v;data[i+3]=255}
  flattenReceiptLighting({width,height,data});assert.ok(data[(10*width+12)*4]>240);assert.ok(data[(30*width+12)*4]<120);assert.ok(data[(10*width+80)*4]>240);assert.ok(data[(30*width+80)*4]<120);
+});
+test('paid card receipt clears merchant payable and does not create a fund payment until linked',()=>{
+ const d={...parseEvidence('신용매출전표\n한빛주유소\n거래일시 26/12/21\n카드종류 KB국민체크/IC신용승인\n합계금액 50,000원\n04 경유 25 L 2,000원',context()),confirmed:true};
+ const [r]=buildEvidenceDocument(d,context());
+ assert.equal(r.category,'expense');assert.equal(r.amount,50000);assert.equal(r.priorPaid,50000);assert.equal(r.paymentMethod,'카드');assert.equal(r.receiptCardKind,'debit');assert.deepEqual(r.expensePayments,[]);
+ const {linkPaidReceipt,receiptLinkable}=require('../js/restaurant-receipt-payment.js');
+ assert.equal(receiptLinkable(r,50000,'2026-12-21','bank'),true);assert.equal(receiptLinkable(r,50000,'2026-12-22','bank'),false);
+ const linked=linkPaidReceipt(r,{id:'a',amount:50000,date:'2026-12-21',kind:'bank',account:'bank-id'});
+ assert.equal(linked.priorPaid,0);assert.equal(linked.expensePayments[0].receiptLink,true);assert.equal(linked.priorPaid+linked.expensePayments[0].amount,linked.amount);assert.equal(linked.paymentMethod,'카드');
+ assert.throws(()=>linkPaidReceipt(linked,{id:'b',amount:50000,date:'2026-12-21',kind:'bank'}),/확인/);
+});
+test('credit card cannot be matched to a later bank bill as a direct expense, and unconfirmed receipts remain unpaid',()=>{
+ const {receiptLinkable,receiptSettlement}=require('../js/restaurant-receipt-payment.js');
+ const r={...buildEvidenceDocument({...draft(),receiptSettlement:'card',receiptCardKind:'credit'},context())[1]};
+ assert.equal(receiptLinkable(r,r.amount,r.date,'bank'),false);assert.equal(receiptLinkable(r,r.amount,r.date,'card'),true);
+ assert.equal(receiptSettlement({type:'statement',text:'거래명세서 카드번호'}).method,'unpaid');assert.equal(receiptSettlement({type:'card',text:'승인취소'}).method,'unpaid');
+ const unpaid=buildEvidenceDocument({...draft(),receiptSettlement:'unpaid'},context());assert.equal(unpaid[0].payment,0);assert.equal(unpaid[1].priorPaid,0);
+ const paid=buildEvidenceDocument({...draft(),receiptSettlement:'cash'},context());assert.equal(paid[0].payment,60000);assert.equal(paid[1].priorPaid,10000);
 });
