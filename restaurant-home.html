@@ -13,11 +13,11 @@
 <div class="purchase-scan-grid"><label>문서 종류<select id="purchase-scan-type"></select></label><label>거래일<input id="purchase-scan-date" type="date"></label><label>문서 합계(원)<input id="purchase-scan-total" type="number" min="1" step="1" inputmode="numeric"></label><label>승인·문서번호 (선택)<input id="purchase-scan-reference" maxlength="40" placeholder="카드번호 입력 금지"></label></div>
 <div class="purchase-scan-grid"><label>결제 상태<select id="evidence-settlement"><option value="">확인 필요</option><option value="card">카드 결제완료</option><option value="cash">현금 결제완료</option><option value="bank">계좌이체 완료</option><option value="unpaid">미결제</option></select></label><label id="evidence-card-kind-label" hidden>카드 종류<select id="evidence-card-kind"><option value="unknown">확인 필요</option><option value="credit">신용카드</option><option value="debit">체크카드</option></select></label></div><p id="evidence-settlement-note" class="purchase-scan-note"></p><label>메모 (선택)<input id="purchase-scan-memo" maxlength="300"></label>
 <div class="purchase-scan-heading"><h3>품목별 매입·지출 분류</h3><button id="purchase-scan-add-row" type="button">+ 품목 추가</button></div>
-<div id="purchase-scan-items"></div>
+<p id="evidence-count-summary" class="purchase-scan-detected" role="status"></p><div id="purchase-scan-items"></div>
 <button id="purchase-scan-aggregate" type="button" hidden>품목 미확인 · 합계만 등록</button>
 <button id="purchase-scan-vat" type="button" hidden>부가세 항목 추가</button>
 <div class="purchase-scan-totals"><span>매입</span><strong id="evidence-purchase-sum">0원</strong><span>지출</span><strong id="evidence-expense-sum">0원</strong><span>미분류</span><strong id="evidence-unclassified-sum">0원</strong><span>품목 합계</span><strong id="purchase-scan-sum">0원</strong></div>
 <p id="purchase-scan-mismatch" role="status"></p><small>결제 여부와 자금 장부 연결은 별도로 관리합니다.</small>
 </section></fieldset></div>
 <footer><div id="purchase-scan-status" role="status" aria-live="polite"></div><div id="purchase-scan-save-summary" hidden></div><button id="purchase-scan-save" type="button" disabled>확인한 증빙 저장</button></footer>
-</dialog><script type="module" src="js/restaurant-home.js?v=evidence-payment-01"></script></body></html>
+</dialog><script type="module" src="js/restaurant-home.js?v=evidence-split-01"></script></body></html>
