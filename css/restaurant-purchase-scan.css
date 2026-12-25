@@ -35,8 +35,7 @@
 #purchase-scan-dialog :is(#purchase-scan-aggregate,#purchase-scan-vat,#purchase-scan-parse){background:#edf6f0;color:#16593b;border-color:#bdd8c7}
 .purchase-scan-totals{background:#edf6f0;padding:12px;border-radius:10px;display:grid;grid-template-columns:1fr auto;gap:10px}
 #purchase-scan-mismatch{color:#a12626;margin:0;font-size:14px}
-#purchase-scan-dialog .purchase-scan-confirm{display:flex;align-items:center;gap:8px;font-size:14px}
-#purchase-scan-dialog #purchase-scan-confirm{width:20px;height:20px;min-height:20px;accent-color:#156143;flex-shrink:0}
+#purchase-scan-save-summary:not([hidden]){font-size:14px;font-weight:650;color:#16593b;background:#edf6f0;padding:8px 10px;border-radius:8px;margin-bottom:7px;overflow-wrap:anywhere}
 #purchase-scan-dialog>footer{border-top:1px solid #dee8e2;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 #purchase-scan-status:not(:empty){font-size:14px;max-height:100px;overflow:auto;padding-bottom:8px;white-space:pre-wrap;overflow-wrap:anywhere}
 #purchase-scan-dialog [hidden]{display:none!important}
