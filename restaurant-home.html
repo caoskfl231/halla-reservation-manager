@@ -3,7 +3,7 @@
 <header><h2 id="evidence-title">증빙 인식</h2><button id="purchase-scan-close" type="button" aria-label="닫기">×</button></header>
 <div id="purchase-scan-scroll"><fieldset id="purchase-scan-fields">
 <label class="purchase-scan-upload">+ 영수증·거래명세서 사진 선택<small>사진 1장 · 최대 15MB</small><input id="purchase-scan-file" type="file" accept="image/*"></label>
-<div id="purchase-scan-preview"></div><button id="purchase-scan-run" type="button">사진 인식하기</button>
+<div id="purchase-scan-preview"></div><button id="purchase-scan-run" type="button">사진 인식하기</button><button id="evidence-manual" type="button" class="purchase-scan-remove">인식이 어려우면 직접 입력</button>
 <details class="purchase-scan-text"><summary>인식한 문자 확인 · 직접 수정</summary><label>원본 문자<textarea id="purchase-scan-text" rows="6"></textarea></label><button id="purchase-scan-parse" type="button">문자에서 다시 구분</button></details>
 <section id="purchase-scan-review" hidden>
 <h3>문서 확인</h3><p id="purchase-scan-detected" class="purchase-scan-detected"></p>
@@ -20,4 +20,4 @@
 <p id="purchase-scan-mismatch" role="status"></p><small>증빙만 등록합니다. 실제 지불은 자금관리에서 확인·연결해야 합니다.</small>
 </section></fieldset></div>
 <footer><div id="purchase-scan-status" role="status" aria-live="polite"></div><div id="purchase-scan-save-summary" hidden></div><button id="purchase-scan-save" type="button" disabled>확인한 증빙 저장</button></footer>
-</dialog><script type="module" src="js/restaurant-home.js?v=evidence-01"></script></body></html>
+</dialog><script type="module" src="js/restaurant-home.js?v=evidence-02"></script></body></html>
