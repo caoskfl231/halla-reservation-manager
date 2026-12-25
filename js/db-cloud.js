@@ -138,6 +138,7 @@ async function cloudCall(name, args) {
         if (name === 'saveTransactionBatch') {
           collect('transactions', [...(args[0].remove || []).map(normalizeId), ...(args[0].add || []).map(row => row.id)]);
           collect('ledger_tx', (args[0].ledger || []).map(row => row.id));
+          collect('customers', (args[0].customers || []).map(row => row.id));
         } else if (name === 'putLedgerTx') collect('ledger_tx', [args[0].id]);
         else if (name !== 'deleteLedgerTxById') collect('transactions', [name === 'deleteTransaction' ? normalizeId(args[0]) : args[0].id]);
         const ledgerIds = name === 'deleteLedgerTxById' ? [args[0]] : name === 'saveTransactionBatch' ? args[0].removeLedger || [] : [];
@@ -148,7 +149,7 @@ async function cloudCall(name, args) {
         collect('ledger_tx', (state.snapshot.stores.ledger_tx || []).filter(row => deletedLedger.has(String(row.id))).map(row => row.id));
         changes = await Promise.all([...targets.values()].map(async ({store, key}) => ({
           store, key,
-          data: store === 'transactions' ? deletedTransactions.has(key) ? null : await cache.getTransactionById(key) : deletedLedger.has(String(key)) ? null : await cache.getLedgerTxById(key),
+          data: store === 'customers' ? (args[0].customers || []).find(row => row.id === key) : store === 'transactions' ? deletedTransactions.has(key) ? null : await cache.getTransactionById(key) : deletedLedger.has(String(key)) ? null : await cache.getLedgerTxById(key),
           expected_version: versions.get(recordToken(store, key)) || 0,
         })));
         const stores = { ...state.snapshot.stores };

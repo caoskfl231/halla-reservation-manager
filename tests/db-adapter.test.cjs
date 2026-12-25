@@ -101,7 +101,7 @@ function mockIndexedDb() {
   const indexedDB = mockIndexedDb();
   const context = vm.createContext({ indexedDB, console, setTimeout, clearTimeout, structuredClone });
   const module = new vm.SourceTextModule(fs.readFileSync('js/indexeddb-adapter.js', 'utf8'), { context });
-  await module.link(() => {}); await module.evaluate();
+  await module.link(name => { assert.equal(name,'./business-context.js'); return new vm.SyntheticModule(['business','businessName','installBusinessSwitch'],function(){this.setExport('business','butcher');this.setExport('businessName','테스트');this.setExport('installBusinessSwitch',()=>{});},{context}); }); await module.evaluate();
   const create = module.namespace.createIndexedDbAdapter;
   const events = [];
   const local = create({ emitAppEvent: (...args) => events.push(args) });
@@ -168,7 +168,7 @@ async function createMigrationFixture(version, stores = {}) {
   if (version != null) indexedDB.seed(name, version, stores);
   const context = vm.createContext({ indexedDB, console, setTimeout, clearTimeout, structuredClone });
   const module = new vm.SourceTextModule(fs.readFileSync('js/indexeddb-adapter.js', 'utf8'), { context });
-  await module.link(() => {}); await module.evaluate();
+  await module.link(name => { assert.equal(name,'./business-context.js'); return new vm.SyntheticModule(['business','businessName','installBusinessSwitch'],function(){this.setExport('business','butcher');this.setExport('businessName','테스트');this.setExport('installBusinessSwitch',()=>{});},{context}); }); await module.evaluate();
   const adapter = module.namespace.createIndexedDbAdapter({ databaseName: name, reuseConnection: true });
   await adapter.getTransactions();
   const db = indexedDB.databases.get(name);
@@ -253,4 +253,15 @@ test('mixed ledger and transaction batch commits together and rolls back on a fi
  await assert.rejects(f.adapter.saveTransactionBatch({remove:[500],ledger:[{id:'partial',fingerprint:'partial'},{id:'duplicate',fingerprint:'mixed-in'}],add:[{id:501,amount:999}]}));
  assert.equal(f.rows('transactions')[0].id,500);
  assert.deepEqual(f.rows('ledger_tx').map(x=>x.id),['out','in']);
+});
+
+test('new supplier and purchase records commit together and a duplicate customer rolls the whole batch back',async()=>{
+ const f=await createMigrationFixture(null);
+ const customer={id:'new-purchase-supplier',name:'가상유통',type:'매입처'};
+ await f.adapter.saveTransactionBatch({customers:[customer],add:[{id:670,supplierId:customer.id,supplierName:customer.name,amount:71100}]});
+ assert.equal(f.rows('customers').find(x=>x.id===customer.id).name,customer.name);
+ assert.equal(f.rows('transactions').find(x=>x.id===670).supplierId,customer.id);
+ await assert.rejects(f.adapter.saveTransactionBatch({customers:[customer],add:[{id:671,amount:123}]}));
+ assert.equal(f.rows('transactions').some(x=>x.id===671),false);
+ assert.equal(f.rows('customers').filter(x=>x.id===customer.id).length,1);
 });

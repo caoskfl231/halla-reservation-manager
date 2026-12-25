@@ -105,3 +105,25 @@ test('known service amount-only receipt suggests expense only with explicit evid
 test('archived expense group is not silently reclassified as purchase',()=>{
  assert.equal(classifyEvidenceItem('냉면용기','가상마트',[],['기타']).kind,'');
 });
+
+test('new supplier registration is a pure save plan with all purchase rows assigned to the same new customer',()=>{
+ const {supplierProposal,planEvidenceSave,NEW_SUPPLIER}=require('../js/restaurant-evidence-recognition.js');
+ const c=context();c.customers=[...c.suppliers];
+ const d={...draft(c),merchant:'(주)가상유통',supplierId:NEW_SUPPLIER};
+ const p=supplierProposal(d.merchant,c);assert.equal(p.id,NEW_SUPPLIER);
+ const result=planEvidenceSave(d,c);assert.equal(result.customer.name,'(주)가상유통');assert.equal(result.customer.type,'매입처');
+ assert.equal(result.additions[0].supplierId,result.customer.id);assert.equal(result.additions[1].category,'expense');
+ assert.equal(c.customers.length,1);assert.equal(c.records.length,0);
+ assert.throws(()=>planEvidenceSave({...d,total:1},c),/합계/);
+ const existing={...result.customer,name:'가상유통'};
+ const fresh={...c,suppliers:[...c.suppliers,existing],customers:[...c.customers,existing]};
+ const again=planEvidenceSave(d,fresh);assert.equal(again.customer,null);assert.equal(again.additions[0].supplierId,existing.id);
+ assert.throws(()=>planEvidenceSave(d,{...fresh,records:again.additions}),/이미 등록/);
+});
+test('no expense-only or duplicate/archived/internal marketplace customer is automatically created',()=>{
+ const {supplierProposal,planEvidenceSave,NEW_SUPPLIER}=require('../js/restaurant-evidence-recognition.js');
+ const c=context();c.customers=[...c.suppliers,{name:'가상유통',id:'old',status:'inactive'}];
+ assert.equal(supplierProposal('(주)가상유통',c).id,'');assert.equal(supplierProposal('할라 정육식당',c).id,'');
+ const d={...draft(c),merchant:'새 지출처',supplierId:NEW_SUPPLIER,rows:[draft(c).rows[1]],total:10000};
+ assert.equal(planEvidenceSave(d,c).customer,null);
+});

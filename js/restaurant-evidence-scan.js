@@ -1,5 +1,5 @@
-import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=2';
-import {parseEvidence,evidenceTotals,buildEvidenceDocument,classifyEvidenceItem} from './restaurant-evidence-recognition.js?v=4';
+import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=3';
+import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=5';
 import {expenseItemSuggestions} from './bank-scan-categories.js?v=6';
 const $=id=>document.getElementById(id),el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const dialog=$('purchase-scan-dialog'),review=$('purchase-scan-review');
@@ -8,8 +8,19 @@ const status=s=>$('purchase-scan-status').textContent=s;
 const number=id=>$(id).value===''?null:Number($(id).value);
 const options=(select,items,placeholder)=>select.replaceChildren(new Option(placeholder,''),...items);
 const draft=()=>({merchant:$('evidence-merchant').value.trim(),supplierId:$('purchase-scan-supplier').value,type:$('purchase-scan-type').value,date:$('purchase-scan-date').value,total:number('purchase-scan-total'),approval:$('purchase-scan-reference').value.trim(),memo:$('purchase-scan-memo').value.trim(),receiptSettlement:$('evidence-settlement').value,receiptCardKind:$('evidence-card-kind').value,text:parsed?.text||'',rows:rows.map(r=>({...r})),confirmed:true});
+function syncSupplier(force=false){
+ const select=$('purchase-scan-supplier'),previous=select.value,name=$('evidence-merchant').value.trim(),proposal=supplierProposal(name,context),hasPurchase=rows.some(r=>r.kind==='purchase');
+ const choices=context.suppliers.map(s=>new Option(s.name,String(s.id)));
+ if(proposal.id===NEW_SUPPLIER&&hasPurchase)choices.unshift(new Option('신규 매입처 등록: '+name,NEW_SUPPLIER));
+ // A manually selected supplier may be maintained only while its name is unchanged.
+ options(select,choices,'매입처 선택');
+ const existing=context.suppliers.find(s=>String(s.id)===previous&&s.name===name);
+ select.value=hasPurchase?(force?proposal.id:existing?previous:proposal.id):'';
+ $('evidence-supplier-note').textContent=proposal.note;
+}
 function refresh(){
  if(!context)return;
+ syncSupplier();
  const d=draft(),t=evidenceTotals(rows);
  const n=kind=>rows.filter(r=>r.kind===kind&&r.group).length;
  const unknown=rows.length-n('purchase')-n('expense');
@@ -22,7 +33,7 @@ function refresh(){
  $('purchase-scan-aggregate').hidden=rows.length!==0||!(d.total>0);
  $('purchase-scan-vat').hidden=!canAddReceiptVat(rows,parsed,d.total);
  $('purchase-scan-save-summary').hidden=review.hidden;
- $('purchase-scan-save-summary').textContent='매입 '+won(t.purchase)+' · 지출 '+won(t.expense)+(t.unclassified?' · 미분류 '+won(t.unclassified):'')+(d.receiptSettlement&&d.receiptSettlement!=='unpaid'?' · 결제완료':' · 미결제');
+ $('purchase-scan-save-summary').textContent='매입 '+won(t.purchase)+' · 지출 '+won(t.expense)+(t.unclassified?' · 미분류 '+won(t.unclassified):'')+(d.receiptSettlement&&d.receiptSettlement!=='unpaid'?' · 결제완료':' · 미결제')+(d.supplierId===NEW_SUPPLIER?' · 신규 매입처 '+d.merchant+' 등록':'');
  $('purchase-scan-save').disabled=busy||saved||review.hidden;
  $('purchase-scan-run').disabled=busy||!photo;
  $('purchase-scan-parse').disabled=busy||!$('purchase-scan-text').value.trim();$('evidence-manual').disabled=busy;
@@ -99,7 +110,7 @@ $('purchase-scan-file').onchange=()=>{
 };
 $('purchase-scan-run').onclick=async()=>{
  if(busy||!photo)return;lock(true);status('사진에서 한글과 숫자를 인식하고 있습니다…');
- try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=2');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.parties,status);parse()}
+ try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=3');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.parties,status);parse()}
  catch(e){status((e.message||'사진 인식 실패')+' · 직접 입력으로 계속 등록할 수 있습니다.')}
  finally{lock(false)}
 };
@@ -126,7 +137,7 @@ dialog.addEventListener('cancel',e=>{e.preventDefault();close()});
 dialog.addEventListener('close',()=>{reset();context=null});
 $('purchase-scan-save').onclick=async()=>{
  if(busy||saved||review.hidden||!context)return;
- const d=draft();try{buildEvidenceDocument(d,context)}catch(e){status(e.message);return}
+ const d=draft();try{planEvidenceSave(d,context)}catch(e){status(e.message);return}
  lock(true);status('매입·지출 장부에 저장하고 있습니다…');
  try{await context.save(d);saved=true;dialog.close()}
  catch(e){status(e.message||'저장에 실패했습니다. 기존 내역을 확인해 주세요.')}

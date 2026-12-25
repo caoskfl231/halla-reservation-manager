@@ -103,3 +103,20 @@ test('server save failure keeps the receipt review open, shows the error and let
  await h.$('purchase-scan-save').onclick();
  assert.equal(h.$('purchase-scan-dialog').open,false);assert.equal(calls,2);
 });
+
+test('two-column supplier table distinguishes the recipient and current total from previous arrears',()=>{
+ const d=parseReceipt('거 래 명 세 표\n일자 2 0 2 6 년 1 2 월 0 5 일\n공급자   공급받는 자 (보관용)\n상 호  (주)가상유통  성명 가상대표  상호 할라 정육식당\n품 목 (규격) 단위 수량 단가 금액 세액\n01 냉면비빔장 통 1 14,000 14,000\n02 (가상)냉면육수 BOX 1 25,000 25,000\n03 냉면육수 BOX 1 14,500 14,500\n04 연길냉면 메밀 봉 2 4,400 8,800\n05 연길냉면 옥국시 봉 2 4,400 8,800\n공급가액 세액 합 계 ₩ 71,100 전미수 ₩ 10,000 미수금 ₩ 81,100', [{id:'recipient',name:'할라 정육식당'},{id:'vendor',name:'가상유통'}]);
+ assert.equal(d.type,'statement');assert.equal(d.supplierId,'vendor');assert.equal(d.date,'2026-12-05');assert.equal(d.total,71100);
+ assert.equal(d.rows.reduce((n,r)=>n+r.amount,0),71100);
+ assert.deepEqual(d.rows.map(r=>r.unit),['통','박스','박스','봉','봉']);
+});
+test('unknown supplier is not replaced by the buyer; missing total is not inferred from arrears',()=>{
+ const d=parseReceipt('거래명세표\n상호 (주)가상유통 성명 가상대표 상호 할라 정육식당\n할라 정육식당\n합계 전미수 10,000 미수금 81,100',[{id:'buyer',name:'할라 정육식당'}]);
+ assert.equal(d.supplierName,'(주)가상유통');assert.equal(d.supplierId,'');assert.equal(d.total,null);
+});
+test('repeat account holder is an explicitly warned fallback, but not a single unrelated payee',()=>{
+ const main='거래명세표\n일자 2026년 12월 05일\n합계 71,100';
+ assert.equal(parseReceipt(main+'\n예금주: (주)가상유통').supplierName,'');
+ const p=parseReceipt(main+'\n예금주: (주)가상유통\n예금주: (주)가상유통');
+ assert.equal(p.supplierName,'(주)가상유통');assert.match(p.warnings.join(' '),/예금주/);
+});

@@ -19,25 +19,25 @@ catch(error){$('home-status').textContent='자료를 불러오지 못했습니�
 const evidenceButton=$('evidence-scan-open'),evidenceResult=$('evidence-scan-result');
 async function evidenceContext(db){
  const [{purchaseSuppliers},{defaultExpenseItems,expenseGroupChoices},records,customers,saved,groups]=await Promise.all([
-  import('./restaurant-evidence-recognition.js?v=4'),import('./bank-scan-categories.js?v=6'),db.getTransactions(),db.getCustomers(),db.getCashflowItems(),db.getCashflowGroups()
+  import('./restaurant-evidence-recognition.js?v=5'),import('./bank-scan-categories.js?v=6'),db.getTransactions(),db.getCustomers(),db.getCashflowItems(),db.getCashflowGroups()
  ]);
  const suppliers=purchaseSuppliers(customers);
  const parties=[...suppliers,...customers.filter(s=>s.status!=='inactive'&&!s.archived&&/지출/.test(s.type||'')&&!suppliers.some(p=>String(p.id)===String(s.id)))];
  const known=new Map(defaultExpenseItems.map(v=>[v.code,v]));for(const v of saved)if(v.source==='restaurant-expense-items')known.set(v.code,v);
  const items=[...known.values()].filter(v=>!v.archived);
- return {suppliers,parties,records,items,expenseGroups:expenseGroupChoices(groups,items,records),purchaseGroups:[...new Set(records.filter(r=>r.category==='purchase').map(r=>r.itemGroup).filter(Boolean))],today};
+ return {suppliers,parties,customers,records,items,expenseGroups:expenseGroupChoices(groups,items,records),purchaseGroups:[...new Set(records.filter(r=>r.category==='purchase').map(r=>r.itemGroup).filter(Boolean))],today};
 }
 evidenceButton.disabled=!rows;
 evidenceButton.onclick=async()=>{
  evidenceButton.disabled=true;
  try{
-  const [db,{startEvidenceScan},{buildEvidenceDocument,evidenceTotals}]=await Promise.all([import('./db.js?v=app-20261018-working-mobile-02'),import('./restaurant-evidence-scan.js?v=4'),import('./restaurant-evidence-recognition.js?v=4')]);
+  const [db,{startEvidenceScan},{planEvidenceSave,evidenceTotals}]=await Promise.all([import('./db.js?v=app-20261018-working-mobile-02'),import('./restaurant-evidence-scan.js?v=5'),import('./restaurant-evidence-recognition.js?v=5')]);
   const context=await evidenceContext(db);evidenceResult.hidden=true;
   startEvidenceScan({...context,save:async d=>{
-   const fresh=await evidenceContext(db);const additions=buildEvidenceDocument(d,fresh);
-   await db.saveTransactionBatch({add:additions});
+   const fresh=await evidenceContext(db);const {additions,customer}=planEvidenceSave(d,fresh);
+   await db.saveTransactionBatch({add:additions,customers:customer?[customer]:[]});
    const t=evidenceTotals(d.rows);
-   let message='증빙 등록 완료 · 매입 '+t.purchase.toLocaleString('ko-KR')+'원 · 지출 '+t.expense.toLocaleString('ko-KR')+'원';
+   let message='증빙 등록 완료 · 매입 '+t.purchase.toLocaleString('ko-KR')+'원 · 지출 '+t.expense.toLocaleString('ko-KR')+'원'+(customer?' · 신규 매입처 '+customer.name+' 등록':'');
    try{rows=await db.getTransactions();render()}catch{message+=' · 최신 자료를 다시 불러와 합계를 확인해 주세요.'}
    evidenceResult.textContent=message;evidenceResult.hidden=false;
   }});
