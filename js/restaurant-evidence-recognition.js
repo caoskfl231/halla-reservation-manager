@@ -1,4 +1,4 @@
-import {parseReceipt, inferGroup, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=1';
+import {parseReceipt, inferGroup, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=2';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=6';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
 const active=s=>s.status!=='inactive'&&!s.archived;
@@ -9,7 +9,7 @@ const expenseRules=[
  ['통신비',/인터넷요금|통신요금|통신비|전화요금/],['광고비',/광고비|전단지|광고료/],
  ['보험료',/보험료|화재보험|배상보험/],['수리비',/수리비|수리|수선/],
  ['장비비',/장비렌탈|포스기|테이블오더|냉장고|냉동고|주방기기/],
- ['세금',/원천세|지방세|재산세|납부세액/],['차량유지비',/주유비|휘발유|경유|주차비|주차료/]
+ ['세금',/원천세|지방세|재산세|납부세액/],['차량유지비',/주유비|휘발유|경유|디젤|가솔린|주차비|주차료/]
 ];
 export function classifyEvidenceItem(name,merchant,records=[],expenseGroups=defaultExpenseGroups){
  const item=key(name),party=key(merchant);
@@ -72,7 +72,7 @@ export function buildEvidenceDocument(d,context){
  const merchant=supplier?.name||d.merchant.trim();
  const memo=[documentTypes[d.type]+' 증빙 인식',String(d.memo||'').trim()].filter(Boolean).join(' · ').slice(0,300);
  return d.rows.map((r,i)=>{
-  const common={date:d.date,type:'expense',supplierName:merchant,itemName:r.name.trim(),unit:r.unit.trim(),quantity:r.quantity,unitPrice:r.unitPrice,amount:r.amount,memo,receiptDocumentKey,receiptLine:i+1,receiptDocumentTotal:d.total,receiptDocumentType:d.type,receiptReference:String(d.approval||'').trim()};
+  const common={date:d.date,type:'expense',supplierName:merchant,itemName:r.name.trim(),unit:r.unit.trim(),quantity:r.quantity,unitPrice:r.unitPrice,amount:r.amount,memo:[memo,r.fuelDetail].filter(Boolean).join(' · ').slice(0,300),receiptDocumentKey,receiptLine:i+1,receiptDocumentTotal:d.total,receiptDocumentType:d.type,receiptReference:String(d.approval||'').trim()};
   if(r.kind==='purchase')return {...common,category:'purchase',source:'restaurant-manual-purchase',supplierId:supplier.id,itemGroup:r.group.trim(),payment:0,paymentDiscount:0};
   const item=context.items?.find(v=>!v.archived&&v.group===r.group&&key(v.name)===key(r.name));
   return {...common,category:'expense',source:'restaurant-expenses',expenseGroup:r.group,expenseItemCode:item?.code||'',expenseItemName:r.name.trim(),paymentMethod:'미결제',expensePayments:[]};

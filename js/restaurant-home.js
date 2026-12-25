@@ -19,7 +19,7 @@ catch(error){$('home-status').textContent='자료를 불러오지 못했습니�
 const evidenceButton=$('evidence-scan-open'),evidenceResult=$('evidence-scan-result');
 async function evidenceContext(db){
  const [{purchaseSuppliers},{defaultExpenseItems,expenseGroupChoices},records,customers,saved,groups]=await Promise.all([
-  import('./restaurant-evidence-recognition.js?v=1'),import('./bank-scan-categories.js?v=6'),db.getTransactions(),db.getCustomers(),db.getCashflowItems(),db.getCashflowGroups()
+  import('./restaurant-evidence-recognition.js?v=2'),import('./bank-scan-categories.js?v=6'),db.getTransactions(),db.getCustomers(),db.getCashflowItems(),db.getCashflowGroups()
  ]);
  const suppliers=purchaseSuppliers(customers);
  const parties=[...suppliers,...customers.filter(s=>s.status!=='inactive'&&!s.archived&&/지출/.test(s.type||'')&&!suppliers.some(p=>String(p.id)===String(s.id)))];
@@ -31,7 +31,7 @@ evidenceButton.disabled=!rows;
 evidenceButton.onclick=async()=>{
  evidenceButton.disabled=true;
  try{
-  const [db,{startEvidenceScan},{buildEvidenceDocument,evidenceTotals}]=await Promise.all([import('./db.js?v=app-20261018-working-mobile-02'),import('./restaurant-evidence-scan.js?v=1'),import('./restaurant-evidence-recognition.js?v=1')]);
+  const [db,{startEvidenceScan},{buildEvidenceDocument,evidenceTotals}]=await Promise.all([import('./db.js?v=app-20261018-working-mobile-02'),import('./restaurant-evidence-scan.js?v=2'),import('./restaurant-evidence-recognition.js?v=2')]);
   const context=await evidenceContext(db);evidenceResult.hidden=true;
   startEvidenceScan({...context,save:async d=>{
    const fresh=await evidenceContext(db);const additions=buildEvidenceDocument(d,fresh);

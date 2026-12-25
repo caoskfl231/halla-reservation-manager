@@ -1,11 +1,11 @@
-import {parseReceipt} from './restaurant-purchase-recognition.js?v=1';
+import {parseReceipt} from './restaurant-purchase-recognition.js?v=2';
 // Find an isolated light sheet against a darker background. Fit all four paper edges
 // from interior boundary samples; use the original image whenever detection is uncertain.
 function paperCorners(ctx,w,h){
  const scale=Math.min(1,320/w,420/h),sw=Math.round(w*scale),sh=Math.round(h*scale);
  const small=document.createElement('canvas');small.width=sw;small.height=sh;
  const c=small.getContext('2d',{willReadFrequently:true});c.drawImage(ctx.canvas,0,0,sw,sh);
- const rgba=c.getImageData(0,0,sw,sh).data,N=sw*sh;
+ const rgba=c.getImageData(0,0,sw,sh).data,N=sw*sh;let fallback=null,fallbackSize=0;
  for(const threshold of [195,185,175]){
   const mask=new Uint8Array(N),q=new Int32Array(N);for(let i=0;i<N;i++){
    const j=i*4,r=rgba[j],g=rgba[j+1],b=rgba[j+2];mask[i]=Math.min(r,g,b)>=threshold&&Math.max(r,g,b)-Math.min(r,g,b)<52?1:0;
@@ -21,6 +21,13 @@ function paperCorners(ctx,w,h){
    if(end>N*.10&&end/(bw*bh)>.60&&bw>=sw*.2&&bh>=sh*.3&&x0>1&&y0>1&&x1<sw-2&&y1<sh-2&&(!best||end>best.pts.length))best={pts:q.slice(0,end),x0,x1,y0,y1};
   }
   if(!best)continue;
+  // Creased or torn receipts do not always have four straight edges.
+  // Retain a conservative expanded bounding rectangle as the fallback.
+  if(best.pts.length>fallbackSize){
+   const pad=Math.max(5,Math.round(Math.min(sw,sh)*.025));
+   const x0=Math.max(0,(best.x0-pad)/scale),y0=Math.max(0,(best.y0-pad)/scale),x1=Math.min(w-1,(best.x1+pad)/scale),y1=Math.min(h-1,(best.y1+pad)/scale);
+   fallback=[[x0,y0],[x1,y0],[x0,y1],[x1,y1]];fallbackSize=best.pts.length;
+  }
   const L=new Array(sh).fill(sw),R=new Array(sh).fill(-1),T=new Array(sw).fill(sh),B=new Array(sw).fill(-1);
   for(const k of best.pts){const x=k%sw,y=Math.floor(k/sw);L[y]=Math.min(L[y],x);R[y]=Math.max(R[y],x);T[x]=Math.min(T[x],y);B[x]=Math.max(B[x],y);}
   const fit=(v,lo,hi)=>{const pts=[];for(let i=Math.ceil(lo+(hi-lo)*.22);i<hi-(hi-lo)*.22;i++)if(v[i]>=0&&v[i]<Math.max(sw,sh))pts.push([i,v[i]]);if(pts.length<12)return null;
@@ -33,7 +40,19 @@ function paperCorners(ctx,w,h){
   const corners=[cross(l,t),cross(r,t),cross(l,b),cross(r,b)];
   if(corners.every(([x,y])=>x>=0&&x<w&&y>=0&&y<h))return corners;
  }
- return null;
+ return fallback;
+}
+// Flatten uneven illumination with interpolated local bright-background estimates.
+export function flattenReceiptLighting(image){
+ const {width:w,height:h,data}=image,step=Math.max(24,Math.round(Math.min(w,h)/28)),cols=Math.ceil(w/step),rows=Math.ceil(h/step),background=new Float32Array(cols*rows),hist=new Uint32Array(256);
+ const gray=i=>Math.round(.299*data[i]+.587*data[i+1]+.114*data[i+2]);
+ for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
+  hist.fill(0);let count=0;for(let y=by*step;y<Math.min(h,(by+1)*step);y+=2)for(let x=bx*step;x<Math.min(w,(bx+1)*step);x+=2){hist[gray((y*w+x)*4)]++;count++;}
+  let sum=0,level=255;for(let k=0;k<256;k++){sum+=hist[k];if(sum>=count*.82){level=k;break}}background[by*cols+bx]=Math.max(105,level);
+ }
+ const bound=(n,max)=>Math.max(0,Math.min(max,n));
+ for(let y=0;y<h;y++){const fy=y/step-.5,iy=Math.floor(fy),y0=bound(iy,rows-1),y1=bound(iy+1,rows-1),dy=fy-iy;for(let x=0;x<w;x++){const fx=x/step-.5,ix=Math.floor(fx),x0=bound(ix,cols-1),x1=bound(ix+1,cols-1),dx=fx-ix;const bg=(background[y0*cols+x0]*(1-dx)+background[y0*cols+x1]*dx)*(1-dy)+(background[y1*cols+x0]*(1-dx)+background[y1*cols+x1]*dx)*dy;const i=(y*w+x)*4,v=Math.round(Math.max(0,Math.min(255,255-(bg-gray(i))*1.8)));data[i]=data[i+1]=data[i+2]=v;}}
+ return image;
 }
 async function prepareImage(file,enhanced=true){
  const url=URL.createObjectURL(file),img=new Image();
@@ -51,9 +70,9 @@ async function prepareImage(file,enhanced=true){
     const dest=out.getContext('2d',{willReadFrequently:true}),data=ctx.getImageData(0,0,c.width,c.height).data,im=dest.createImageData(out.width,out.height);im.data.fill(255);
     for(let y=10;y<out.height-10;y++){const v=(y-10)/(out.height-21),lx=tl[0]+v*(bl[0]-tl[0]),ly=tl[1]+v*(bl[1]-tl[1]),rx=tr[0]+v*(br[0]-tr[0]),ry=tr[1]+v*(br[1]-tr[1]);for(let x=10;x<out.width-10;x++){
      const u=(x-10)/(out.width-21),sx=Math.max(0,Math.min(c.width-1,Math.round(lx+u*(rx-lx)))),sy=Math.max(0,Math.min(c.height-1,Math.round(ly+u*(ry-ly)))),j=(sy*c.width+sx)*4,k=(y*out.width+x)*4,g=.299*data[j]+.587*data[j+1]+.114*data[j+2];
-     const adjusted=Math.max(0,Math.min(255,(g-45)*1.45));im.data[k]=im.data[k+1]=im.data[k+2]=adjusted;
-    }}dest.putImageData(im,0,0);
-   }
+     im.data[k]=im.data[k+1]=im.data[k+2]=g;
+    }}dest.putImageData(flattenReceiptLighting(im),0,0);
+   }else{ctx.putImageData(flattenReceiptLighting(ctx.getImageData(0,0,c.width,c.height)),0,0);}
   }
   return await new Promise((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error('이미지 변환 실패')),'image/png'));
  }finally{URL.revokeObjectURL(url)}
@@ -152,8 +171,10 @@ export async function recognizePurchasePhoto(photo,suppliers,setStatus=()=>{}){
  let text='';
  try{text=await runPaddleOCR(image,(status,p)=>setStatus((status==='loading'?'무료 한글 인식 모델 준비':'영수증 글자 읽는 중')+' '+Math.round(p*100)+'%'));}
  catch{setStatus('정밀 OCR을 불러오지 못해 기존 인식 방식으로 전환합니다.');}
- if(!text)text=await runOCR(image,progress,'kor','4');
- if(quality(text)<14){setStatus('원본 사진으로 한 번 더 확인합니다…');try{const other=await runOCR(await prepareImage(photo,false),progress,'kor+eng','6');if(quality(other)>quality(text))text=other;}catch(e){if(!text?.trim())throw e;}}
+ // A partially read Paddle result can still be worse than the alternate OCR.
+ // Try the contrast-corrected image, then the original if needed.
+ if(quality(text)<14){setStatus('다른 문자 인식 방식으로 확인합니다…');try{const other=await runOCR(image,progress,'kor+eng','4');if(quality(other)>quality(text)||!text.trim())text=other}catch(e){if(!text?.trim())setStatus('원본 사진으로 다시 시도합니다…')}}
+ if(quality(text)<14){setStatus('원본 사진으로 한 번 더 확인합니다…');try{const other=await runOCR(await prepareImage(photo,false),progress,'kor+eng','6');if(quality(other)>quality(text)||!text.trim())text=other;}catch(e){if(!text?.trim())throw e;}}
  if(!text?.trim())throw Error('사진에서 글자를 읽지 못했습니다. 더 선명한 사진을 선택해 주세요.');
  return text;
 }

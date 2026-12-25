@@ -34,3 +34,30 @@ test('reserved internal supplier is excluded; operating expense classifications 
  assert.equal(classifyEvidenceItem('전기요금','한국전력').group,'공과금');
  assert.equal(classifyEvidenceItem('세제','마트').kind,'expense');
 });
+
+test('fuel card slip recognizes an unlabelled station, short transaction date, total and fuel without a line total',()=>{
+ const d={...parseEvidence('신용매출전표 (IC 신용)\n가상석유(주)직영한빛주유소   김대표\n거래 일시 : 26/12/21 07:48:13\n부가세물품가액: 45,455원\n부 가 가 치 세: 4,545원\n합 계 금 액:\n50,000원\n04 초저유황경유 25.0L 2,000원',context()),confirmed:true,memo:''};
+ assert.equal(d.type,'card');assert.equal(d.merchant,'가상석유(주)직영한빛주유소');assert.equal(d.date,'2026-12-21');assert.equal(d.total,50000);assert.equal(d.supply,45455);assert.equal(d.vat,4545);
+ assert.equal(d.rows.length,1);assert.equal(d.rows[0].kind,'expense');assert.equal(d.rows[0].group,'차량유지비');assert.equal(d.rows[0].quantity,25);assert.equal(d.rows[0].unitPrice,2000);
+ const [r]=buildEvidenceDocument(d,context());assert.equal(r.amount,50000);assert.equal(r.category,'expense');assert.match(r.memo,/25L/);assert.equal(r.paymentMethod,'미결제');
+});
+test('rounded fuel volume uses the actual receipt total once without inventing VAT or a quantity',()=>{
+ const d={...parseEvidence('신용매출전표\n한빛주유소\n거래일시 26/12/21\n합계금액: 50,000원\n01 경유 27.37L 1,827원',context()),confirmed:true,memo:''};
+ assert.equal(d.rows[0].unit,'건');assert.equal(d.rows[0].amount,50000);assert.equal(d.rows[0].quantity,1);
+ assert.match(buildEvidenceDocument(d,context())[0].memo,/27.37L/);
+});
+test('station slip with fuel name but unreadable quantity can be reviewed as an aggregate; no assumption from station alone',()=>{
+ const prefix='신용매출전표\n한빛주유소\n거래일시 26/12/21\n합계금액 50,000원\n';
+ const p=parseEvidence(prefix+'04 경유',context());assert.equal(p.rows[0].kind,'expense');assert.match(p.rows[0].fuelDetail,/미확인/);
+ assert.equal(parseEvidence(prefix,context()).rows.length,0);
+ assert.equal(parseEvidence(prefix+'04 경유 3L 1,000원',context()).rows.length,0);
+});
+test('fuel classification does not replace existing mixed item amounts or infer expenses from station alone',()=>{
+ const p=parseEvidence('신용매출전표\n한빛주유소\n거래일시 26/12/21\n품명 수량 단위 단가 금액\n콜라 2 병 1000 2000\n합계금액 2000\n04 경유 3L 1,000원',context());
+ assert.equal(p.rows.length,1);assert.equal(p.rows[0].kind,'purchase');assert.equal(p.rows[0].amount,2000);
+});
+test('illumination flattening brightens shadows while keeping dark characters distinct',()=>{
+ const {flattenReceiptLighting}=require('../js/restaurant-purchase-ocr.js'),width=96,height=64,data=new Uint8ClampedArray(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4,base=x<48?145:222,v=(y>=28&&y<=32)?base-90:base;data[i]=data[i+1]=data[i+2]=v;data[i+3]=255}
+ flattenReceiptLighting({width,height,data});assert.ok(data[(10*width+12)*4]>240);assert.ok(data[(30*width+12)*4]<120);assert.ok(data[(10*width+80)*4]>240);assert.ok(data[(30*width+80)*4]<120);
+});
