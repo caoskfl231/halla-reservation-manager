@@ -79,3 +79,29 @@ test('credit card cannot be matched to a later bank bill as a direct expense, an
  const unpaid=buildEvidenceDocument({...draft(),receiptSettlement:'unpaid'},context());assert.equal(unpaid[0].payment,0);assert.equal(unpaid[1].priorPaid,0);
  const paid=buildEvidenceDocument({...draft(),receiptSettlement:'cash'},context());assert.equal(paid[0].payment,60000);assert.equal(paid[1].priorPaid,10000);
 });
+test('specific foods, cleaning supplies and equipment are separated without substring errors',()=>{
+ const samples=[
+ ['고추장 14kg','purchase','식자재'],['고춧가루 1kg','purchase','식자재'],['소고기다시다','purchase','식자재'],['감자전분','purchase','식자재'],
+ ['닭가슴살','purchase','정육'],['양배추','purchase','야채'],['맥주 500ml','purchase','주류'],['카스 500ml','purchase','주류'],['제로콜라','purchase','음료'],
+ ['냉면용기','expense','소모품'],['맥주잔','expense','장비비'],['냉장고 수리','expense','수리비'],['고무장갑','expense','소모품'],['테이블오더','expense','장비비'],
+ ['초저유황경유','expense','차량유지비'],['도시가스 요금','expense','공과금']
+ ];
+ for(const [name,kind,group] of samples){const r=classifyEvidenceItem(name,'가상마트',[]);assert.equal(r.kind,kind,name);assert.equal(r.group,group,name)}
+ assert.equal(classifyEvidenceItem('직원용 콜라','가상마트').kind,'');
+ assert.equal(classifyEvidenceItem('미확인 상품','코카콜라음료').kind,'');
+ assert.equal(classifyEvidenceItem('부가세','가상마트').kind,'');
+});
+test('amount-only item rows reconcile exactly and classify both ledgers',()=>{
+ const text='신용매출전표\n가맹점명: 수협바다마트 강서점\n거래일시 26/12/21\n품명 금액\n콜라 10,000원\n세제 5,000원\n결제총액 15,000원';
+ const d=parseEvidence(text,context());assert.equal(d.rows.length,2);assert.deepEqual(d.rows.map(r=>[r.kind,r.group,r.amount]),[['purchase','음료',10000],['expense','소모품',5000]]);
+ assert.equal(d.rows.every(r=>r.amountOnly),true);
+ assert.equal(parseEvidence(text.replace('15,000원','16,000원'),context()).rows.length,0);
+});
+test('known service amount-only receipt suggests expense only with explicit evidence, no guessing from merchant alone',()=>{
+ const text='현금영수증\n가맹점명: 한국전력\n거래일시 26/12/21\n전기요금\n결제총액 150,000원';
+ const d=parseEvidence(text,context());assert.equal(d.rows.length,1);assert.equal(d.rows[0].group,'공과금');assert.equal(d.rows[0].amount,150000);assert.equal(d.rows[0].kind,'expense');
+ assert.equal(parseEvidence(text.replace('전기요금\n',''),context()).rows.length,0);
+});
+test('archived expense group is not silently reclassified as purchase',()=>{
+ assert.equal(classifyEvidenceItem('냉면용기','가상마트',[],['기타']).kind,'');
+});
