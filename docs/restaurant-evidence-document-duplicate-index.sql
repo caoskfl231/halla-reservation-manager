@@ -1,0 +1,1 @@
+create unique index if not exists restaurant_evidence_document_line_unique on halla_restaurant_private.records ((row_data->>'receiptDocumentKey'),(row_data->>'receiptLine')) where store_name='transactions' and row_data->>'source' in ('restaurant-manual-purchase','restaurant-expenses') and row_data ? 'receiptDocumentKey' and row_data ? 'receiptLine';

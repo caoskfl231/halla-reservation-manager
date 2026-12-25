@@ -1,0 +1,36 @@
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const {parseEvidence,classifyEvidenceItem,buildEvidenceDocument,evidenceTotals,purchaseSuppliers}=require('../js/restaurant-evidence-recognition.js');
+const {defaultExpenseGroups}=require('../js/bank-scan-categories.js');
+const suppliers=[{id:'mart',name:'수협바다마트 강서점',type:'매입처'}];
+const context=(records=[])=>({suppliers,parties:suppliers,records,items:[],expenseGroups:defaultExpenseGroups.map(name=>({name,label:name})),today:'2026-12-25'});
+const receipt='거래명세서\n공급자: 수협바다마트 강서점\n거래일자 2026-12-23\n품명 수량 단위 단가 금액\n콜라 2 박스 30,000 60,000\n세제 2 통 5,000 10,000\n합계금액 70,000\n문서번호: A123456';
+const draft=(c=context())=>({...parseEvidence(receipt,c),confirmed:true,memo:''});
+test('mixed receipt automatically routes inventory and operating expense, same key and conserved total',()=>{
+ const d=draft();assert.equal(d.supplierId,'mart');assert.deepEqual(evidenceTotals(d.rows),{purchase:60000,expense:10000,unclassified:0,total:70000});
+ const r=buildEvidenceDocument(d,context());assert.equal(r.length,2);assert.equal(r[0].category,'purchase');assert.equal(r[0].payment,0);assert.equal(r[0].itemGroup,'음료');assert.equal(r[1].category,'expense');assert.equal(r[1].expenseGroup,'소모품');assert.equal(r[1].paymentMethod,'미결제');assert.deepEqual(r[1].expensePayments,[]);assert.equal(r[0].receiptDocumentKey,r[1].receiptDocumentKey);assert.deepEqual(r.map(v=>v.receiptLine),[1,2]);
+});
+test('same receipt rejected before saving and previous purchase-only record also blocked',()=>{
+ const d=draft(),r=buildEvidenceDocument(d,context());assert.throws(()=>buildEvidenceDocument(d,context(r)),/이미 등록/);assert.throws(()=>buildEvidenceDocument(d,context([r[0]])),/이미 등록/);
+});
+test('unrecognized item requires selection and a matched supplier for purchase',()=>{
+ const d=draft();d.rows[0].kind='';assert.throws(()=>buildEvidenceDocument(d,context()),/분류/);
+ d.rows[0].kind='purchase';d.supplierId='';assert.throws(()=>buildEvidenceDocument(d,context()),/매입처/);
+});
+test('manual expense-only merchant needs no registered purchase supplier',()=>{
+ const d={...draft(),supplierId:'',merchant:'신규 세탁업체',total:10000,rows:[{name:'청소용품',kind:'expense',group:'소모품',unit:'건',quantity:1,unitPrice:10000,amount:10000}]};
+ const r=buildEvidenceDocument(d,context());assert.equal(r[0].supplierName,'신규 세탁업체');assert.equal(r[0].category,'expense');
+});
+test('saved history uses exact merchant and item group; conflicting histories require review',()=>{
+ const r={category:'expense',supplierName:'우리마트',itemName:'콜라',expenseGroup:'음료비'};
+ assert.equal(classifyEvidenceItem('콜라','우리마트',[r]).kind,'expense');
+ assert.equal(classifyEvidenceItem('콜라','다른마트',[r]).kind,'purchase');
+ assert.equal(classifyEvidenceItem('콜라','우리마트',[r,{...r,category:'purchase',itemGroup:'음료'}]).kind,'');
+});
+test('unreconciled tax or incorrect amount not saved; invalid date not saved',()=>{
+ const d=draft();d.total+=1000;assert.throws(()=>buildEvidenceDocument(d,context()),/일치/);d.total-=1000;d.date='2026-02-30';assert.throws(()=>buildEvidenceDocument(d,context()),/거래일/);
+});
+test('reserved internal supplier is excluded; operating expense classifications are active',()=>{
+ assert.deepEqual(purchaseSuppliers([...suppliers,{id:'halla-butcher',name:'할라축산',type:'매입처'}]),suppliers);
+ assert.equal(classifyEvidenceItem('전기요금','한국전력').group,'공과금');
+ assert.equal(classifyEvidenceItem('세제','마트').kind,'expense');
+});
