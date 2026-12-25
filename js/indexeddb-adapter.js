@@ -550,12 +550,12 @@ export function createIndexedDbAdapter({
     queueDbChanged(STORE_TRANSACTIONS);
   }
 
-  async function saveTransactionBatch({ add = [], remove = [], removeLedger = [], ledger = [] } = {}) {
+  async function saveTransactionBatch({ add = [], remove = [], removeLedger = [], ledger = [], customers = [] } = {}) {
     await Promise.all(add.map(normalizeTransactionSupplierName));
-    if (!add.length && !remove.length && !removeLedger.length && !ledger.length) return;
+    if (!add.length && !remove.length && !removeLedger.length && !ledger.length && !customers.length) return;
     const db = await openDb();
     return new Promise((resolve, reject) => {
-      const names = [STORE_TRANSACTIONS, ...((removeLedger.length || ledger.length) ? [STORE_LEDGER_TX] : [])];
+      const names = [STORE_TRANSACTIONS, ...((removeLedger.length || ledger.length) ? [STORE_LEDGER_TX] : []), ...(customers.length ? [STORE_CUSTOMERS] : [])];
       const tx = db.transaction(names, 'readwrite');
       tx.oncomplete = () => { names.forEach(queueDbChanged); resolve(); };
       tx.onerror = tx.onabort = () => reject(tx.error || new Error('전표 일괄 저장 실패'));
@@ -567,6 +567,10 @@ export function createIndexedDbAdapter({
           watch(store.delete(key));
         }
         for (const row of add) watch(store.add(row));
+        if (customers.length) {
+          const customerStore = tx.objectStore(STORE_CUSTOMERS);
+          for (const customer of customers) watch(customerStore.add(customer));
+        }
         if (removeLedger.length || ledger.length) {
           const ledgerStore = tx.objectStore(STORE_LEDGER_TX);
           for (const id of new Set(removeLedger.map(String))) {
