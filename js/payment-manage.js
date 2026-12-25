@@ -2,6 +2,7 @@
 let transactionViewRequested = false;
 let transactionPreparation;
 
+import { hasNumberedBankPrefix, numberedBankColumnOrder, parseNumberedBankPayment } from "./payment-manage/numbered-bank-import.js?v=kb-numbered-01";
 import { repairLedgerTxCashflowItemFieldsIfNeeded } from "./common/ledger-tx-cashflowitem-repair.js?v=app-20261018-working-mobile-02";
 import {
   getCustomers,
@@ -1467,12 +1468,12 @@ function renderPaymentImportGroupList() {
 
 function parsePaymentImportRaw() {
   try {
-    const raw = (paymentImportTextarea?.value || "").trim();
+    const raw = String(paymentImportTextarea?.value || "");
     importRecords = [];
     if (paymentImportResultBody) paymentImportResultBody.innerHTML = "";
     if (paymentImportCountSpan) paymentImportCountSpan.textContent = "0";
     if (paymentImportStatus) paymentImportStatus.textContent = "";
-    if (!raw) {
+    if (!raw.trim()) {
       if (paymentImportStatus)
         paymentImportStatus.textContent = "붙여넣은 내용이 없습니다.";
       return;
@@ -1638,13 +1639,21 @@ function parsePaymentImportRaw() {
 
     const lines = raw
       .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l);
+      .map((l) => hasNumberedBankPrefix(l) ? l.trimStart() : l.trim())
+      .filter((l) => l.trim());
+    const bankColumnOrder = numberedBankColumnOrder(lines);
+    let skippedNumberedRows = 0;
     for (const line of lines) {
-      if (!/^\d{4}[.-]\d{2}[.-]\d{2}/.test(line)) continue; // 데이터 행만
+      const numberedBank = !hasCardApprovalHeader && hasNumberedBankPrefix(line);
+      const bankParsed = numberedBank ? parseNumberedBankPayment(line, bankColumnOrder) : null;
+      if (numberedBank && !bankParsed) {
+        skippedNumberedRows++;
+        continue;
+      }
+      if (!bankParsed && !/^\d{4}[.-]\d{2}[.-]\d{2}/.test(line)) continue; // 데이터 행만
 
-      // 카드 승인내역(표 붙여넣기) 우선 시도
-      const cardParsed = (hasCardApprovalHeader || line.includes("\t"))
+      // 순번이 있는 은행 행은 카드 승인내역으로 오인하지 않는다.
+      const cardParsed = !bankParsed && (hasCardApprovalHeader || line.includes("\t"))
         ? tryParseCardApprovalLine(line)
         : null;
 
@@ -1659,7 +1668,17 @@ function parsePaymentImportRaw() {
       let date;
       let rest;
 
-      if (cardParsed) {
+      if (bankParsed) {
+        [datePart, timePart] = bankParsed.dateTime.split(" ");
+        name = bankParsed.vendor;
+        out = bankParsed.out;
+        inn = bankParsed.inn;
+        bal = bankParsed.balance;
+        flow = bankParsed.flow;
+        amount = bankParsed.amount;
+        date = bankParsed.date;
+        rest = bankParsed.memo;
+      } else if (cardParsed) {
         datePart = cardParsed.dateTime.split(" ")[0];
         timePart = cardParsed.dateTime.split(" ")[1] || "00:00:00";
         name = cardParsed.vendor;
@@ -1806,6 +1825,9 @@ function parsePaymentImportRaw() {
       });
     }
     renderPaymentImportTable();
+    if (skippedNumberedRows && paymentImportStatus) {
+      paymentImportStatus.textContent = `${importRecords.length}건을 인식했습니다. 금액·일시 형식을 확인해야 하는 ${skippedNumberedRows}건은 제외했습니다.`;
+    }
   } catch (e) {
     console.error("거래 인식(파싱) 중 오류:", e);
     if (paymentImportStatus) {
