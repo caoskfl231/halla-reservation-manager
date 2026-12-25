@@ -15,3 +15,32 @@ function render(){
 $('filters').onsubmit=e=>{e.preventDefault();render()};$('refresh').onclick=()=>{if(!rows)return;const dates=rows.map(r=>r.date).filter(Boolean).sort();from.value=dates[0]||today;to.value=dates.at(-1)||today;render()};
 try{const db=await import('./db.js?v=app-20261018-working-mobile-02');rows=await db.getTransactions();$('refresh').disabled=false;render();}
 catch(error){$('home-status').textContent='자료를 불러오지 못했습니다. 전체메뉴에서 최신 자료를 불러와 주세요.';}
+
+const evidenceButton=$('evidence-scan-open'),evidenceResult=$('evidence-scan-result');
+async function evidenceContext(db){
+ const [{purchaseSuppliers},{defaultExpenseItems,expenseGroupChoices},records,customers,saved,groups]=await Promise.all([
+  import('./restaurant-evidence-recognition.js?v=1'),import('./bank-scan-categories.js?v=6'),db.getTransactions(),db.getCustomers(),db.getCashflowItems(),db.getCashflowGroups()
+ ]);
+ const suppliers=purchaseSuppliers(customers);
+ const parties=[...suppliers,...customers.filter(s=>s.status!=='inactive'&&!s.archived&&/지출/.test(s.type||'')&&!suppliers.some(p=>String(p.id)===String(s.id)))];
+ const known=new Map(defaultExpenseItems.map(v=>[v.code,v]));for(const v of saved)if(v.source==='restaurant-expense-items')known.set(v.code,v);
+ const items=[...known.values()].filter(v=>!v.archived);
+ return {suppliers,parties,records,items,expenseGroups:expenseGroupChoices(groups,items,records),purchaseGroups:[...new Set(records.filter(r=>r.category==='purchase').map(r=>r.itemGroup).filter(Boolean))],today};
+}
+evidenceButton.disabled=!rows;
+evidenceButton.onclick=async()=>{
+ evidenceButton.disabled=true;
+ try{
+  const [db,{startEvidenceScan},{buildEvidenceDocument,evidenceTotals}]=await Promise.all([import('./db.js?v=app-20261018-working-mobile-02'),import('./restaurant-evidence-scan.js?v=1'),import('./restaurant-evidence-recognition.js?v=1')]);
+  const context=await evidenceContext(db);evidenceResult.hidden=true;
+  startEvidenceScan({...context,save:async d=>{
+   const fresh=await evidenceContext(db);const additions=buildEvidenceDocument(d,fresh);
+   await db.saveTransactionBatch({add:additions});
+   const t=evidenceTotals(d.rows);
+   let message='증빙 등록 완료 · 매입 '+t.purchase.toLocaleString('ko-KR')+'원 · 지출 '+t.expense.toLocaleString('ko-KR')+'원';
+   try{rows=await db.getTransactions();render()}catch{message+=' · 최신 자료를 다시 불러와 합계를 확인해 주세요.'}
+   evidenceResult.textContent=message;evidenceResult.hidden=false;
+  }});
+ }catch(e){evidenceResult.textContent='증빙 인식 화면을 열지 못했습니다. '+e.message;evidenceResult.hidden=false}
+ finally{evidenceButton.disabled=false}
+};
