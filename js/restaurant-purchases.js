@@ -170,7 +170,7 @@ async function openPurchaseRecognition(currentSupplier=''){
  if(!suppliers.length){$('supplier-add').click();return}
  if(currentSupplier&&!suppliers.some(s=>String(s.id)===String(currentSupplier)))return;
  try{
-  const {startPurchaseScan}=await import('./restaurant-purchase-scan.js?v=1');
+  const {startPurchaseScan}=await import('./restaurant-purchase-scan.js?v=2');
   const {buildPurchaseDocument}=await import('./restaurant-purchase-recognition.js?v=1');
   $('purchase-scan-result').hidden=true;$('purchase-scan-overview-result').hidden=true;
   startPurchaseScan({suppliers,records,currentSupplier:String(currentSupplier||''),groups:[...new Set(records.map(groupOf))],today:date,

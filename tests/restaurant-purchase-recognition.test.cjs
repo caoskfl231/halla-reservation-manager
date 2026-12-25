@@ -55,3 +55,51 @@ test('both overview and fixed supplier footer open OCR, using a single atomic pu
  assert.match(html,/카드·현금 영수증도 매입만 등록/);
  const index=fs.readFileSync('docs/restaurant-purchase-receipt-duplicate-index.sql','utf8');assert.match(index,/create unique index[\s\S]*receiptDocumentKey[\s\S]*receiptLine/);
 });
+
+function scanFixture({records=[],save}={}){
+ const vm=require('node:vm'),nodes=new Map(),saves=[];
+ function make(tag=''){
+  return {tag,value:'',textContent:'',hidden:false,disabled:false,open:false,children:[],handlers:{},classList:{toggle(){}},
+   addEventListener(type,fn){this.handlers[type]=fn},replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)},
+   setAttribute(){},scrollIntoView(){},showModal(){this.open=true},close(){this.open=false;this.handlers.close?.()}};
+ }
+ const $=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id)};
+ const document={getElementById:$,createElement:make};
+ const api=require('../js/restaurant-purchase-recognition.js');
+ const ctx=vm.createContext({...api,document,Option:function(t,v){this.textContent=t;this.value=v},confirm:()=>{throw Error('브라우저 확인창을 사용하면 안 됩니다')}});
+ const src=fs.readFileSync('js/restaurant-purchase-scan.js','utf8').replace(/^import .*;$/gm,'').replace('export function startPurchaseScan','function startPurchaseScan');
+ vm.runInContext(src,ctx);
+ ctx.options={...context(records),currentSupplier:'dream',save:async d=>{saves.push(d);if(save)await save(d);else buildPurchaseDocument(d,context(records))}};
+ vm.runInContext('startPurchaseScan(options)',ctx);
+ $('purchase-scan-text').value=statement;$('purchase-scan-parse').onclick();
+ return {$,saves,ctx};
+}
+test('visible receipt Save button is the confirmation: no separate checkbox or native popup, one click commits and closes',async()=>{
+ const h=scanFixture();
+ assert.equal(h.$('purchase-scan-supplier').value,'coke');
+ assert.match(h.$('purchase-scan-save-summary').textContent,/코카콜라음료 · 2개 품목 · 114,000원/);
+ assert.equal(h.$('purchase-scan-save-summary').hidden,false);
+ const pending=h.$('purchase-scan-save').onclick();
+ await h.$('purchase-scan-save').onclick(); // repeated press while awaiting write
+ await pending;
+ assert.equal(h.saves.length,1);assert.equal(h.saves[0].confirmed,true);assert.equal(h.$('purchase-scan-dialog').open,false);
+ const html=fs.readFileSync('restaurant-purchases.html','utf8');
+ assert.doesNotMatch(html,/id="purchase-scan-confirm"/);
+ assert.match(html,/<footer><div id="purchase-scan-save-summary"/);
+});
+test('one-click confirmation preserves amount mismatch and duplicate guards',async()=>{
+ const h=scanFixture();
+ h.$('purchase-scan-total').value='114001';h.$('purchase-scan-total').oninput();
+ await h.$('purchase-scan-save').onclick();
+ assert.equal(h.saves.length,0);assert.match(h.$('purchase-scan-status').textContent,/합계.*일치/);assert.equal(h.$('purchase-scan-dialog').open,true);
+ const prior=buildPurchaseDocument(draft(),context());
+ const duplicate=scanFixture({records:prior});await duplicate.$('purchase-scan-save').onclick();
+ assert.equal(duplicate.saves.length,0);assert.match(duplicate.$('purchase-scan-status').textContent,/이미 등록/);
+});
+test('server save failure keeps the receipt review open, shows the error and lets the user retry',async()=>{
+ let calls=0;const h=scanFixture({save:async()=>{if(++calls===1)throw Error('저장 연결 오류')}});
+ await h.$('purchase-scan-save').onclick();
+ assert.equal(h.$('purchase-scan-dialog').open,true);assert.equal(h.$('purchase-scan-save').disabled,false);assert.match(h.$('purchase-scan-status').textContent,/저장 연결 오류/);
+ await h.$('purchase-scan-save').onclick();
+ assert.equal(h.$('purchase-scan-dialog').open,false);assert.equal(calls,2);
+});
