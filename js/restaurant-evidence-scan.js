@@ -1,5 +1,5 @@
-import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=1';
-import {parseEvidence,evidenceTotals,buildEvidenceDocument} from './restaurant-evidence-recognition.js?v=1';
+import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=2';
+import {parseEvidence,evidenceTotals,buildEvidenceDocument,classifyEvidenceItem} from './restaurant-evidence-recognition.js?v=2';
 import {expenseItemSuggestions} from './bank-scan-categories.js?v=6';
 const $=id=>document.getElementById(id),el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const dialog=$('purchase-scan-dialog'),review=$('purchase-scan-review');
@@ -20,7 +20,7 @@ function refresh(){
  $('purchase-scan-save-summary').textContent='매입 '+won(t.purchase)+' · 지출 '+won(t.expense)+(t.unclassified?' · 미분류 '+won(t.unclassified):'');
  $('purchase-scan-save').disabled=busy||saved||review.hidden;
  $('purchase-scan-run').disabled=busy||!photo;
- $('purchase-scan-parse').disabled=busy||!$('purchase-scan-text').value.trim();
+ $('purchase-scan-parse').disabled=busy||!$('purchase-scan-text').value.trim();$('evidence-manual').disabled=busy;
  $('purchase-scan-add-row').disabled=busy||rows.length>=100;
 }
 function lock(v){busy=v;$('purchase-scan-fields').disabled=v;$('purchase-scan-close').disabled=v;refresh()}
@@ -31,7 +31,7 @@ function renderRows(){
  rows.forEach((r,i)=>{
   const box=el('article');box.className='purchase-scan-row';
   const heading=el('div','품목 '+(i+1));heading.className='evidence-row-label';
-  const reason=el('small',r.reason||'직접 입력');heading.append(reason);box.append(heading);
+  const reason=el('small',[r.reason||'직접 입력',r.fuelDetail].filter(Boolean).join(' · '));heading.append(reason);box.append(heading);
   const kind=el('select'),kindLabel=el('label','등록 구분');
   options(kind,[new Option('매입','purchase'),new Option('지출','expense')],'확인 필요');kind.value=r.kind||'';kindLabel.append(kind);box.append(kindLabel);
   const group=el('select'),groupLabel=el('label','세부 구분');groupLabel.append(group);box.append(groupLabel);
@@ -45,13 +45,14 @@ function renderRows(){
    if(max)input.maxLength=max;
    if(type==='number'){input.min='0.001';input.step=k==='quantity'?'any':'1';input.inputMode=k==='quantity'?'decimal':'numeric'}
    l.append(input);box.append(l);inputs[k]=input;
-   input.oninput=()=>{r[k]=type==='number'?Number(input.value):input.value;if(k==='quantity'||k==='unitPrice'){r.amount=Math.round(r.quantity*r.unitPrice);inputs.amount.value=r.amount||''}check();changed()};
+   input.oninput=()=>{r[k]=type==='number'?Number(input.value):input.value;delete r.fuelDetail;if(k==='quantity'||k==='unitPrice'){r.amount=Math.round(r.quantity*r.unitPrice);inputs.amount.value=r.amount||''}check();changed()};
   }
   const suggestions=el('datalist');suggestions.id='evidence-items-'+i;box.append(suggestions);inputs.name.setAttribute('list',suggestions.id);
   const updateSuggestions=()=>suggestions.replaceChildren(...(r.kind==='expense'?expenseItemSuggestions(r.group,context.items,context.records):[]).map(n=>new Option(n,n)));
   function check(){box.classList.toggle('mismatch',!r.kind||!r.group||Math.round(r.quantity*r.unitPrice)!==r.amount)}
   kind.onchange=()=>{r.kind=kind.value;r.group='';r.reason='직접 선택';reason.textContent=r.reason;updateGroups();updateSuggestions();check();changed()};
   group.onchange=()=>{r.group=group.value;r.reason='직접 선택';reason.textContent=r.reason;updateSuggestions();check();changed()};
+  inputs.name.onblur=()=>{if(r.kind)return;const suggestion=classifyEvidenceItem(r.name,$('evidence-merchant').value,context.records,context.expenseGroups.map(g=>g.name));if(suggestion.kind){Object.assign(r,suggestion);kind.value=r.kind;reason.textContent=r.reason;updateGroups();updateSuggestions();check();changed()}};
   updateGroups();updateSuggestions();check();
   const del=el('button','품목 삭제');del.type='button';del.className='purchase-scan-remove purchase-scan-wide';del.onclick=()=>{rows.splice(i,1);renderRows();changed()};box.append(del);list.append(box);
  });
@@ -91,14 +92,15 @@ $('purchase-scan-file').onchange=()=>{
 };
 $('purchase-scan-run').onclick=async()=>{
  if(busy||!photo)return;lock(true);status('사진에서 한글과 숫자를 인식하고 있습니다…');
- try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=1');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.parties,status);parse()}
- catch(e){status((e.message||'사진 인식 실패')+' · 원본 문자를 직접 입력할 수 있습니다.')}
+ try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=2');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.parties,status);parse()}
+ catch(e){status((e.message||'사진 인식 실패')+' · 직접 입력으로 계속 등록할 수 있습니다.')}
  finally{lock(false)}
 };
 $('purchase-scan-parse').onclick=()=>{if(!busy)parse()};
 $('purchase-scan-text').oninput=refresh;
 $('purchase-scan-supplier').onchange=()=>{const s=context.suppliers.find(s=>String(s.id)===$('purchase-scan-supplier').value);if(s)$('evidence-merchant').value=s.name;changed()};
 for(const id of ['evidence-merchant','purchase-scan-type','purchase-scan-date','purchase-scan-total','purchase-scan-reference','purchase-scan-memo'])$(id).oninput=changed;
+$('evidence-manual').onclick=()=>{if(busy)return;if(review.hidden){review.hidden=false;parsed=null;rows=[blank()];$('purchase-scan-detected').textContent='사진을 보면서 정보를 직접 입력해 주세요.';$('purchase-scan-warnings').replaceChildren();$('purchase-scan-warnings').hidden=true;renderRows();refresh()}review.scrollIntoView({block:'start'})};
 const blank=(name='',amount=0)=>({name,kind:'',group:'',unit:'건',quantity:1,unitPrice:amount,amount,reason:'직접 분류 필요'});
 $('purchase-scan-add-row').onclick=()=>{if(rows.length<100){rows.push(blank());renderRows();changed()}};
 $('purchase-scan-aggregate').onclick=()=>{const n=number('purchase-scan-total');if(!rows.length&&n>0){rows.push(blank('증빙 합계 (품목 미확인)',n));renderRows();changed()}};
