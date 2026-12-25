@@ -1,4 +1,4 @@
-import {parseReceipt} from './restaurant-purchase-recognition.js?v=2';
+import {parseReceipt} from './restaurant-purchase-recognition.js?v=3';
 // Find an isolated light sheet against a darker background. Fit all four paper edges
 // from interior boundary samples; use the original image whenever detection is uncertain.
 function paperCorners(ctx,w,h){
@@ -167,14 +167,15 @@ function runPaddleOCR(blob,progress){
 export async function recognizePurchasePhoto(photo,suppliers,setStatus=()=>{}){
  const progress=(status,p)=>setStatus('사진 인식 중… '+(Number.isFinite(p)?Math.round(p*100)+'%':''));
  const quality=t=>{const r=parseReceipt(t,suppliers),sum=r.rows.reduce((n,x)=>n+x.amount,0);return (r.type!=='unknown'?3:0)+(r.date?3:0)+(r.supplierName?2:0)+(r.total>0?2:0)+(r.rows.length?4:0)+(r.rows.length&&sum===r.total?5:0)+(r.supply!==null&&r.vat!==null&&r.supply+r.vat===r.total?3:0);};
+ const complete=t=>{const r=parseReceipt(t,suppliers);return !!(r.supplierName&&r.date&&r.total>0&&r.rows.length&&r.rows.reduce((n,x)=>n+x.amount,0)===r.total)};
  const image=await prepareImage(photo,true);
  let text='';
  try{text=await runPaddleOCR(image,(status,p)=>setStatus((status==='loading'?'무료 한글 인식 모델 준비':'영수증 글자 읽는 중')+' '+Math.round(p*100)+'%'));}
  catch{setStatus('정밀 OCR을 불러오지 못해 기존 인식 방식으로 전환합니다.');}
  // A partially read Paddle result can still be worse than the alternate OCR.
  // Try the contrast-corrected image, then the original if needed.
- if(quality(text)<14){setStatus('다른 문자 인식 방식으로 확인합니다…');try{const other=await runOCR(image,progress,'kor+eng','4');if(quality(other)>quality(text)||!text.trim())text=other}catch(e){if(!text?.trim())setStatus('원본 사진으로 다시 시도합니다…')}}
- if(quality(text)<14){setStatus('원본 사진으로 한 번 더 확인합니다…');try{const other=await runOCR(await prepareImage(photo,false),progress,'kor+eng','6');if(quality(other)>quality(text)||!text.trim())text=other;}catch(e){if(!text?.trim())throw e;}}
+ if(quality(text)<14||!complete(text)){setStatus('다른 문자 인식 방식으로 확인합니다…');try{const other=await runOCR(image,progress,'kor+eng','4');if((complete(other)&&!complete(text))||complete(other)===complete(text)&&quality(other)>quality(text)||!text.trim())text=other}catch(e){if(!text?.trim())setStatus('원본 사진으로 다시 시도합니다…')}}
+ if(quality(text)<14||!complete(text)){setStatus('원본 사진으로 한 번 더 확인합니다…');try{const other=await runOCR(await prepareImage(photo,false),progress,'kor+eng','6');if((complete(other)&&!complete(text))||complete(other)===complete(text)&&quality(other)>quality(text)||!text.trim())text=other;}catch(e){if(!text?.trim())throw e;}}
  if(!text?.trim())throw Error('사진에서 글자를 읽지 못했습니다. 더 선명한 사진을 선택해 주세요.');
  return text;
 }
