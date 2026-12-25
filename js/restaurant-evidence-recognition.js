@@ -1,37 +1,99 @@
 import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=1';
-import {parseReceipt, inferGroup, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=2';
+import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=2';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=6';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
 const active=s=>s.status!=='inactive'&&!s.archived;
 export const purchaseSuppliers=customers=>customers.filter(s=>active(s)&&String(s.id)!=='halla-butcher'&&!/^할라(?:축산|정육)/.test(key(s.name))&&(s.source==='restaurant-purchase-supplier'||/매입/.test(s.type||'')));
+// Specific operating supplies and services take precedence over incidental food words
+// (e.g. "맥주잔", "냉면용기", "냉장고 수리" are not inventory).
 const expenseRules=[
- ['인건비',/직원급여|인건비|퇴직금|일당|4대보험/],['임대료',/임대료|월세|관리비/],
- ['공과금',/전기요금|전기료|수도요금|수도료|가스요금|가스비|도시가스/],['수수료',/수수료/],
- ['통신비',/인터넷요금|통신요금|통신비|전화요금/],['광고비',/광고비|전단지|광고료/],
- ['보험료',/보험료|화재보험|배상보험/],['수리비',/수리비|수리|수선/],
- ['장비비',/장비렌탈|포스기|테이블오더|냉장고|냉동고|주방기기/],
- ['세금',/원천세|지방세|재산세|납부세액/],['차량유지비',/주유비|휘발유|경유|디젤|가솔린|주차비|주차료/]
+ ['인건비',/직원급여|인건비|퇴직금|아르바이트|일용직|일당|4대보험/],
+ ['임대료',/임대료|월세|관리비|임차료/],
+ ['공과금',/전기요금|전기료|전력요금|수도요금|수도료|상하수도|가스요금|가스비|도시가스/],
+ ['수수료',/수수료|결제대행료|배달대행료|중개료|송금수수료/],
+ ['통신비',/인터넷요금|통신요금|통신비|전화요금|휴대폰요금|유선전화/],
+ ['광고비',/광고비|전단지|광고료|현수막|배너제작|홍보물|명함제작/],
+ ['보험료',/보험료|화재보험|배상보험/],
+ ['차량유지비',/주유비|휘발유|경유|디젤|가솔린|주차비|주차료|세차비|세차요금|자동차정비|차량정비|엔진오일|타이어교체|하이패스|통행료/],
+ ['수리비',/수리비|수리|수선|정비비|출장비|설치비|AS비용/i],
+ ['세금',/원천세|지방세|재산세|납부세액/],
+ ['소모품',/세제|주방세정제|락스|장갑|수세미|휴지|비닐|봉투|용기|종이컵|일회용|테이크아웃컵|빨대|키친타월|키친타올|행주|물티슈|소독제|종이타월|냅킨|위생모|마스크|고무장갑|알루미늄호일|쿠킹호일|포장재|포장지|지퍼백|랩필름|영수증용지|감열지|청소용품|쓰레기봉투/],
+ ['장비비',/장비렌탈|포스기|테이블오더|냉장고|냉동고|쇼케이스|제빙기|식기세척기|밥솥|전기밥솥|가스레인지|인덕션|주방기기|전자레인지|에어컨|환풍기|후드|식탁|테이블|의자|냄비|프라이팬|후라이팬|도마|주방칼|가위|집게|수저세트|스텐그릇|도자기그릇|맥주잔|소주잔|와인잔|커피잔|머그컵|맥주컵/]
 ];
+// Food modifiers must be interpreted before raw produce or beverage substrings.
+const purchaseRules=[
+ ['식자재',/고추장|고춧가루|고추가루|된장|쌈장|간장|양념장|양념소스|드레싱|소스|참기름|들기름|식용유|올리브유|물엿|올리고당|설탕|소금|후추|전분|튀김가루|부침가루|밀가루|다시다|육수|사골곰국|사골육수|참치액|액젓|김치|절임|피클|어묵|오뎅|햄|스팸|소시지|맛살|두부|계란|달걀|메추리알|쌀|잡곡|당면|냉면|라면|우동|국수|떡|만두|부침|튀김|빵가루|치즈|버터|우유|생크림|연유|마요네즈|케첩|식초|미림|미향|와사비|겨자|카레|흑설탕|백설탕|조미료|멸치|건새우|다시마|김가루|김밥김|미역|황태|진미채|새우|오징어|낙지|문어|쭈꾸미|주꾸미|조개|굴비|고등어|연어|수산물|해산물|냉동식품/],
+ ['정육',/한우|한돈|육우|소고기|쇠고기|돼지고기|돼지|소갈비|닭고기|닭가슴살|닭다리|오리훈제|오리고기|생오리|삼겹|목살|갈비|등심|안심|부채살|살치살|갈매기살|치마살|차돌박이|우삼겹|양지|사태|앞다리|뒷다리|항정살|육회|육사시미|정육|수입육/],
+ ['야채',/상추|깻잎|미나리|양파|대파|쪽파|고추|배추|양배추|감자|고구마|마늘|버섯|오이|봄동|당근|무우|무순|부추|청경채|콩나물|숙주|시금치|파프리카|애호박|단호박|호박|가지|샐러리|셀러리|브로콜리|양상추|로메인|새송이|팽이버섯|표고|느타리|사과|배나무|레몬|귤|바나나|토마토|야채|채소/],
+ ['주류',/소주|맥주|막걸리|와인|하이볼|청하|참이슬|처음처럼|진로|카스(?:맥주|라이트|프레시|제로|병|캔|\d|$)|테라(?:맥주|병|캔|\d|$)|켈리(?:맥주|병|캔|\d|$)|새로소주|위스키|청주|복분자주/],
+ ['음료',/콜라|사이다|탄산|음료|생수|주스|커피|제로콜라|환타|스프라이트|포카리|파워에이드|토닉워터|아이스티|미네랄워터|보리차|녹차|홍차|밀키스/]
+];
+const unresolved=reason=>({kind:'',group:'',reason});
+const aggregateName=name=>/품목미확인|증빙합계|일괄매입|품목미상|합계등록/.test(key(name));
 export function classifyEvidenceItem(name,merchant,records=[],expenseGroups=defaultExpenseGroups){
  const item=key(name),party=key(merchant);
+ if(!item||aggregateName(name)||/^(?:부가세|부가가치세|vat|할인|배송비|운송비|택배비)$/.test(item))return unresolved('직접 분류 필요');
+ // A previously stored generic aggregate is never treated as a learned product.
  const history=records.filter(r=>party&&key(r.supplierName)===party&&key(r.itemName||r.expenseItemName)===item&&['purchase','expense'].includes(r.category))
  .map(r=>[r.category,r.category==='purchase'?r.itemGroup:r.expenseGroup]).filter(([c,g])=>g&&(c==='purchase'||expenseGroups.includes(g)));
  const known=[...new Set(history.map(x=>JSON.stringify(x)))];
  if(known.length===1){const [kind,group]=JSON.parse(known[0]);return {kind,group,reason:'기존 동일 업체·품목 분류'};}
- if(known.length>1)return {kind:'',group:'',reason:'기존 분류가 서로 다릅니다'};
+ if(known.length>1)return unresolved('기존 분류가 서로 다릅니다');
+ if(/직원용|직원식사|직원간식|직원복지|직원회식/.test(item))return expenseGroups.includes('복리후생비')?{kind:'expense',group:'복리후생비',reason:'직원 복리후생용'}:unresolved('직원용 지출인지 확인해 주세요');
  const expense=expenseRules.find(([,re])=>re.test(item))?.[0];
- const group=inferGroup(name);
- if(expense&&expenseGroups.includes(expense))return {kind:'expense',group:expense,reason:'운영비 품목'};
- if(group==='소모품'&&expenseGroups.includes(group))return {kind:'expense',group,reason:'운영 소모품'};
- if(['식자재','정육','야채','주류','음료'].includes(group))return {kind:'purchase',group,reason:'판매·조리용 매입품목'};
- return {kind:'',group:'',reason:'직접 분류 필요'};
+ if(expense)return expenseGroups.includes(expense)?{kind:'expense',group:expense,reason:'운영비 품목'}:unresolved('해당 지출 구분이 비활성 상태입니다');
+ const purchase=purchaseRules.find(([,re])=>re.test(item))?.[0];
+ if(purchase)return {kind:'purchase',group:purchase,reason:'판매·조리용 매입품목'};
+ // Do not guess from an incidental substring or the vendor's previous purchases.
+ return unresolved('직접 분류 필요');
+}
+// Some POS slips provide only item name + line amount. Use those rows only if
+// every proposed line reconciles exactly to the printed document total. Do not
+// use card metadata, tax amounts or totals as items.
+function simpleAmountRows(parsed,context){
+ if(parsed.rows.length||!Number.isSafeInteger(parsed.total)||parsed.total<=0)return [];
+ const rows=[],lines=parsed.text.split('\n');
+ const hasHeader=lines.some(l=>/^(?:품목명?|품명|상품명|적요)\s+(?:금액|합계)\s*$/.test(l.replace(/\s+/g,' ').trim()));
+ for(const l of lines){
+  if(/합\s*계|총\s*액|결\s*제|승\s*인|부\s*가\s*세|공\s*급\s*가|과\s*세|할\s*인|잔\s*액|카\s*드|사\s*업\s*자|단\s*말|가\s*맹\s*점|전\s*표|거\s*래\s*일|전화|대표|등록번호|거스름|받은금액/.test(l))continue;
+  const m=l.match(/^\s*(?:\d{1,3}[.)]?\s+)?([가-힣A-Za-z][가-힣A-Za-z0-9\s()·/.,%+\-]{0,95}?)\s+(\d{1,3}(?:,\d{3})+|\d+)\s*원?\s*$/);
+  if(!m||!/[가-힣]/.test(m[1])||key(m[1])===key(parsed.supplierName))continue;
+  const name=m[1].trim(),amount=Number(m[2].replace(/,/g,''));
+  if(!Number.isSafeInteger(amount)||amount<=0)continue;
+  const classification=classifyEvidenceItem(name,parsed.supplierName,context.records,context.expenseGroups.map(g=>g.name));
+  if(!hasHeader&&!classification.kind)continue;
+  rows.push({name,unit:'건',quantity:1,unitPrice:amount,amount,review:false,amountOnly:true,...classification,reason:classification.kind?classification.reason+' · 금액만 인식':classification.reason});
+ }
+ return rows.length&&rows.length<=100&&rows.reduce((n,r)=>n+r.amount,0)===parsed.total?rows:[];
+}
+// Amount-only documents for a clearly identified operating service can propose
+// a category, never invent detailed items from a merchant name alone.
+const serviceRules=[
+ ['공과금','전기요금',/한국전력|한전/,/전기요금|전력요금|전기료/],
+ ['공과금','수도요금',/상하수도|수도사업소|아리수/,/수도요금|상하수도요금/],
+ ['공과금','도시가스 요금',/도시가스|가스공사/,/도시가스요금|가스요금|가스비/],
+ ['통신비','통신요금',/케이티|에스케이텔레콤|에스케이브로드밴드|엘지유플러스|kt|skt|lg유플러스/i,/통신요금|인터넷요금|전화요금|통신비/],
+ ['차량유지비','주차비',/주차장|주차관리/,/주차비|주차료|주차요금/],
+ ['차량유지비','세차비',/세차장|카워시/,/세차비|세차요금/]
+];
+export function aggregateEvidenceSuggestion(parsed,context){
+ if(!parsed||parsed.rows.length||!Number.isSafeInteger(parsed.total)||parsed.total<=0)return null;
+ const text=key(parsed.text),merchant=key(parsed.supplierName),allowed=context.expenseGroups.map(g=>g.name);
+ const matches=serviceRules.filter(([g,n,p,t])=>allowed.includes(g)&&merchant&&p.test(merchant)&&t.test(text));
+ if(matches.length!==1)return null;
+ const [group,name]=matches[0];
+ return {name,kind:'expense',group,unit:'건',quantity:1,unitPrice:parsed.total,amount:parsed.total,reason:'서비스 증빙 합계 · 원본 확인',amountOnly:true};
 }
 export function parseEvidence(text,context){
  const parsed=parseReceipt(text,context.parties||context.suppliers);
  const merchant=parsed.supplierName;
  const supplier=context.suppliers.find(s=>String(s.id)===String(parsed.supplierId)||key(s.name)===key(merchant));
  const settlement=receiptSettlement(parsed);
- return {...parsed,receiptSettlement:settlement.method,receiptCardKind:settlement.cardKind,merchant,supplierId:supplier?String(supplier.id):'',rows:parsed.rows.map(r=>({...r,...classifyEvidenceItem(r.name,merchant,context.records,context.expenseGroups.map(g=>g.name))}))};
+ let rows=parsed.rows.map(r=>({...r,...classifyEvidenceItem(r.name,merchant,context.records,context.expenseGroups.map(g=>g.name))}));
+ if(!rows.length)rows=simpleAmountRows(parsed,context);
+ if(!rows.length){const suggested=aggregateEvidenceSuggestion(parsed,context);if(suggested)rows=[suggested]}
+ const warnings=rows.length&&parsed.rows.length===0?parsed.warnings.filter(w=>!w.startsWith('품목 상세가 없습니다.')).concat('일부 품목은 금액 또는 서비스 합계만 인식했습니다. 원본과 구분을 확인해 주세요.'):parsed.warnings;
+ return {...parsed,warnings,receiptSettlement:settlement.method,receiptCardKind:settlement.cardKind,merchant,supplierId:supplier?String(supplier.id):'',rows};
 }
 export function evidenceTotals(rows){return rows.reduce((a,r)=>{const n=Number(r.amount)||0;a.total+=n;if(r.kind==='purchase')a.purchase+=n;else if(r.kind==='expense')a.expense+=n;else a.unclassified+=n;return a;},{total:0,purchase:0,expense:0,unclassified:0});}
 function merchantSupplier(d,context){return context.suppliers.find(s=>String(s.id)===String(d.supplierId)||(!d.supplierId&&key(s.name)===key(d.merchant)));}
