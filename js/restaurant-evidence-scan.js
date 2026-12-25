@@ -1,5 +1,5 @@
 import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=2';
-import {parseEvidence,evidenceTotals,buildEvidenceDocument,classifyEvidenceItem} from './restaurant-evidence-recognition.js?v=2';
+import {parseEvidence,evidenceTotals,buildEvidenceDocument,classifyEvidenceItem} from './restaurant-evidence-recognition.js?v=3';
 import {expenseItemSuggestions} from './bank-scan-categories.js?v=6';
 const $=id=>document.getElementById(id),el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const dialog=$('purchase-scan-dialog'),review=$('purchase-scan-review');
@@ -7,17 +7,19 @@ let context=null,rows=[],parsed=null,photo=null,url='',busy=false,saved=false;
 const status=s=>$('purchase-scan-status').textContent=s;
 const number=id=>$(id).value===''?null:Number($(id).value);
 const options=(select,items,placeholder)=>select.replaceChildren(new Option(placeholder,''),...items);
-const draft=()=>({merchant:$('evidence-merchant').value.trim(),supplierId:$('purchase-scan-supplier').value,type:$('purchase-scan-type').value,date:$('purchase-scan-date').value,total:number('purchase-scan-total'),approval:$('purchase-scan-reference').value.trim(),memo:$('purchase-scan-memo').value.trim(),rows:rows.map(r=>({...r})),confirmed:true});
+const draft=()=>({merchant:$('evidence-merchant').value.trim(),supplierId:$('purchase-scan-supplier').value,type:$('purchase-scan-type').value,date:$('purchase-scan-date').value,total:number('purchase-scan-total'),approval:$('purchase-scan-reference').value.trim(),memo:$('purchase-scan-memo').value.trim(),receiptSettlement:$('evidence-settlement').value,receiptCardKind:$('evidence-card-kind').value,text:parsed?.text||'',rows:rows.map(r=>({...r})),confirmed:true});
 function refresh(){
  if(!context)return;
  const d=draft(),t=evidenceTotals(rows);
+ $('evidence-card-kind-label').hidden=d.receiptSettlement!=='card';
+ $('evidence-settlement-note').textContent=d.receiptSettlement==='unpaid'?'미지급금으로 등록됩니다.':d.receiptSettlement==='card'||d.receiptSettlement==='cash'||d.receiptSettlement==='bank'?'결제완료로 기록합니다. 카드·통장 잔액은 실제 거래를 연결할 때만 반영됩니다.':'실제 결제 여부를 확인해 주세요.';
  for(const [id,v] of [['evidence-purchase-sum',t.purchase],['evidence-expense-sum',t.expense],['evidence-unclassified-sum',t.unclassified],['purchase-scan-sum',t.total]])$(id).textContent=won(v);
  $('evidence-supplier-label').hidden=!rows.some(r=>r.kind==='purchase');
  $('purchase-scan-mismatch').textContent=d.total!==null&&t.total!==d.total?'문서 합계와 품목 합계 차이 '+won(d.total-t.total):'';
  $('purchase-scan-aggregate').hidden=rows.length!==0||!(d.total>0);
  $('purchase-scan-vat').hidden=!canAddReceiptVat(rows,parsed,d.total);
  $('purchase-scan-save-summary').hidden=review.hidden;
- $('purchase-scan-save-summary').textContent='매입 '+won(t.purchase)+' · 지출 '+won(t.expense)+(t.unclassified?' · 미분류 '+won(t.unclassified):'');
+ $('purchase-scan-save-summary').textContent='매입 '+won(t.purchase)+' · 지출 '+won(t.expense)+(t.unclassified?' · 미분류 '+won(t.unclassified):'')+(d.receiptSettlement&&d.receiptSettlement!=='unpaid'?' · 결제완료':' · 미결제');
  $('purchase-scan-save').disabled=busy||saved||review.hidden;
  $('purchase-scan-run').disabled=busy||!photo;
  $('purchase-scan-parse').disabled=busy||!$('purchase-scan-text').value.trim();$('evidence-manual').disabled=busy;
@@ -63,6 +65,7 @@ function parse(){
  $('evidence-merchant').value=parsed.merchant||'';
  $('purchase-scan-supplier').value=parsed.supplierId;
  $('purchase-scan-type').value=parsed.type==='unknown'?'':parsed.type;
+ $('evidence-settlement').value=parsed.type==='unknown'?'':parsed.receiptSettlement;$('evidence-card-kind').value=parsed.receiptCardKind||'unknown';
  $('purchase-scan-date').value=parsed.date;$('purchase-scan-total').value=parsed.total??'';
  $('purchase-scan-reference').value=parsed.approval||'';
  $('purchase-scan-detected').textContent=parsed.merchant?'인식한 업체: '+parsed.merchant:'업체명을 직접 입력해 주세요.';
@@ -73,7 +76,7 @@ function parse(){
 function reset(){
  release();parsed=null;rows=[];saved=false;
  $('purchase-scan-file').value='';$('purchase-scan-preview').replaceChildren();
- for(const id of ['purchase-scan-text','evidence-merchant','purchase-scan-supplier','purchase-scan-type','purchase-scan-date','purchase-scan-total','purchase-scan-reference','purchase-scan-memo'])$(id).value='';
+ for(const id of ['purchase-scan-text','evidence-merchant','purchase-scan-supplier','purchase-scan-type','purchase-scan-date','purchase-scan-total','purchase-scan-reference','purchase-scan-memo','evidence-settlement'])$(id).value='';$('evidence-card-kind').value='unknown';
  review.hidden=true;$('purchase-scan-save-summary').hidden=true;renderRows();status('');
 }
 export function startEvidenceScan(optionsContext){
@@ -99,8 +102,10 @@ $('purchase-scan-run').onclick=async()=>{
 $('purchase-scan-parse').onclick=()=>{if(!busy)parse()};
 $('purchase-scan-text').oninput=refresh;
 $('purchase-scan-supplier').onchange=()=>{const s=context.suppliers.find(s=>String(s.id)===$('purchase-scan-supplier').value);if(s)$('evidence-merchant').value=s.name;changed()};
-for(const id of ['evidence-merchant','purchase-scan-type','purchase-scan-date','purchase-scan-total','purchase-scan-reference','purchase-scan-memo'])$(id).oninput=changed;
-$('evidence-manual').onclick=()=>{if(busy)return;if(review.hidden){review.hidden=false;parsed=null;rows=[blank()];$('purchase-scan-detected').textContent='사진을 보면서 정보를 직접 입력해 주세요.';$('purchase-scan-warnings').replaceChildren();$('purchase-scan-warnings').hidden=true;renderRows();refresh()}review.scrollIntoView({block:'start'})};
+$('purchase-scan-type').onchange=()=>{const t=$('purchase-scan-type').value;$('evidence-settlement').value=t==='card'?'card':t==='cash'?'cash':t?'unpaid':'';changed()};
+ $('evidence-settlement').onchange=changed;$('evidence-card-kind').onchange=changed;
+ for(const id of ['evidence-merchant','purchase-scan-date','purchase-scan-total','purchase-scan-reference','purchase-scan-memo'])$(id).oninput=changed;
+$('evidence-manual').onclick=()=>{if(busy)return;if(review.hidden){review.hidden=false;parsed=null;rows=[blank()];$('evidence-settlement').value='';$('evidence-card-kind').value='unknown';$('purchase-scan-detected').textContent='사진을 보면서 정보를 직접 입력해 주세요.';$('purchase-scan-warnings').replaceChildren();$('purchase-scan-warnings').hidden=true;renderRows();refresh()}review.scrollIntoView({block:'start'})};
 const blank=(name='',amount=0)=>({name,kind:'',group:'',unit:'건',quantity:1,unitPrice:amount,amount,reason:'직접 분류 필요'});
 $('purchase-scan-add-row').onclick=()=>{if(rows.length<100){rows.push(blank());renderRows();changed()}};
 $('purchase-scan-aggregate').onclick=()=>{const n=number('purchase-scan-total');if(!rows.length&&n>0){rows.push(blank('증빙 합계 (품목 미확인)',n));renderRows();changed()}};

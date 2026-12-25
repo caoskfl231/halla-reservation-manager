@@ -1,3 +1,4 @@
+import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=1';
 import {parseReceipt, inferGroup, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=2';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=6';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
@@ -29,7 +30,8 @@ export function parseEvidence(text,context){
  const parsed=parseReceipt(text,context.parties||context.suppliers);
  const merchant=parsed.supplierName;
  const supplier=context.suppliers.find(s=>String(s.id)===String(parsed.supplierId)||key(s.name)===key(merchant));
- return {...parsed,merchant,supplierId:supplier?String(supplier.id):'',rows:parsed.rows.map(r=>({...r,...classifyEvidenceItem(r.name,merchant,context.records,context.expenseGroups.map(g=>g.name))}))};
+ const settlement=receiptSettlement(parsed);
+ return {...parsed,receiptSettlement:settlement.method,receiptCardKind:settlement.cardKind,merchant,supplierId:supplier?String(supplier.id):'',rows:parsed.rows.map(r=>({...r,...classifyEvidenceItem(r.name,merchant,context.records,context.expenseGroups.map(g=>g.name))}))};
 }
 export function evidenceTotals(rows){return rows.reduce((a,r)=>{const n=Number(r.amount)||0;a.total+=n;if(r.kind==='purchase')a.purchase+=n;else if(r.kind==='expense')a.expense+=n;else a.unclassified+=n;return a;},{total:0,purchase:0,expense:0,unclassified:0});}
 function merchantSupplier(d,context){return context.suppliers.find(s=>String(s.id)===String(d.supplierId)||(!d.supplierId&&key(s.name)===key(d.merchant)));}
@@ -69,12 +71,15 @@ export function buildEvidenceDocument(d,context){
  if(errors.length)throw Error([...new Set(errors)].join('\n'));
  const duplicate=evidenceDuplicate(d,context);if(duplicate)throw Error(duplicate);
  const receiptDocumentKey=evidenceKey(d,context);
+ const method=d.receiptSettlement??receiptSettlement(d).method;
+ if(method!=='unpaid'&&/승인취소|매출취소|거래취소|취소전표|취소금액|환불금액/.test(String(d.text||'').replace(/\s+/g,'')))throw Error('취소·환불 증빙은 일반 결제로 등록하지 마세요.');
  const merchant=supplier?.name||d.merchant.trim();
  const memo=[documentTypes[d.type]+' 증빙 인식',String(d.memo||'').trim()].filter(Boolean).join(' · ').slice(0,300);
  return d.rows.map((r,i)=>{
   const common={date:d.date,type:'expense',supplierName:merchant,itemName:r.name.trim(),unit:r.unit.trim(),quantity:r.quantity,unitPrice:r.unitPrice,amount:r.amount,memo:[memo,r.fuelDetail].filter(Boolean).join(' · ').slice(0,300),receiptDocumentKey,receiptLine:i+1,receiptDocumentTotal:d.total,receiptDocumentType:d.type,receiptReference:String(d.approval||'').trim()};
-  if(r.kind==='purchase')return {...common,category:'purchase',source:'restaurant-manual-purchase',supplierId:supplier.id,itemGroup:r.group.trim(),payment:0,paymentDiscount:0};
+  const settlement=receiptPaymentFields(method,r.amount,d.receiptCardKind);
+  if(r.kind==='purchase')return {...common,category:'purchase',source:'restaurant-manual-purchase',supplierId:supplier.id,itemGroup:r.group.trim(),payment:settlement.priorPaid,paymentDiscount:0,paymentMethod:settlement.paymentMethod,receiptPaidMethod:settlement.receiptPaidMethod,receiptCardKind:settlement.receiptCardKind};
   const item=context.items?.find(v=>!v.archived&&v.group===r.group&&key(v.name)===key(r.name));
-  return {...common,category:'expense',source:'restaurant-expenses',expenseGroup:r.group,expenseItemCode:item?.code||'',expenseItemName:r.name.trim(),paymentMethod:'미결제',expensePayments:[]};
+  return {...common,category:'expense',source:'restaurant-expenses',expenseGroup:r.group,expenseItemCode:item?.code||'',expenseItemName:r.name.trim(),...settlement,expensePayments:[]};
  });
 }

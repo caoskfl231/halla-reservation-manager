@@ -1,3 +1,4 @@
+import {receiptPaymentLabels,receiptPaymentFields,paidUnlinked} from './restaurant-receipt-payment.js?v=1';
 import {rpc} from './cloud-session.js?v=app-20261018-working-mobile-02';
 import {business} from './business-context.js';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=5';
@@ -123,19 +124,28 @@ function amountCell(row) {
  } else {
   const paid=paidAmount(row);
   cell.append(element('small','결제 '+money(paid)),element('small','잔액 '+money(row.amount-paid)));
+  if(paidUnlinked(row)>0)cell.append(element('small','자금 미연결 '+money(paidUnlinked(row))));
  }
  return cell;
 }
 function readPayments() {
  return [...$('payments').children].map(box=>({
-  id:box.dataset.id, date:box.querySelector('.pay-date').value,
+  ...(editing?.expensePayments?.find(p=>p.id===box.dataset.id)||{}),id:box.dataset.id, date:box.querySelector('.pay-date').value,
   amount:Number(box.querySelector('.pay-amount').value),
   restaurantPayee:box.querySelector('.restaurant-payee').value,
   kind:box.querySelector('.pay-kind').value, account:box.querySelector('.pay-account').value
  }));
 }
+function receiptPriorPaid(payments){
+ if($('receipt-settlement-label').hidden)return Number(editing?.priorPaid||0);
+ return $('receipt-settlement').value==='unpaid'?0:Math.max(0,Number($('entry-amount').value)-payments.reduce((n,p)=>n+Number(p.amount),0));
+}
 function updateDue() {
- const paid=paidAmount({expensePayments:readPayments(),priorPaid:editing?.priorPaid});
+ const payments=readPayments(),priorPaid=receiptPriorPaid(payments);
+ const paid=paidAmount({expensePayments:payments,priorPaid});
+ $('receipt-card-kind-label').hidden=$('receipt-settlement-label').hidden||$('receipt-settlement').value!=='card';
+ $('receipt-paid-note').hidden=$('receipt-settlement-label').hidden||priorPaid<=0;
+ $('receipt-paid-note').textContent='증빙 결제확인 '+money(priorPaid)+' · 자금관리 미연결 (잔액 중복 차감 방지)';
  const due=Number($('entry-amount').value)-paid;
  $('due-summary').textContent=
   '결제 '+money(paid)+' · '+(due<0?'초과 '+money(-due):'미지급 잔액 '+money(due));
@@ -177,7 +187,7 @@ function addPayment(payment={}) {
  $('payments').append(box);
  updateDue();
 }
-$('entry').addEventListener('input',updateDue);
+$('entry').addEventListener('input',updateDue);$('receipt-settlement').onchange=updateDue;
 $('full-pay').onclick=()=>{
  const due=updateDue();
  if (due>0) {
@@ -213,6 +223,11 @@ function open(r=null) {
  $('entry-error').textContent='';
  $('editor-title').textContent=r?'지출 수정 · 결제':'지출 등록';
  $('payments').replaceChildren();
+ const receipt=Boolean(r?.receiptDocumentKey&&r.source==='restaurant-expenses'&&Array.isArray(r.expensePayments)&&(!Number(r.priorPaid||0)||r.receiptPaidMethod));
+ $('receipt-settlement-label').hidden=!receipt;$('receipt-settlement').disabled=!receipt;
+ $('receipt-settlement').value=r?.receiptPaidMethod||'unpaid';
+ $('receipt-card-kind').value=r?.receiptCardKind||'unknown';
+ $('receipt-card-kind').disabled=!receipt;
  for(const p of r?.expensePayments||[]) addPayment(p);
  updateDue();
  $('editor').showModal();
@@ -230,9 +245,11 @@ $('entry').onsubmit=e=>{e.preventDefault();if(!$('entry').reportValidity())retur
  const fields=expenseFields(editing,group,memo);
  const expensePayments=readPayments();
  if(updateDue()<0){$('entry-error').textContent='결제 합계가 지출금액을 초과합니다.';return}
- const paymentMethod=[...new Set(expensePayments.map(p=>methods[p.kind]))].join(' · ')||
-   (Number(editing?.priorPaid)>0?editing?.paymentMethod||'기존 결제':'미결제');
- const row={...editing,date:$('entry-date').value,type:'expense',category:'expense',expenseGroup:group,...fields,supplierName:editing?.supplierName||'',amount,paymentMethod,expensePayments,source:'restaurant-expenses'};
+ const priorPaid=receiptPriorPaid(expensePayments);
+ const receiptFields=$('receipt-settlement-label').hidden?{}:receiptPaymentFields($('receipt-settlement').value,priorPaid,$('receipt-card-kind').value);
+ const paymentMethod=receiptFields.receiptPaidMethod?receiptPaymentLabels[receiptFields.receiptPaidMethod]:[...new Set(expensePayments.map(p=>methods[p.kind]))].join(' · ')||
+   (priorPaid>0?editing?.paymentMethod||'기존 결제':'미결제');
+ const row={...editing,date:$('entry-date').value,type:'expense',category:'expense',expenseGroup:group,...fields,supplierName:editing?.supplierName||'',amount,...receiptFields,priorPaid,paymentMethod,expensePayments,source:'restaurant-expenses'};
  mutate(()=>editing?db.updateTransaction(row):db.addTransaction(row))};
 $('remove').onclick=()=>{if(editing&&confirm('지출을 삭제하고 연결한 결제도 취소할까요?'))mutate(()=>db.deleteTransaction(editing.id))};
 $('cancel').onclick=()=>{if(!busy)$('editor').close()};$('editor').addEventListener('cancel',e=>{if(busy)e.preventDefault()});

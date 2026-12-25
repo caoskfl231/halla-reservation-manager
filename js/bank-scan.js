@@ -1,3 +1,4 @@
+import {paidUnlinked,receiptLinkable,linkPaidReceipt} from './restaurant-receipt-payment.js?v=1';
 import {won,today,el,fillAccountSelect,loadFunds,fundWrite} from './restaurant-fund-api.js?v=bank-purchase-01';
 import {bankScanTypes as types,bankScanCategories as categories,codesForKind,bankScanMetadata,bankScanDescription,normalizedParty,summarizeBankRows,bankScanItem,bankScanMemo,expenseGroupChoices,expenseItemSuggestions,newScannedExpense,defaultExpenseItems} from './bank-scan-categories.js?v=6';
 import {hallaSupplier,isHallaSupplier,purchaseChoices,purchaseDue,purchasePayload,validatePurchaseBatch,purchaseGroupChoices,purchaseItemSuggestions,purchaseScanMetadata} from './restaurant-bank-purchase.js?v=3';
@@ -237,11 +238,11 @@ function addRow(r){
  <label class="wide scan-purchase-group" hidden>매입 구분<select class="scan-purchase-group-select" disabled></select></label>
  <label class="wide scan-purchase-group-custom" hidden>매입 구분 직접 입력<input class="scan-purchase-group-input" type="text" maxlength="60" placeholder="예: 식재료" disabled></label>
  <label class="wide scan-purchase-item" hidden>세부 항목<input class="scan-purchase-item-input" type="text" maxlength="120" placeholder="예: 소주, 생수, 양파" disabled><datalist class="scan-purchase-item-suggestions"></datalist></label>
- <label class="wide scan-expense-mode" hidden>지출 등록 방식<select class="scan-expense-mode-select" disabled><option value="new">신규 지출 등록</option><option value="old">기존 미결제 지불</option></select></label>
+ <label class="wide scan-expense-mode" hidden>지출 등록 방식<select class="scan-expense-mode-select" disabled><option value="new">신규 지출 등록</option><option value="old">기존 미결제 지불</option><option value="receipt">결제완료 증빙 연결</option></select></label>
  <label class="wide scan-expense-group" hidden>지출 구분<select class="scan-expense-group-select" disabled></select></label>
  <label class="wide scan-expense-group-custom" hidden>지출 구분 직접 입력<input class="scan-expense-group-input" type="text" maxlength="50" placeholder="예: 보험료, 광고비" disabled></label>
  <label class="wide scan-expense-item" hidden>세부 항목<input class="scan-expense-item-input" type="text" maxlength="120" placeholder="예: 12월 화재보험료" disabled><datalist class="scan-expense-item-suggestions"></datalist></label>
- <label class="wide scan-expense-existing" hidden>미결제 지출 선택<select class="scan-expense-existing-select" disabled></select></label>
+ <label class="wide scan-expense-existing" hidden>기존 지출 선택<select class="scan-expense-existing-select" disabled></select></label>
  <div class="wide scan-purchase-balance" hidden aria-live="polite"></div>
  <label class="wide scan-butcher-account" hidden>정육점 실제 입금 장부<select disabled></select></label>
  <label class="wide scan-detail" hidden>거래명세 (자동 입력 · 수정 가능)<textarea class="scan-detail-input" maxlength="300" rows="2" placeholder="은행에서 인식한 거래명과 적요를 확인하세요" disabled></textarea></label>
@@ -319,11 +320,15 @@ function addRow(r){
   suggestions.replaceChildren(...expenseItemSuggestions(group,items,transactions).map(v=>new Option(v,v)));
   if(active&&!isNew){
    const previous=item.value;
-   item.replaceChildren(new Option('미결제 지출을 선택해 주세요',''));
+   const receiptMode=expenseMode.value==='receipt';
+   const accountKind=books.find(a=>a.id===$('scan-account').value)?.kind;
+   item.replaceChildren(new Option(receiptMode?'결제완료 증빙을 선택해 주세요':'미결제 지출을 선택해 주세요',''));
    transactions.forEach((t,i)=>{
     if(t.category!=='expense'||!Array.isArray(t.expensePayments))return;
     const due=remaining(t);
-    if(due>0)item.add(new Option(t.date+' · '+(t.expenseGroup||'기타')+' · '+(t.supplierName||'')+' '+(t.itemName||t.expenseItemName||'')+' · 잔액 '+won(due),'old:'+i));
+    if(receiptMode){
+     if(receiptLinkable(t,Number(amount.value),date.value,accountKind))item.add(new Option(t.date+' · '+(t.expenseGroup||'기타')+' · '+(t.supplierName||'')+' '+(t.itemName||t.expenseItemName||'')+' · 결제완료 '+won(paidUnlinked(t)),'old:'+i));
+    }else if(due>0)item.add(new Option(t.date+' · '+(t.expenseGroup||'기타')+' · '+(t.supplierName||'')+' '+(t.itemName||t.expenseItemName||'')+' · 잔액 '+won(due),'old:'+i));
    });
    if([...item.options].some(o=>o.value===previous))item.value=previous;
   }
@@ -410,6 +415,7 @@ function addRow(r){
  expenseName.oninput=()=>{name.value=expenseName.value;original=name.value;syncDescription();party.value=name.value.trim()?'manual':'';caption();};
  expenseName.onchange=()=>{updateCount();status.textContent=''};
  expenseMode.onchange=()=>{refreshExpense();mark()};
+ date.addEventListener('change',refreshExpense);amount.addEventListener('change',refreshExpense);
  expenseGroup.onchange=()=>{expenseItem.value=r.sourceItem||'';refreshExpense();mark()};
  customGroup.oninput=()=>refreshExpense();
  customGroup.onchange=()=>mark();
@@ -481,7 +487,7 @@ function addRow(r){
    }else if(Number(amount.value)>purchaseDue(fundState,transactions,String(p.id),date.value))throw Error('기존 매입 미지급금을 확인하거나 신규 매입·지불 동시 등록을 선택해 주세요.');
   }
   const oldExpense=isExpense&&!newExpense?transactions[Number(item.value.split(':')[1])]:null;
-  return {row,id,kind:kind.value,code:type.value,amount:Number(amount.value),date:date.value,name:name.value.trim(),partyId:p?.id||null,butcherAccount:butcherAccount.value,memo:memo.value.trim(),item:isExpense&&expenseMode.value==='old'?item.value:'',detailItem:recordedItem,purchaseGroup:type.value==='purchase'?chosenPurchaseGroup():'',purchaseRegistration:type.value==='purchase'?purchaseRegistration.value:'',detailMemo:detailMemo.value.trim(),expenseMode:isExpense?expenseMode.value:'',expenseGroup:newExpense?chosenGroup():oldExpense?.expenseGroup||'',expenseItem:newExpense?expenseItem.value.trim():oldExpense?.itemName||oldExpense?.expenseItemName||'',sourceCategory:r.sourceCategory||'',other:other.value,confirmCategory};
+  return {row,id,kind:kind.value,code:type.value,amount:Number(amount.value),date:date.value,name:name.value.trim(),partyId:p?.id||null,butcherAccount:butcherAccount.value,memo:memo.value.trim(),item:isExpense&&expenseMode.value!=='new'?item.value:'',detailItem:recordedItem,purchaseGroup:type.value==='purchase'?chosenPurchaseGroup():'',purchaseRegistration:type.value==='purchase'?purchaseRegistration.value:'',detailMemo:detailMemo.value.trim(),expenseMode:isExpense?expenseMode.value:'',expenseGroup:newExpense?chosenGroup():oldExpense?.expenseGroup||'',expenseItem:newExpense?expenseItem.value.trim():oldExpense?.itemName||oldExpense?.expenseItemName||'',sourceCategory:r.sourceCategory||'',other:other.value,confirmCategory};
  };
  row.done=()=>{alreadySaved=true;check.checked=false;for(const field of row.querySelectorAll('input,select,textarea,button'))field.disabled=true;note.textContent='저장 완료';row.classList.add('saved');updateCount()};
  list.append(row);
@@ -504,7 +510,15 @@ function duplicate(entries,r,account){
 async function expense(r,a,data){
  const index=r.item.split(':')[1];
  const pay={id:r.id,amount:r.amount,date:r.date,account:a.id,kind:a.kind,restaurantPayee:data.restaurantPayee,bankParty:data.bankParty,memo:data.memo};
- if(r.expenseMode==='old'){
+ if(r.expenseMode==='receipt'){
+  const selected=transactions[index];
+  if(!selected)throw Error('연결할 결제완료 증빙을 다시 선택해 주세요.');
+  const fresh=(await db.getTransactions()).find(t=>String(t.id)===String(selected.id));
+  if(!receiptLinkable(fresh,r.amount,r.date,a.kind))throw Error('증빙의 결제수단·금액 또는 자금 연결 상태가 변경됐습니다.');
+  if(!confirm('이미 결제완료한 '+(fresh.supplierName||fresh.itemName)+' 증빙에 실제 자금 거래만 연결할까요? 지출을 다시 등록하지 않습니다.'))throw Error('증빙 연결을 취소했습니다.');
+  const updated=linkPaidReceipt(fresh,pay);
+  await db.updateTransaction(updated);transactions[index]=updated;
+ }else if(r.expenseMode==='old'){
   const t=transactions[index];
   if(!t||t.category!=='expense'||!Array.isArray(t.expensePayments))throw Error('연결할 미결제 지출을 다시 선택해 주세요.');
   if(r.amount>remaining(t))throw Error('기존 지출의 미결제액을 초과합니다.');
@@ -513,6 +527,8 @@ async function expense(r,a,data){
   updated.paymentMethod=[...new Set(updated.expensePayments.map(p=>({bank:'계좌이체',cash:'현금',card:'카드'})[p.kind]))].join(' · ');
   await db.updateTransaction(updated);transactions[index]=updated;
  }else{
+  const current=await db.getTransactions();
+  if(current.some(t=>t.supplierName&&normalizedParty(t.supplierName)===normalizedParty(r.name)&&receiptLinkable(t,r.amount,r.date,a.kind)))throw Error('같은 업체·금액의 결제완료 증빙이 있습니다. 결제완료 증빙 연결을 선택해 주세요.');
   await db.addTransaction(newScannedExpense(r,a,pay,expenseGroups,items));
  }
  return loadFunds();
