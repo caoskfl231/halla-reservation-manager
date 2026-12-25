@@ -12,7 +12,7 @@ function withVersions(){return copy({...remote,cursor:Math.max(0,...recordVersio
 async function client(options = {}){
  let local;
  const elements = new Map();
- function el(){return {style:{},remove(){},after(){},prepend(){},innerHTML:'',textContent:'',addEventListener(){}};}
+ function el(){return {style:{},remove(){},after(){},prepend(){},querySelector(){return el();},innerHTML:'',textContent:'',addEventListener(){}};}
  const context=vm.createContext({console,Set,Map,Date,JSON,Promise,Error,Object,Array,String,Number,setInterval(){},document:{visibilityState:'visible',body:el(),createElement:el,getElementById(id){if(!elements.has(id))elements.set(id,el());return elements.get(id);}},window:{confirm(){return true;}},location:{reload(){}},indexedDB:{},structuredClone});
  const cacheFns=Object.fromEntries(exportedNames.map(name=>[name,async(...args)=>{
   if(name==='restoreHallapaDbSnapshot'){if(options.restoreGate)await options.restoreGate;if(options.restoreError)throw options.restoreError;local=copy(args[0]);return;}
@@ -24,7 +24,7 @@ async function client(options = {}){
   if(name==='getItems')return copy(local.stores.items||[]);
   if(name==='getCustomers')return copy(local.stores.customers||[]);
   if(name==='addTransaction'){let row=copy(args[0]);row.id=row.id||local.stores.transactions.length+1;local.stores.transactions.push(row);return;}
-  if(name==='saveTransactionBatch'){local.stores.transactions=local.stores.transactions.filter(x=>!(args[0].remove||[]).includes(x.id));local.stores.transactions.push(...copy(args[0].add||[]));local.stores.ledger_tx=(local.stores.ledger_tx||[]).filter(x=>!(args[0].removeLedger||[]).map(String).includes(String(x.id)));for(const row of args[0].ledger||[]){local.stores.ledger_tx=local.stores.ledger_tx.filter(x=>JSON.stringify(x.id)!==JSON.stringify(row.id));local.stores.ledger_tx.push(copy(row));}return;}
+  if(name==='saveTransactionBatch'){local.stores.transactions=local.stores.transactions.filter(x=>!(args[0].remove||[]).includes(x.id));local.stores.transactions.push(...copy(args[0].add||[]));local.stores.customers.push(...copy(args[0].customers||[]));local.stores.ledger_tx=(local.stores.ledger_tx||[]).filter(x=>!(args[0].removeLedger||[]).map(String).includes(String(x.id)));for(const row of args[0].ledger||[]){local.stores.ledger_tx=local.stores.ledger_tx.filter(x=>JSON.stringify(x.id)!==JSON.stringify(row.id));local.stores.ledger_tx.push(copy(row));}return;}
   if(name==='updateTransaction'){let row=copy(args[0]);local.stores.transactions=local.stores.transactions.map(x=>x.id===row.id?row:x);return;}
   if(name==='deleteTransaction'){local.stores.transactions=local.stores.transactions.filter(x=>x.id!==args[0]);return;}
   if(name==='getLedgerTxById')return copy((local.stores.ledger_tx||[]).find(row=>row.id===args[0])||null);
@@ -66,7 +66,7 @@ async function client(options = {}){
   return withVersions();
  }};
  function moduleOf(values){return new vm.SyntheticModule(Object.keys(values),function(){for(const [key,value]of Object.entries(values))this.setExport(key,value);},{context});}
- const modules={'./ledger-backups.js':moduleOf({installBackupPanel(){}}),'./db-cloud-cache.js':moduleOf(cacheFns),'./cloud-session.js':moduleOf(sessionFns),'./common/app-events.js':moduleOf({emitAppEvent(){}}), './cloud-records.js':new vm.SourceTextModule(fs.readFileSync('js/cloud-records.js','utf8'),{context})};
+ const modules={'./business-context.js':moduleOf({business:'butcher',businessName:'테스트',installBusinessSwitch(){}}),'./ledger-backups.js':moduleOf({installBackupPanel(){}}),'./db-cloud-cache.js':moduleOf(cacheFns),'./cloud-session.js':moduleOf(sessionFns),'./common/app-events.js':moduleOf({emitAppEvent(){}}), './cloud-records.js':new vm.SourceTextModule(fs.readFileSync('js/cloud-records.js','utf8'),{context})};
  modules['./cloud-import.js']=moduleOf({uploadSnapshot:async(snap,revision,action,rpc)=>rpc('halla_ledger_save',{p_snapshot:snap,p_revision:revision,p_action:action})});
  modules['./ledger-read-cache.js']=moduleOf({loadSyncedLedger:async()=>withVersions(),clearReadCache:async()=>{},saveConfirmedLedger:async(state,user)=>{options.onPersist?.(copy(state),user);return options.persistSuccess!==false;}});
  const m=new vm.SourceTextModule(source,{context});await m.link(name=>modules[name.split('?')[0]]);await m.evaluate();return m.namespace;
@@ -182,6 +182,16 @@ async function client(options = {}){
  assert.equal(remote.snapshot.stores.transactions.length,beforeConflict);
  assert(!remote.snapshot.stores.ledger_tx.some(x=>x.id==='conflict-pair'),'mixed conflict leaves no partial records');
  assert.equal(fullExports,exportsBefore);
+ const newMaster=await client(),staleMaster=await client(),customer={id:'evidence-supplier',name:'가상유통',type:'매입처'};
+ const beforeSupplier=remote.revision;
+ await newMaster.saveTransactionBatch({customers:[customer],add:[{supplierId:customer.id,supplierName:customer.name,amount:71100}]});
+ assert.equal(remote.revision,beforeSupplier+1);
+ assert(remote.snapshot.stores.customers.some(x=>x.id===customer.id));
+ assert(remote.snapshot.stores.transactions.some(x=>x.supplierId===customer.id));
+ const beforeSupplierConflict=remote.snapshot.stores.transactions.length;
+ await assert.rejects(staleMaster.saveTransactionBatch({customers:[customer],add:[{supplierId:customer.id,amount:1}]}),/LEDGER_RECORD_CONFLICT/);
+ assert.equal(remote.snapshot.stores.transactions.length,beforeSupplierConflict);
+ assert.equal(remote.snapshot.stores.customers.filter(x=>x.id===customer.id).length,1);
  remote={snapshot:snapshot(),revision:0,role:'owner',updated_at:new Date().toISOString()};recordVersions.clear();
  const f=await client();await assert.rejects(f.addTransaction({totalAmount:1}),/먼저/);
  const bad=snapshot();bad.stores.transactions=[{id:1},{id:1}];
