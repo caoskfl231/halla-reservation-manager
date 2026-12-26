@@ -92,7 +92,7 @@ const otherTotalLabel=/전\s*미\s*수|미\s*수(?:\s*금)?|총\s*미\s*수|잔\
 const gridHeader=lines=>{
  for(let i=0;i<lines.length;i++)for(let n=1;n<=3&&i+n<=lines.length;n++){
   const h=compact(lines.slice(i,i+n).join(' '));
-  if(/품목명|품목|품명/.test(h)&&/규격/.test(h)&&/총수량/.test(h)&&/box|ea/.test(h)&&/단가/.test(h)&&/금액/.test(h))return i+n;
+  if(/품목명|품목|품명/.test(h)&&/규격/.test(h)&&(/총수량/.test(h)||/box/.test(h)&&/ea/.test(h))&&/box|ea/.test(h)&&/단가|금액/.test(h))return i+n;
  }
  return -1;
 };
@@ -146,8 +146,17 @@ function supplierFrom(lines,suppliers,statement){
  }
  const aliases=suppliers.flatMap(s=>[s.name,...(s.aliases||[])].map(a=>({s,a:supplierKey(a)}))).filter(x=>x.a.length>=2);
  if(statement&&!explicit&&!supplierSource){
-  const end=gridHeader(lines),head=lines.slice(0,end>=0?end:Math.min(20,lines.length));
-  const exact=aliases.filter(x=>!ownCompany(x.s.name)&&head.some(l=>supplierKey(l.replace(/[|│]/g,' ').replace(/^상\s*호(?:명)?\s*[:：]?\s*/,''))===x.a));
+  const end=gridHeader(lines),firstItem=lines.findIndex(l=>/^\d{1,3}[.)]?\s*[^\d\s].*\d[.,]\d{3}/.test(l)),head=lines.slice(0,Math.min(end>=0?end:20,firstItem>=0?firstItem:20));
+  const exact=aliases.filter(x=>!ownCompany(x.s.name)&&head.some(l=>{
+   const cleaned=l.replace(/[|│┃¦]/g,' ').replace(/^상\s*호(?:명)?\s*[:：]?\s*/,'');
+   if(supplierKey(cleaned)===x.a)return true;
+   // In a two-column header the supplier cell may be followed by the
+   // recipient or neighboring labels. Match a unique registered full name.
+   if(x.a.length<4||!/상\s*호|공\s*급\s*자|할라\s*정육식당/.test(l))return false;
+   const parts=cleaned.split(/\s+(?:상\s*호|성\s*명|공\s*급\s*받\s*는\s*자|할라\s*정육식당|대표자)/);
+   return parts.some(part=>supplierKey(part.trim())===x.a)||
+     cleaned.split(/\s{2,}/).some(part=>supplierKey(part.trim())===x.a);
+  }));
   if(new Set(exact.map(x=>x.s.id)).size===1){explicit=exact[0].s.name;supplierSource='supplier-cell';}
  }
  const labels=['상호','상호명','가맹점','가맹점명','공급자','공급자명','매입처','거래처','거래처명'];
@@ -158,21 +167,41 @@ function supplierFrom(lines,suppliers,statement){
 }
 // Table layouts with separate BOX/EA/total quantity columns must not treat
 // the specification or the repeated EA count as part of the product name.
-function readGridRows(lines,start){
+function readGridRows(lines,start,consecutive=false,recoverMissingPrice=false){
  const rows=[],seen=new Set();
  const money='(?:\\d{1,3}(?:,\\d{3})+|\\d+)';
- const re=new RegExp('^(\\d{1,3})[.)]?\\s+(.+?)\\s+(\\d+(?:[.]\\d+)?\\s*(?:kg|g|k|ml|l|개|병|통|봉|팩|ea)(?:\\s*[*x×]\\s*\\d+)?)\\s+((?:\\d+(?:[.]\\d+)?\\s+){1,3})('+money+')\\s+('+money+')\\s*(?:원)?$','i');
+ const re=new RegExp('^(\\d{1,3}?)[.)]?(?:\\s+|(?=[가-힣A-Za-z(]|\\d+[kK]))(.+?)\\s+(\\d+(?:[.]\\d+)?\\s*(?:kg|g|k|ml|l|개|병|통|봉|팩|ea)(?:\\s*[*x×]\\s*\\d+)?)\\s+((?:\\d+(?:[.]\\d+)?\\s+){1,3})('+money+')\\s+('+money+')\\s*(?:원)?$','i');
  for(let i=start;i<lines.length;i++){
-  let l=normalize(lines[i]).replace(/[|│]/g,' ').replace(/\s+/g,' ').trim();
+  let l=normalize(lines[i]).replace(/[|│┃¦]/g,' ').replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g,'$1,').replace(/\s+/g,' ').trim();
   if(/합\s*계|전\s*미\s*수|금\s*일\s*입\s*금|총\s*미\s*수/.test(l))break;
   let m=l.match(re);
   if(!m&&/^\d{1,3}[.)]?\s+.*[가-힣]/.test(l)&&/^\s*\d+(?:[.]\d+)?\s+(?:\d|\s)/.test(lines[i+1]||'')){
    m=(l+' '+lines[i+1].replace(/[|│]/g,' ').replace(/\s+/g,' ').trim()).match(re);if(m)i++;
   }
+  if(!m){
+   // Cell OCR can insert faint ruling marks between numeric tokens. Strip
+   // only standalone non-alphanumeric marks, never change a printed digit.
+   const stripped=l.replace(/(?:^|\s)[|¦_~:;\\]+(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
+   m=stripped.match(re);
+  }
+  if(m&&recoverMissingPrice&&digits(m[5])<100&&Math.round(Number(m[4].trim().split(/\s+/).at(-1))*digits(m[5]))!==digits(m[6]))m=null;
+  if(!m&&recoverMissingPrice){
+   // A single printed monetary cell may survive while the unit price does
+   // not. Propose a unit price only from the observed quantity and amount;
+   // the caller must reconcile EVERY numbered item to the independent total.
+   const missing=l.match(/^(\d{1,3})[.)]?\s*(.+?)\s+(\d+(?:[.]\d+)?\s*(?:kg|g|k|ml|l|개|병|통|봉|팩|ea)(?:\s*[*x×]\s*\d+)?)\s+((?:\d+(?:[.]\d+)?\s+){1,3})(\d{1,3}(?:,\d{3})+|\d{3,})\s*(?:원)?\s*$/i);
+   if(missing){
+    const [,serial,product,spec,qtys,value]=missing,quantity=Number(qtys.trim().split(/\s+/).at(-1)),amount=digits(value),unitPrice=amount/quantity;
+    if(seen.has(serial)||Number(serial)!==rows.length+1||!/[가-힣A-Za-z]/.test(product)||quantity<=0||!validMoney(amount)||amount<=0||!validMoney(unitPrice)||unitPrice<=0)continue;
+    const name=product.trim()+' ('+spec.replace(/\s+/g,'')+')';if(name.length>100)continue;
+    seen.add(serial);rows.push({name,group:inferGroup(product),unit:'개',quantity,unitPrice,amount,review:false,inferredUnitPrice:true});continue;
+   }
+  }
   if(!m)continue;
   const [,serial,product,spec,qtys,price,amountText]=m,quantity=Number(qtys.trim().split(/\s+/).at(-1)),unitPrice=digits(price),amount=digits(amountText);
   const name=product.trim()+' ('+spec.replace(/\s+/g,'')+')';
   if(seen.has(serial)||name.length>100||!/[가-힣A-Za-z]/.test(product)||quantity<=0||!validMoney(unitPrice)||unitPrice<=0||!validMoney(amount)||amount<=0||Math.round(quantity*unitPrice)!==amount)continue;
+  if(consecutive&&Number(serial)!==rows.length+1)continue;
   seen.add(serial);rows.push({name,group:inferGroup(product),unit:'개',quantity,unitPrice,amount,review:false});
  }
  return rows;
@@ -292,6 +321,7 @@ export function parseReceipt(text,suppliers=[]){
  if(!rows.length)warnings.push('품목 상세가 없습니다. 직접 입력하거나 합계만 등록할 수 있습니다.');
  if(rows.some(r=>r.fuelDetail))warnings.push('주유비로 분류했습니다. 주유량·단가와 결제총액을 원본에서 확인해 주세요.');
  if(rows.some(r=>r.inferredQuantity))warnings.push('수량이 흐릿한 품목은 금액 ÷ 단가로 계산했습니다. 영수증 원본과 수량을 확인해 주세요.');
+ if(/인식 확인: 일부 단가를 금액 ÷ 수량으로 계산/.test(joined))warnings.push('일부 단가를 금액 ÷ 수량으로 계산했습니다. 원본의 단가와 비교해 주세요.');
  if(rows.some(r=>r.review))warnings.push('수량 × 단가와 금액이 다른 품목이 있습니다.');
  if(type==='unknown')warnings.push('문서 종류를 직접 선택해 주세요.');
  if(rows.length&&vat>0&&supply!==null&&rowSum===supply&&total===supply+vat){
@@ -299,6 +329,31 @@ export function parseReceipt(text,suppliers=[]){
  }else if(rows.length&&total!==null&&rowSum!==total)warnings.push('품목 합계와 문서 합계가 다릅니다. 직접 확인해 주세요.');
  if(statement&&card)warnings.push('명세서와 카드 결제 표시가 함께 있습니다. 실제 결제 여부를 확인하세요.');
  return {type,paymentMethod,date,total,supply,vat,approval:rawApproval,rows,...supplier,warnings,text:joined};
+}
+
+// Multiple OCR passes can recognize complementary sections. Never replace a
+// printed current-day total with the receivables balance, and never manufacture
+// missing items from the amount. Only adopt rows whose printed values reconcile.
+export function combineStatementReads(primary,secondary,suppliers=[]){
+ const a=parseReceipt(primary,suppliers);
+ if(a.type!=='statement'||!a.date||!(a.total>0)||!String(secondary||'').trim())return primary;
+ const lines=normalize(secondary).split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,500);
+ const b=parseReceipt('거래명세표\n'+lines.join('\n'),suppliers);
+ if(b.date&&b.date!==a.date||lines.some(l=>currentLabel.test(l))&&b.total!==null&&b.total!==a.total||a.matched&&b.matched&&a.supplierId!==b.supplierId)return primary;
+ const merchant=a.supplierName||b.supplierName;
+ const start=gridHeader(lines),grid=readGridRows(lines,start>=0?start:0,true),derived=readGridRows(lines,start>=0?start:0,true,true);
+ const candidates=[grid,derived,b.rows].filter(rows=>rows.length&&rows.every(r=>r.name&&r.amount>0&&Math.round(r.quantity*r.unitPrice)===r.amount)&&rows.reduce((n,r)=>n+r.amount,0)===a.total);
+ const oldComplete=a.rows.length&&a.rows.every(r=>Math.round(r.quantity*r.unitPrice)===r.amount)&&a.rows.reduce((n,r)=>n+r.amount,0)===a.total;
+ if(oldComplete&&a.supplierName)return primary;
+ const rows=oldComplete?a.rows:candidates[0];
+ if(!rows){
+  if(!a.supplierName&&b.matched)return '상호 '+b.supplierName+'\n'+primary;
+  return primary;
+ }
+ // Explicitly normalized OCR text: retain observed date, total, names and
+ // numbers from the two reads. No additional ledger entry is made here.
+ const reference=a.approval||b.approval;
+ return ['거래명세표',merchant?'상호 '+merchant:'','거래일자 '+a.date,reference?'문서번호 '+reference:'','품명 단위 수량 단가 금액',...rows.map(r=>r.name+' '+r.unit+' '+r.quantity+' '+r.unitPrice+' '+r.amount),'금일합계 '+a.total,rows.some(r=>r.inferredUnitPrice)?'인식 확인: 일부 단가를 금액 ÷ 수량으로 계산':''].filter(Boolean).join('\n');
 }
 
 export const documentTypes={statement:'거래명세서',card:'카드영수증',cash:'현금영수증',other:'기타 영수증'};
