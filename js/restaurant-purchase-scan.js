@@ -1,4 +1,4 @@
-import {groups,won,parseReceipt,inferGroup,documentTypes,validatePurchaseDocument,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-03';
+import {groups,won,parseReceipt,inferGroup,documentTypes,validatePurchaseDocument,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-04';
 const $=id=>document.getElementById(id),node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 let busy=false,photo=null,url='',context=null,parsed=null,rows=[],saved=false;
 const ids=['purchase-scan-file','purchase-scan-run','purchase-scan-parse','purchase-scan-close','purchase-scan-save','purchase-scan-fields'];
@@ -95,7 +95,7 @@ $('purchase-scan-file').onchange=()=>{
 };
 $('purchase-scan-run').onclick=async()=>{
  if(busy||!photo)return;lock(true);status('사진에서 한글과 숫자를 인식하고 있습니다…');
- try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-03');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.suppliers,status);parse();}
+ try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-04');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.suppliers,status);parse();}
  catch(e){status(e.message+' · 원본 문자를 붙여넣어 다시 구분할 수도 있습니다.');}
  finally{lock(false);}
 };

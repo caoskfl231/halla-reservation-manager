@@ -186,3 +186,88 @@ test('cropped statement without printed total keeps exact supplementary rows but
  assert.equal(preferReceiptRead(known,bad,parties),known);
  assert.equal(receiptReadComplete(cropped+'\n금일합계 6600',parties),false);
 });
+
+// Reproduces the interleaved OCR column layout, with fictional supplier/contact details.
+const fragmentedStatementText=`CERTIFIE
+ALLTA
+0
+dts
+거래명세표
+사업자번호
+123-45-67890  1층  주  소
+사업자번호  서울특별시 가상구 가상대로1길 10.  호  할라정육식당
+주  소  상
+상  가상FRC  성  명
+010-0000-0000  담  당  자
+자  성  명  가상대표  세  액  비  고
+2026-12-26 - 0006 - 16  단  가  액
+거래일자-NO-일일순번  BoX  EA총수량  6,600
+목  명  규격  2  3,300  8
+순번  품  2  6,000
+300g*1  1  6,000
+1  겨자분(오뚜기)  1  5,000
+3k큐원황설탕  3kg*8  1  5,000
+2  1  7,200
+세  33k큐원백설탕  3kg*8  7,200
+1
+1
+동  4옛날물엿-오뚜기  2.45k
+상  5
+주  6
+7
+전로  8
+수  9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29  24,800
+5  5
+30[합계]  4건
+73,500  금  일 입  금
+전  미1  수  총  미  수
+금일합계  24,800
+인  수  자  (인)
+계  98,300`;
+test('interleaved statement columns recover the four products only with printed count, quantity and current total',()=>{
+ const {receiptReadComplete,combineStatementReads}=require('../js/restaurant-purchase-recognition.js');
+ const parties=[{id:'vendor',name:'가상(FRC)'}];
+ const p=parseReceipt(fragmentedStatementText,parties);
+ assert.equal(p.supplierId,'vendor');assert.equal(p.date,'2026-12-26');assert.equal(p.total,24800);
+ assert.deepEqual(p.rows.map(r=>[r.name,r.quantity,r.unitPrice,r.amount,r.group]),[
+ ['겨자분(오뚜기) (300g*1)',2,3300,6600,'식자재'],
+ ['3k큐원황설탕 (3kg*8)',1,6000,6000,'식자재'],
+ ['3k큐원백설탕 (3kg*8)',1,5000,5000,'식자재'],
+ ['옛날물엿-오뚜기 (2.45k)',1,7200,7200,'식자재']
+ ]);
+ assert.ok(p.rows.every(r=>r.fragmentedRecovery));assert.ok(p.warnings.some(w=>w.includes('줄 순서가 섞여')));
+ assert.equal(receiptReadComplete(fragmentedStatementText,parties),true);
+ for(const damaged of [
+  fragmentedStatementText.replace('금일합계  24,800','금일합계'),
+  fragmentedStatementText.replace('금일합계  24,800','금일합계  98,300'),
+  fragmentedStatementText.replace('30[합계]  4건','30[합계]  5건'),
+  fragmentedStatementText.replace('5  5\n30[합계]','6  5\n30[합계]'),
+  fragmentedStatementText.replace('3,300  8','3,100  8'),
+  fragmentedStatementText.replace('3k큐원황설탕  3kg*8','3kg*8'),
+  fragmentedStatementText.replace('BoX  EA총수량','BoX  EA'),
+ ]){assert.ok(!parseReceipt(damaged,parties).rows.some(r=>r.fragmentedRecovery));}
+ const base='거래명세표\n상호 가상FRC\n거래일자 2026-12-26\n금일합계 24800';
+ const merged=parseReceipt(combineStatementReads(base,fragmentedStatementText,parties),parties);
+ assert.deepEqual(merged.rows.map(r=>r.amount),[6600,6000,5000,7200]);
+ assert.ok(merged.warnings.some(w=>w.includes('줄 순서가 섞여')));
+});
