@@ -1,5 +1,5 @@
-import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-01';
-import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=statement-grid-01';
+import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-02';
+import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=statement-grid-02';
 import {expenseItemSuggestions} from './bank-scan-categories.js?v=6';
 const $=id=>document.getElementById(id),el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const dialog=$('purchase-scan-dialog'),review=$('purchase-scan-review');
@@ -9,13 +9,13 @@ const number=id=>$(id).value===''?null:Number($(id).value);
 const options=(select,items,placeholder)=>select.replaceChildren(new Option(placeholder,''),...items);
 const draft=()=>({merchant:$('evidence-merchant').value.trim(),supplierId:$('purchase-scan-supplier').value,type:$('purchase-scan-type').value,date:$('purchase-scan-date').value,total:number('purchase-scan-total'),approval:$('purchase-scan-reference').value.trim(),memo:$('purchase-scan-memo').value.trim(),receiptSettlement:$('evidence-settlement').value,receiptCardKind:$('evidence-card-kind').value,text:parsed?.text||'',rows:rows.map(r=>({...r})),confirmed:true});
 function syncSupplier(force=false){
- const select=$('purchase-scan-supplier'),previous=select.value,name=$('evidence-merchant').value.trim(),proposal=supplierProposal(name,context),hasPurchase=rows.some(r=>r.kind==='purchase');
+ const select=$('purchase-scan-supplier'),previous=select.value,name=$('evidence-merchant').value.trim(),proposal=supplierProposal(name,context),hasPurchase=rows.some(r=>r.kind==='purchase'),canChoose=hasPurchase||$('purchase-scan-type').value==='statement';
  const choices=context.suppliers.map(s=>new Option(s.name,String(s.id)));
  if(proposal.id===NEW_SUPPLIER&&hasPurchase)choices.unshift(new Option('신규 매입처 등록: '+name,NEW_SUPPLIER));
  // A manually selected supplier may be maintained only while its name is unchanged.
  options(select,choices,'매입처 선택');
  const existing=context.suppliers.find(s=>String(s.id)===previous&&s.name===name);
- select.value=hasPurchase?(force?proposal.id:existing?previous:proposal.id):'';
+ select.value=canChoose?(force?proposal.id:existing?previous:proposal.id===NEW_SUPPLIER&&!hasPurchase?'':proposal.id):'';
  $('evidence-supplier-note').textContent=proposal.note;
 }
 function refresh(){
@@ -28,7 +28,7 @@ function refresh(){
  $('evidence-card-kind-label').hidden=d.receiptSettlement!=='card';
  $('evidence-settlement-note').textContent=d.receiptSettlement==='unpaid'?'미지급금으로 등록됩니다.':d.receiptSettlement==='card'||d.receiptSettlement==='cash'||d.receiptSettlement==='bank'?'결제완료로 기록합니다. 카드·통장 잔액은 실제 거래를 연결할 때만 반영됩니다.':'실제 결제 여부를 확인해 주세요.';
  for(const [id,v] of [['evidence-purchase-sum',t.purchase],['evidence-expense-sum',t.expense],['evidence-unclassified-sum',t.unclassified],['purchase-scan-sum',t.total]])$(id).textContent=won(v);
- $('evidence-supplier-label').hidden=!rows.some(r=>r.kind==='purchase');
+ $('evidence-supplier-label').hidden=d.type!=='statement'&&!rows.some(r=>r.kind==='purchase');
  $('purchase-scan-mismatch').textContent=d.total!==null&&t.total!==d.total?'문서 합계와 품목 합계 차이 '+won(d.total-t.total):'';
  $('purchase-scan-aggregate').hidden=rows.length!==0||!(d.total>0);
  $('purchase-scan-vat').hidden=!canAddReceiptVat(rows,parsed,d.total);
@@ -86,7 +86,7 @@ function parse(){
  $('purchase-scan-detected').textContent=parsed.merchant?'인식한 업체: '+parsed.merchant:'업체명을 직접 입력해 주세요.';
  const warnings=parsed.warnings.filter(w=>!w.startsWith('등록된 매입처'));if(parsed.rows.length>100)warnings.push('품목 100개 초과: 문서를 나누어 등록하세요.');
  $('purchase-scan-warnings').replaceChildren(...warnings.map(w=>el('li',w)));$('purchase-scan-warnings').hidden=!warnings.length;
- review.hidden=false;renderRows();refresh();status(rows.some(r=>!r.kind||!r.group)?'확인 필요 품목의 매입·지출 및 세부 구분을 선택해 주세요.':'원본과 분류·금액을 확인한 뒤 저장해 주세요.');review.scrollIntoView({block:'start'});
+ review.hidden=false;renderRows();refresh();status(!rows.length?'품목이 인식되지 않았습니다. 원본 문자에서 다시 구분하거나 품목을 직접 추가해 주세요.':rows.some(r=>!r.kind||!r.group)?'확인 필요 품목의 매입·지출 및 세부 구분을 선택해 주세요.':'원본과 분류·금액을 확인한 뒤 저장해 주세요.');review.scrollIntoView({block:'start'});
 }
 function reset(){
  release();parsed=null;rows=[];saved=false;
@@ -110,7 +110,7 @@ $('purchase-scan-file').onchange=()=>{
 };
 $('purchase-scan-run').onclick=async()=>{
  if(busy||!photo)return;lock(true);status('사진에서 한글과 숫자를 인식하고 있습니다…');
- try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-01');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.parties,status);parse()}
+ try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-02');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.parties,status);parse()}
  catch(e){status((e.message||'사진 인식 실패')+' · 직접 입력으로 계속 등록할 수 있습니다.')}
  finally{lock(false)}
 };

@@ -1,5 +1,5 @@
 import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=1';
-import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=statement-grid-01';
+import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=statement-grid-02';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=6';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
 const active=s=>s.status!=='inactive'&&!s.archived;

@@ -138,3 +138,30 @@ test('unreadable daily subtotal never defaults to cumulative balance; item count
  const p=parseReceipt(gridText.replace('상 호 가상FRC 상호 할라정육식당','가상FRC\n상호 할라정육식당'),[{id:'vendor',name:'가상(FRC)'}]);
  assert.equal(p.supplierId,'vendor');assert.equal(p.supplierSource,'supplier-cell');
 });
+
+test('folded table: complementary physical-cell OCR recovers the registered supplier and all four reconciled items',()=>{
+ const {combineStatementReads}=require('../js/restaurant-purchase-recognition.js');
+ const parties=[{id:'vendor',name:'가상(FRC)'}],base='거래명세표\n거래일자 2026-12-26\n전 미 수 73,500\n금 일 합 계 24,800\n총 합 계 98,300';
+ // The page OCR missed the row header and all items; the cell read only has the visible fields.
+ const cells='상 호 가상FRC 상 호 할라정육식당\n1 겨자분(오뚜기) 300g*1 2 2 3,300 6,600\n2 3k큐원황설탕 3kg*8 1 1 6,000 6,000\n3 3k큐원백설탕 3kg*8 1 1 5,000 5,000\n4 옛날물엿-오뚜기 2.45k 1 1 7,200 7,200';
+ const p=parseReceipt(combineStatementReads(base,cells,parties),parties);
+ assert.equal(p.supplierId,'vendor');assert.equal(p.total,24800);assert.equal(p.rows.length,4);assert.deepEqual(p.rows.map(r=>r.amount),[6600,6000,5000,7200]);assert.ok(p.rows.every(r=>r.group==='식자재'));
+ const missing=cells.replace('2 2 3,300 6,600','2 2 6,600').replace('1 1 6,000 6,000','1 1 6,000');
+ const recovered=parseReceipt(combineStatementReads(base,missing,parties),parties);
+ assert.equal(recovered.rows.length,4);assert.equal(recovered.rows[0].unitPrice,3300);assert.ok(recovered.warnings.some(w=>w.includes('금액 ÷ 수량')));
+ const invalid=parseReceipt(combineStatementReads(base,cells.replace('7,200 7,200','7,400 7,400'),parties),parties);
+ assert.equal(invalid.rows.length,0);assert.equal(invalid.total,24800);
+ assert.equal(combineStatementReads(base,cells+'\n거래일자 2026-12-25',parties),base);
+});
+test('table geometry follows repeated horizontal ruling lines without inventing cells on blank photos',()=>{
+ const {detectStatementRulings,statementRowBands,statementBandCells}=require('../js/restaurant-statement-grid.js');
+ const w=384,h=520,data=new Uint8ClampedArray(w*h*4).fill(255);
+ assert.equal(detectStatementRulings({width:w,height:h,data}),null);
+ // Piecewise fold: identical incremental shifts across neighboring rows.
+ for(let i=0;i<18;i++)for(let x=20;x<365;x++){const y=Math.round(80+i*18+Math.max(0,180-x)*.08);for(let d=0;d<2;d++){const k=((y+d)*w+x)*4;data[k]=data[k+1]=data[k+2]=25;}}
+ const geo=detectStatementRulings({width:w,height:h,data});assert.ok(geo);assert.ok(geo.segments[0].rulings.length>=10);assert.ok(geo.segments[0].offsets[0]>geo.segments[0].offsets.at(-1));
+ const bands=statementRowBands({width:w,height:h,data},geo);assert.ok(bands.length>=14);
+ const bw=250,bh=30,band=new Uint8ClampedArray(bw*bh*4).fill(255);
+ for(const [a,b] of [[10,25],[80,115],[185,225]])for(let x=a;x<b;x++)for(let y=8;y<24;y++){let k=(y*bw+x)*4;band[k]=band[k+1]=band[k+2]=20;}
+ assert.equal(statementBandCells({width:bw,height:bh,data:band}).length,3);
+});
