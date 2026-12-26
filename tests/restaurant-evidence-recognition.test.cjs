@@ -146,3 +146,14 @@ test('an improved cropped statement classifies all identified food rows but requ
  const unknown=parseEvidence(primary,c);assert.equal(unknown.rows[0].name,'');assert.equal(unknown.rows[0].kind,'');
  assert.throws(()=>buildEvidenceDocument({...unknown,total:6600,confirmed:true},c),/품목|분류/);
 });
+
+test('interleaved statement format classifies purchased goods and excludes previous arrears',()=>{
+ const c=context();
+ const text='거래명세표\n상호 수협바다마트 강서점\n거래일자 2026-12-23 단가 금액\nBOx EA총수량 4,000\n목 명 규격 2 2,000\n순번 품 3,000\n200g*1 3,000\n1 겨자분 1\n2백설탕 1kg\n3\n4\n3 3\n30[합계] 2건\n금일합계 7,000\n전미수 20,000\n총합계 27,000';
+ const p=parseEvidence(text,c);
+ assert.equal(p.total,7000);assert.equal(p.supplierId,'mart');assert.deepEqual(evidenceTotals(p.rows),{purchase:7000,expense:0,unclassified:0,total:7000});
+ assert.equal(p.rows[0].quantity,2);assert.equal(p.rows[1].quantity,1);
+ assert.ok(p.rows.every(r=>r.kind==='purchase'&&r.group==='식자재'));
+ const saved=buildEvidenceDocument({...p,confirmed:true},c);
+ assert.deepEqual(saved.map(r=>r.amount),[4000,3000]);assert.ok(saved.every(r=>r.payment===0));
+});
