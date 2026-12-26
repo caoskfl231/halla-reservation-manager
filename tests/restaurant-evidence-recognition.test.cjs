@@ -134,3 +134,15 @@ test('grid statement routes only current ingredient purchases and leaves them pa
  assert.equal(p.supplierId,'vendor');assert.equal(p.total,24800);assert.deepEqual(evidenceTotals(p.rows),{purchase:24800,expense:0,unclassified:0,total:24800});
  const records=buildEvidenceDocument({...p,confirmed:true},c);assert.equal(records.length,4);assert.ok(records.every(r=>r.payment===0&&r.receiptDocumentTotal===24800));
 });
+
+test('an improved cropped statement classifies all identified food rows but requires an independent reviewed total before saving',()=>{
+ const {combineStatementReads}=require('../js/restaurant-purchase-recognition.js');
+ const c=context();
+ const primary='거래명세표\n상호 수협바다마트 강서점\n거래일자 2026-12-23\n품명 수량 단가 금액\n300g*1 2 2 3300 6600';
+ const cells='1 겨자분 300g*1 2 2 3300 6600\n2 황설탕 3kg*8 1 1 6000 6000\n3 백설탕 3kg*8 1 1 5000 5000\n4 옛날물엿 2.45k 1 1 7200 7200';
+ const p=parseEvidence(combineStatementReads(primary,cells,c.parties),c);
+ assert.equal(p.total,null);assert.equal(p.supplierId,'mart');assert.deepEqual(evidenceTotals(p.rows),{purchase:24800,expense:0,unclassified:0,total:24800});
+ assert.throws(()=>buildEvidenceDocument({...p,confirmed:true},c),/문서 합계/);
+ const unknown=parseEvidence(primary,c);assert.equal(unknown.rows[0].name,'');assert.equal(unknown.rows[0].kind,'');
+ assert.throws(()=>buildEvidenceDocument({...unknown,total:6600,confirmed:true},c),/품목|분류/);
+});

@@ -1,5 +1,5 @@
-import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-02';
-import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=statement-grid-02';
+import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-03';
+import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=statement-grid-03';
 import {expenseItemSuggestions} from './bank-scan-categories.js?v=6';
 const $=id=>document.getElementById(id),el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const dialog=$('purchase-scan-dialog'),review=$('purchase-scan-review');
@@ -47,7 +47,7 @@ function renderRows(){
  rows.forEach((r,i)=>{
   const box=el('article');box.className='purchase-scan-row';
   const heading=el('div','품목 '+(i+1));heading.className='evidence-row-label';
-  const reason=el('small',[r.reason||'직접 입력',r.fuelDetail].filter(Boolean).join(' · '));heading.append(reason);box.append(heading);
+  const reason=el('small',[r.missingItemName?'품명 미인식 · 원본 확인':r.reason||'직접 입력',r.fuelDetail].filter(Boolean).join(' · '));heading.append(reason);box.append(heading);
   const kind=el('select'),kindLabel=el('label','등록 구분');
   options(kind,[new Option('매입','purchase'),new Option('지출','expense')],'확인 필요');kind.value=r.kind||'';kindLabel.append(kind);box.append(kindLabel);
   const group=el('select'),groupLabel=el('label','세부 구분');groupLabel.append(group);box.append(groupLabel);
@@ -69,7 +69,7 @@ function renderRows(){
   kind.onchange=()=>{r.kind=kind.value;r.group='';r.manualClassified=true;r.reason='직접 선택';reason.textContent=r.reason;updateGroups();updateSuggestions();check();changed()};
   group.onchange=()=>{r.group=group.value;r.manualClassified=true;r.reason='직접 선택';reason.textContent=r.reason;updateSuggestions();check();changed()};
   let lastName=r.name;
-  inputs.name.onblur=()=>{if(lastName===r.name)return;lastName=r.name;if(r.manualClassified)return;const suggestion=classifyEvidenceItem(r.name,$('evidence-merchant').value,context.records,context.expenseGroups.map(g=>g.name));Object.assign(r,suggestion);kind.value=r.kind||'';reason.textContent=r.reason;updateGroups();updateSuggestions();check();changed()};
+  inputs.name.onblur=()=>{if(lastName===r.name)return;lastName=r.name;delete r.missingItemName;if(r.manualClassified)return;const suggestion=classifyEvidenceItem(r.name,$('evidence-merchant').value,context.records,context.expenseGroups.map(g=>g.name));Object.assign(r,suggestion);kind.value=r.kind||'';reason.textContent=r.reason;updateGroups();updateSuggestions();check();changed()};
   updateGroups();updateSuggestions();check();
   const del=el('button','품목 삭제');del.type='button';del.className='purchase-scan-remove purchase-scan-wide';del.onclick=()=>{rows.splice(i,1);renderRows();changed()};box.append(del);list.append(box);
  });
@@ -86,7 +86,7 @@ function parse(){
  $('purchase-scan-detected').textContent=parsed.merchant?'인식한 업체: '+parsed.merchant:'업체명을 직접 입력해 주세요.';
  const warnings=parsed.warnings.filter(w=>!w.startsWith('등록된 매입처'));if(parsed.rows.length>100)warnings.push('품목 100개 초과: 문서를 나누어 등록하세요.');
  $('purchase-scan-warnings').replaceChildren(...warnings.map(w=>el('li',w)));$('purchase-scan-warnings').hidden=!warnings.length;
- review.hidden=false;renderRows();refresh();status(!rows.length?'품목이 인식되지 않았습니다. 원본 문자에서 다시 구분하거나 품목을 직접 추가해 주세요.':rows.some(r=>!r.kind||!r.group)?'확인 필요 품목의 매입·지출 및 세부 구분을 선택해 주세요.':'원본과 분류·금액을 확인한 뒤 저장해 주세요.');review.scrollIntoView({block:'start'});
+ review.hidden=false;renderRows();refresh();status(parsed.total===null?'문서 합계가 인식되지 않았습니다. 원본 전체 합계와 품목을 확인해 주세요.':!rows.length?'품목이 인식되지 않았습니다. 원본 문자에서 다시 구분하거나 품목을 직접 추가해 주세요.':rows.some(r=>!r.kind||!r.group)?'확인 필요 품목의 매입·지출 및 세부 구분을 선택해 주세요.':'원본과 분류·금액을 확인한 뒤 저장해 주세요.');review.scrollIntoView({block:'start'});
 }
 function reset(){
  release();parsed=null;rows=[];saved=false;
@@ -110,7 +110,7 @@ $('purchase-scan-file').onchange=()=>{
 };
 $('purchase-scan-run').onclick=async()=>{
  if(busy||!photo)return;lock(true);status('사진에서 한글과 숫자를 인식하고 있습니다…');
- try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-02');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.parties,status);parse()}
+ try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-03');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.parties,status);parse()}
  catch(e){status((e.message||'사진 인식 실패')+' · 직접 입력으로 계속 등록할 수 있습니다.')}
  finally{lock(false)}
 };

@@ -1,4 +1,4 @@
-import {groups,won,parseReceipt,inferGroup,documentTypes,validatePurchaseDocument,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-02';
+import {groups,won,parseReceipt,inferGroup,documentTypes,validatePurchaseDocument,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-03';
 const $=id=>document.getElementById(id),node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 let busy=false,photo=null,url='',context=null,parsed=null,rows=[],saved=false;
 const ids=['purchase-scan-file','purchase-scan-run','purchase-scan-parse','purchase-scan-close','purchase-scan-save','purchase-scan-fields'];
@@ -66,7 +66,7 @@ function parse(){
  if(parsed.rows.length>100)$('purchase-scan-warnings').append(node('li','최대 100개 품목까지 표시합니다. 문서를 나누어 인식해 주세요.'));
  $('purchase-scan-warnings').hidden=!$('purchase-scan-warnings').children.length;
  $('purchase-scan-review').hidden=false;
- renderRows();refresh();status('원본과 비교한 뒤 확인한 매입 저장을 누르세요.');
+ renderRows();refresh();status(parsed.total===null?'문서 합계를 인식하지 못했습니다. 원본 전체 합계와 품목을 확인해 주세요.':'원본과 비교한 뒤 확인한 매입 저장을 누르세요.');
  $('purchase-scan-review').scrollIntoView({block:'start'});
 }
 function reset(){
@@ -95,7 +95,7 @@ $('purchase-scan-file').onchange=()=>{
 };
 $('purchase-scan-run').onclick=async()=>{
  if(busy||!photo)return;lock(true);status('사진에서 한글과 숫자를 인식하고 있습니다…');
- try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-02');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.suppliers,status);parse();}
+ try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-03');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.suppliers,status);parse();}
  catch(e){status(e.message+' · 원본 문자를 붙여넣어 다시 구분할 수도 있습니다.');}
  finally{lock(false);}
 };
