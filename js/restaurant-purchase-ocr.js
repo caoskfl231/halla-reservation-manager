@@ -1,4 +1,4 @@
-import {parseReceipt,combineStatementReads} from './restaurant-purchase-recognition.js?v=statement-grid-02';
+import {parseReceipt,combineStatementReads,receiptReadQuality,receiptReadComplete,preferReceiptRead} from './restaurant-purchase-recognition.js?v=statement-grid-03';
 import {detectStatementRulings,statementRowBands,cleanStatementBand,statementBandCells} from './restaurant-statement-grid.js?v=1';
 // Find an isolated light sheet against a darker background. Fit all four paper edges
 // from interior boundary samples; use the original image whenever detection is uncertain.
@@ -241,9 +241,9 @@ function runPaddleOCR(blob,progress,cells=null){
 
 export async function recognizePurchasePhoto(photo,suppliers,setStatus=()=>{}){
  const progress=(status,p)=>setStatus('사진 인식 중… '+(Number.isFinite(p)?Math.round(p*100)+'%':''));
- const quality=t=>{const r=parseReceipt(t,suppliers),sum=r.rows.reduce((n,x)=>n+x.amount,0);return (r.type!=='unknown'?3:0)+(r.date?3:0)+(r.supplierName?2:0)+(r.total>0?2:0)+(r.rows.length?4:0)+(r.rows.length&&sum===r.total?5:0)+(r.supply!==null&&r.vat!==null&&r.supply+r.vat===r.total?3:0);};
- const complete=t=>{const r=parseReceipt(t,suppliers);return !!(r.supplierName&&r.date&&r.total>0&&r.rows.length&&r.rows.reduce((n,x)=>n+x.amount,0)===r.total)};
- const prefer=(first,other)=>{const merged=combineStatementReads(first,other,suppliers);if(merged!==first&&quality(merged)>=quality(first))first=merged;return (complete(other)&&!complete(first))||complete(other)===complete(first)&&quality(other)>quality(first)||!first.trim()?other:first;};
+ const quality=t=>receiptReadQuality(t,suppliers);
+ const complete=t=>receiptReadComplete(t,suppliers);
+ const prefer=(first,other)=>preferReceiptRead(first,other,suppliers);
  const image=await prepareImage(photo,true);
  let text='';
  try{text=await runPaddleOCR(image,(status,p)=>setStatus((status==='loading'?'무료 한글 인식 모델 준비':'영수증 글자 읽는 중')+' '+Math.round(p*100)+'%'));}

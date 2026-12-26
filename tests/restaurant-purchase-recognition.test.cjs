@@ -165,3 +165,24 @@ test('table geometry follows repeated horizontal ruling lines without inventing 
  for(const [a,b] of [[10,25],[80,115],[185,225]])for(let x=a;x<b;x++)for(let y=8;y<24;y++){let k=(y*bw+x)*4;band[k]=band[k+1]=band[k+2]=20;}
  assert.equal(statementBandCells({width:bw,height:bh,data:band}).length,3);
 });
+
+test('cropped statement without printed total keeps exact supplementary rows but never invents a total',()=>{
+ const {combineStatementReads,preferReceiptRead,receiptReadComplete}=require('../js/restaurant-purchase-recognition.js');
+ const parties=[{id:'vendor',name:'가상(FRC)'}];
+ const cropped='거래명세표\n상호 가상FRC\n거래일자 2026-12-26\n품명 수량 단가 금액\n300g*1 2 2 3300 6600';
+ const cells='1 겨자분 300g*1 2 2 3300 6600\n2 황설탕 3kg*8 1 1 6000 6000\n3 백설탕 3kg*8 1 1 5000 5000\n4 옛날물엿 2.45k 1 1 7200 7200';
+ const partial=parseReceipt(cropped,parties);assert.equal(partial.total,null);assert.equal(partial.rows[0].name,'');assert.equal(partial.rows[0].amount,6600);assert.ok(partial.rows[0].missingItemName);
+ const merged=combineStatementReads(cropped,cells,parties),p=parseReceipt(merged,parties);
+ assert.equal(p.supplierId,'vendor');assert.equal(p.date,'2026-12-26');assert.equal(p.total,null);
+ assert.deepEqual(p.rows.map(r=>r.amount),[6600,6000,5000,7200]);
+ assert.equal(p.rows.length,4);assert.ok(p.rows.every(r=>r.group==='식자재'));
+ assert.equal(receiptReadComplete(merged,parties),false);
+ assert.ok(p.warnings.some(w=>w.includes('전체 합계를 확정하지 마세요')));
+ assert.equal(preferReceiptRead(cropped,cells,parties),merged);
+ assert.equal(combineStatementReads(cropped,cells.replace('3300 6600','6600'),parties),cropped);
+ assert.equal(combineStatementReads(cropped,cells+'\n거래일자 2026-12-25',parties),cropped);
+ const known=cropped+'\n금일합계 24800';
+ const bad='거래명세표\n'+cells.replace('7200 7200','7400 7400');
+ assert.equal(preferReceiptRead(known,bad,parties),known);
+ assert.equal(receiptReadComplete(cropped+'\n금일합계 6600',parties),false);
+});
