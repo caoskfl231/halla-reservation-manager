@@ -127,3 +127,10 @@ test('no expense-only or duplicate/archived/internal marketplace customer is aut
  const d={...draft(c),merchant:'새 지출처',supplierId:NEW_SUPPLIER,rows:[draft(c).rows[1]],total:10000};
  assert.equal(planEvidenceSave(d,c).customer,null);
 });
+
+test('grid statement routes only current ingredient purchases and leaves them payable',()=>{
+ const vendor={id:'vendor',name:'가상(FRC)',type:'매입처'},c={...context(),suppliers:[vendor],parties:[vendor],today:'2026-12-26'};
+ const p=parseEvidence('거래명세표\n상호 가상FRC\n거래일자 2026-12-26\n순번 품목명 규격 BOX EA 총수량 단가 금액\n1 겨자분 300g*1 2 2 3,300 6,600\n2 3k큐원황설탕 3kg*8 1 1 6,000 6,000\n3 3k큐원백설탕 3kg*8 1 1 5,000 5,000\n4 옛날물엿 2.45k 1 1 7,200 7,200\n30 [합계] 4건 5 5 24,800\n전 미 수 73,500 금 일 입 금\n금 일 합 계 24,800 총 미 수\n총 합 계 98,300',c);
+ assert.equal(p.supplierId,'vendor');assert.equal(p.total,24800);assert.deepEqual(evidenceTotals(p.rows),{purchase:24800,expense:0,unclassified:0,total:24800});
+ const records=buildEvidenceDocument({...p,confirmed:true},c);assert.equal(records.length,4);assert.ok(records.every(r=>r.payment===0&&r.receiptDocumentTotal===24800));
+});
