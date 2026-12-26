@@ -120,3 +120,21 @@ test('repeat account holder is an explicitly warned fallback, but not a single u
  const p=parseReceipt(main+'\n예금주: (주)가상유통\n예금주: (주)가상유통');
  assert.equal(p.supplierName,'(주)가상유통');assert.match(p.warnings.join(' '),/예금주/);
 });
+
+const gridText='거래명세표\n상 호 가상FRC 상호 할라정육식당\n거래일자-NO-일일순번 2026-12-26 - 0006 - 16\n순번 품 목 명 규 격 BOX EA 총수량 단가 금액 세액 비고\n1 겨자분(오뚜기) 300g*1 2 2 3,300 6,600\n2 3k큐원황설탕 3kg*8 1 1 6,000 6,000\n3 3k큐원백설탕 3kg*8 1 1 5,000 5,000\n4 옛날물엿-오뚜기 2.45k 1 1 7,200 7,200\n5\n30 [ 합 계 ] 4 건 5 5 24,800\n전 미 수 73,500 금 일 입 금\n금 일 합 계 24,800 총 미 수\n총 합 계 98,300 인 수 자';
+test('BOX, EA and total quantity columns reconcile the current purchase excluding carried balance',()=>{
+ const p=parseReceipt(gridText,[{id:'vendor',name:'가상(FRC)'}]);
+ assert.equal(p.type,'statement');assert.equal(p.date,'2026-12-26');assert.equal(p.supplierId,'vendor');assert.equal(p.total,24800);
+ assert.deepEqual(p.rows.map(r=>[r.name,r.group,r.quantity,r.unitPrice,r.amount]),[
+ ['겨자분(오뚜기) (300g*1)','식자재',2,3300,6600],['3k큐원황설탕 (3kg*8)','식자재',1,6000,6000],['3k큐원백설탕 (3kg*8)','식자재',1,5000,5000],['옛날물엿-오뚜기 (2.45k)','식자재',1,7200,7200]]);
+ const records=buildPurchaseDocument({...p,confirmed:true},{suppliers:[{id:'vendor',name:'가상(FRC)'}],records:[],today:'2026-12-26'});
+ assert.equal(records.reduce((a,r)=>a+r.amount,0),24800);assert.ok(records.every(r=>r.payment===0));
+});
+test('unreadable daily subtotal never defaults to cumulative balance; item count fallback requires reconciliation',()=>{
+ assert.equal(parseReceipt(gridText.replace('금 일 합 계 24,800','금 일 합 계')).total,null);
+ assert.equal(parseReceipt(gridText.replace('금 일 합 계 24,800 총 미 수\n','')).total,24800);
+ assert.equal(parseReceipt(gridText.replace('금 일 합 계 24,800 총 미 수\n','').replace('4 건 5 5 24,800','5 건 5 5 24,800')).total,null);
+ assert.equal(parseReceipt(gridText.replace('금 일 합 계 24,800 총 미 수','금 일 합 계 24,800 총 미 수\n당일합계 20,000')).total,null);
+ const p=parseReceipt(gridText.replace('상 호 가상FRC 상호 할라정육식당','가상FRC\n상호 할라정육식당'),[{id:'vendor',name:'가상(FRC)'}]);
+ assert.equal(p.supplierId,'vendor');assert.equal(p.supplierSource,'supplier-cell');
+});

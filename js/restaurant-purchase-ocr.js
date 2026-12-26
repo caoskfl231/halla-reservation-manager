@@ -1,4 +1,4 @@
-import {parseReceipt} from './restaurant-purchase-recognition.js?v=3';
+import {parseReceipt} from './restaurant-purchase-recognition.js?v=statement-grid-01';
 // Find an isolated light sheet against a darker background. Fit all four paper edges
 // from interior boundary samples; use the original image whenever detection is uncertain.
 function paperCorners(ctx,w,h){
@@ -63,7 +63,7 @@ async function prepareImage(file,enhanced=true){
   let out=c;
   if(enhanced){
    const corners=paperCorners(ctx,c.width,c.height);
-   if(corners){
+   if(corners&&((c.width/c.height<.55)||Math.abs((corners[1][0]-corners[0][0]+corners[3][0]-corners[2][0])*(corners[2][1]-corners[0][1]+corners[3][1]-corners[1][1])/4)>=c.width*c.height*.55)){
     const [tl,tr,bl,br]=corners,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     const width=(dist(tl,tr)+dist(bl,br))/2,height=(dist(tl,bl)+dist(tr,br))/2,ratio=Math.min(2,1900/width,3800/height);
     out=document.createElement('canvas');out.width=Math.round(width*ratio)+20;out.height=Math.round(height*ratio)+20;
@@ -77,6 +77,32 @@ async function prepareImage(file,enhanced=true){
   return await new Promise((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error('이미지 변환 실패')),'image/png'));
  }finally{URL.revokeObjectURL(url)}
 }
+// A full table can contain dozens of mostly empty lines. Do a high-resolution
+// split scan of wide documents, keeping every row and both header/footer.
+async function statementRegions(file){
+ const img=new Image(),url=URL.createObjectURL(file);
+ try{
+  img.src=url;await img.decode();
+  if(img.width/img.height<.55)return [];
+  const c=document.createElement('canvas'),scale=Math.min(3,2600/img.width,4000/img.height);
+  c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+  const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,c.width,c.height);
+  const im=flattenReceiptLighting(ctx.getImageData(0,0,c.width,c.height));ctx.putImageData(im,0,0);
+  // Pick a low-ink seam near the centre to avoid cutting a printed row.
+  let seam=Math.round(c.height*.5),best=Infinity;
+  for(let y=Math.round(c.height*.40);y<Math.round(c.height*.60);y+=3){
+   let ink=0;for(let dy=-4;dy<=4;dy+=2)for(let x=Math.round(c.width*.07);x<c.width*.93;x+=4)if(im.data[((y+dy)*c.width+x)*4]<150)ink++;
+   if(ink<best){best=ink;seam=y;}
+  }
+  const blobs=[];
+  for(const [top,bottom] of [[0,seam],[seam,c.height]]){
+   const tile=document.createElement('canvas');tile.width=c.width;tile.height=bottom-top;
+   const tc=tile.getContext('2d');tc.drawImage(c,0,top,c.width,bottom-top,0,0,c.width,bottom-top);
+   blobs.push(await new Promise((resolve,reject)=>tile.toBlob(b=>b?resolve(b):reject(Error('표 이미지 변환 실패')),'image/png')));
+  }
+  return blobs;
+ }finally{URL.revokeObjectURL(url);}
+}
 // Use the same pinned browser-only OCR architecture as the existing bank image recognition.
 // The sandboxed frame has no same-origin credentials or access to the parent page.
 function runOCR(blob,progress,language="kor+eng",psm="6"){
@@ -87,15 +113,15 @@ function runOCR(blob,progress,language="kor+eng",psm="6"){
   if(!globalThis.Tesseract)throw Error('OCR 모듈을 불러오지 못했습니다.');
   worker=await Tesseract.createWorker(e.data.language,1,{cacheMethod:'none',workerPath:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',logger:m=>parent.postMessage({type:'progress',status:m.status,progress:m.progress},'*')});
   await worker.setParameters({tessedit_pageseg_mode:e.data.psm,preserve_interword_spaces:'1'});
-  const result=await worker.recognize(e.data.blob);
-  parent.postMessage({type:'result',text:result.data.text},'*');
+  const texts=[];for(const img of (e.data.blobs||[e.data.blob])){const result=await worker.recognize(img);texts.push(result.data.text);}
+  parent.postMessage({type:'result',text:texts.join('\\n')},'*');
  }catch(e){parent.postMessage({type:'error',message:String(e.message||e)},'*');}finally{if(worker)await worker.terminate();}
  };<\/script>`;
  return new Promise((resolve,reject)=>{
   const timeout=setTimeout(()=>done(Error('사진 인식 시간이 초과되었습니다. 인터넷 연결을 확인하거나 원본 문자를 붙여넣어 주세요.')),120000);
   const done=(error,value)=>{clearTimeout(timeout);window.removeEventListener('message',receive);frame.remove();if(error)reject(error);else resolve(value)};
   const receive=e=>{if(e.source!==frame.contentWindow)return;const d=e.data||{};if(d.type==='progress')progress(d.status,d.progress);else if(d.type==='result')done(null,d.text);else if(d.type==='error')done(Error('사진 인식 모듈 또는 언어 모델을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'));};
-  window.addEventListener('message',receive);frame.onload=()=>frame.contentWindow.postMessage({type:'ocr',blob,language,psm},'*');document.body.append(frame);
+  window.addEventListener('message',receive);frame.onload=()=>frame.contentWindow.postMessage({type:'ocr',blobs:Array.isArray(blob)?blob:[blob],language,psm},'*');document.body.append(frame);
  });
 }
 // Local-only Korean PP-OCRv5: model files are downloaded; the photo never leaves the browser.
@@ -118,7 +144,8 @@ async function paddleReceiptTask(event){
   notify('loading',1);
   const img=await createImageBitmap(event.data.blob),canvas=document.createElement('canvas');
   canvas.width=img.width;canvas.height=img.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);img.close();
-  const dw=Math.max(32,Math.round(canvas.width*Math.min(1,1280/Math.max(canvas.width,canvas.height))/32)*32),dh=Math.max(32,Math.round(canvas.height*Math.min(1,1280/Math.max(canvas.width,canvas.height))/32)*32);
+  const limit=canvas.width/canvas.height>=.55?1664:1280;
+  const dw=Math.max(32,Math.round(canvas.width*Math.min(1,limit/Math.max(canvas.width,canvas.height))/32)*32),dh=Math.max(32,Math.round(canvas.height*Math.min(1,limit/Math.max(canvas.width,canvas.height))/32)*32);
   const bitmap=document.createElement('canvas');bitmap.width=dw;bitmap.height=dh;const bc=bitmap.getContext('2d',{willReadFrequently:true});bc.drawImage(canvas,0,0,dw,dh);const pixels=bc.getImageData(0,0,dw,dh).data,N=dw*dh;
   const data=new Float32Array(N*3),means=[.485,.456,.406],stds=[.229,.224,.225];for(let i=0;i<N;i++)for(let c=0;c<3;c++)data[c*N+i]=(pixels[i*4+2-c]/255-means[c])/stds[c];
   notify('detecting',0);
@@ -175,6 +202,10 @@ export async function recognizePurchasePhoto(photo,suppliers,setStatus=()=>{}){
  // A partially read Paddle result can still be worse than the alternate OCR.
  // Try the contrast-corrected image, then the original if needed.
  if(quality(text)<14||!complete(text)){setStatus('다른 문자 인식 방식으로 확인합니다…');try{const other=await runOCR(image,progress,'kor+eng','4');if((complete(other)&&!complete(text))||complete(other)===complete(text)&&quality(other)>quality(text)||!text.trim())text=other}catch(e){if(!text?.trim())setStatus('원본 사진으로 다시 시도합니다…')}}
+ if(!complete(text)){setStatus('표 형식 명세서의 작은 글자를 구역별로 다시 읽습니다…');try{
+  const regions=await statementRegions(photo);
+  if(regions.length){const other=await runOCR(regions,progress,'kor+eng','6');if((complete(other)&&!complete(text))||complete(other)===complete(text)&&quality(other)>quality(text)||!text.trim())text=other;}
+ }catch{/* Keep the original recognition candidate if a regional retry fails. */}}
  if(quality(text)<14||!complete(text)){setStatus('원본 사진으로 한 번 더 확인합니다…');try{const other=await runOCR(await prepareImage(photo,false),progress,'kor+eng','6');if((complete(other)&&!complete(text))||complete(other)===complete(text)&&quality(other)>quality(text)||!text.trim())text=other;}catch(e){if(!text?.trim())throw e;}}
  if(!text?.trim())throw Error('사진에서 글자를 읽지 못했습니다. 더 선명한 사진을 선택해 주세요.');
  return text;
