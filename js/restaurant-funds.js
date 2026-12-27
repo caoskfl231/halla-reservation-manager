@@ -568,7 +568,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=card-mapping-01');
+  const {startScan}=await import('./bank-scan.js?v=category-catalog-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;

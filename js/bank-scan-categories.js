@@ -50,6 +50,34 @@ export function bankScanItem(row){
  return row.code&&row.code!=='expense'?String(row.detailItem??'').trim().slice(0,120):'';
 }
 // Reuse a saved classification only when all matching records agree.
+// Actual transaction descriptions, not merchant/platform names, drive these
+// suggestions. Generic transfers, PG payments and mixed vendors remain reviewable.
+export function bankPurposeSuggestion(row){
+ if(row.kind!=='out')return null;
+ const memo=compact([row.sourceItem,row.sourceCategory,row.memo].filter(Boolean).join(' '));
+ const party=compact(row.name),text=party+memo;
+ const matches=[
+  ['인건비','직원급여',/급여|직원월급|직원급료/],
+  ['운송·배송비','착불배송비',/착불/],
+  ['운송·배송비','택배비',/택배비|배송비|화물운임/],
+  ['임대료','월세',/월세|임대료|임차료/],
+  ['임대료','상가관리비',/상가관리비|공용관리비/],
+  ['공과금','전기요금',/전기요금|전기료|전력요금/],
+  ['공과금','수도요금',/수도요금|상하수도요금/],
+  ['공과금','도시가스요금',/도시가스요금|가스요금/],
+  ['보험료','화재보험',/화재보험료|화재보험/],
+  ['보험료','보험료',/보험료/],
+  ['법률·세무비','변호사비',/변호사비|법률상담비|소송비/],
+  ['차량유지비','주유비',/주유비|유류비/],
+  ['차량유지비','주차비',/주차비|주차료/]
+ ].filter(([, ,re])=>re.test(memo));
+ if(/^한전(?:\(|$)|^한국전력/.test(String(row.name||'').replace(/\s/g,'')))matches.push(['공과금','전기요금']);
+ if(/법률사무소|법무법인/.test(party))matches.push(['법률·세무비','변호사비']);
+ if(/주유소/.test(party))matches.push(['차량유지비','주유비']);
+ const groups=[...new Set(matches.map(v=>v[0]))];
+ if(groups.length!==1)return null;
+ return {group:groups[0],item:matches[0][1]};
+}
 export function bankScanMetadata(row,{parties=[],groups=[],items=[],records=[],entries=[]}={}){
  const base=classifyBankRow(row,parties), groupNames=new Map(groups.flatMap(g=>[[normalizedParty(g.name),g.name],[normalizedParty(g.label),g.name]]));
  const activeGroups=new Set(groups.map(g=>g.name));
@@ -68,7 +96,9 @@ export function bankScanMetadata(row,{parties=[],groups=[],items=[],records=[],e
  const textGroup=only([row.name,...splitDetail(row.memo)].map(v=>groupNames.get(normalizedParty(v))).filter(g=>g!=='기타'));
  const historicalGroup=only(history.map(r=>r.expenseGroup));
  // Conflicting item and historical classifications must be reviewed.
- const suggestedGroup=explicitGroup||only([matchedGroup,textGroup,partyGroup,historicalGroup]);
+ const purpose=bankPurposeSuggestion(row);
+ const purposeGroup=purpose&&activeGroups.has(purpose.group)?purpose.group:'';
+ const suggestedGroup=explicitGroup||only([matchedGroup,textGroup,partyGroup,historicalGroup,purposeGroup]);
  const matchingHistory=history.filter(r=>r.expenseGroup===suggestedGroup);
  const saved=entries.filter(e=>!e.cancelled_at&&name&&e.kind===row.kind&&splitDetail(e.memo).some(v=>normalizedParty(v)===name));
  const previous=only(saved.map(e=>Object.keys(bankScanTypes).find(code=>codesForKind(row.kind).includes(code)&&splitDetail(e.memo)[0]===bankScanTypes[code])).filter(Boolean));
@@ -84,7 +114,7 @@ export function bankScanMetadata(row,{parties=[],groups=[],items=[],records=[],e
   else if(previous&& !['purchase','sales','expense','transfer','in','out'].includes(previous)){code=previous;reason='동일 거래처의 기존 분류에서 제안'}
  }
  const historicalItem=only(saved.filter(e=>splitDetail(e.memo)[0]===bankScanTypes[code]).map(e=>splitDetail(e.memo).find(v=>v.startsWith('항목: '))?.slice(4)));
- const expenseItem=row.sourceItem||(suggestedGroup?only(matched.filter(i=>i.group===suggestedGroup).map(i=>i.name))||only(matchingHistory.map(r=>r.itemName||r.expenseItemName)):'');
+ const expenseItem=row.sourceItem||(suggestedGroup?only(matched.filter(i=>i.group===suggestedGroup).map(i=>i.name))||only(matchingHistory.map(r=>r.itemName||r.expenseItemName))||(purposeGroup===suggestedGroup?purpose?.item:''):'');
  return {code,reason,expenseGroup:code==='expense'?suggestedGroup||'':'',expenseItem:code==='expense'?expenseItem||'':'',
   detailItem:code!=='expense'?(row.sourceItem||historicalItem||''):'',description:bankScanDescription(row)};
 }
@@ -98,7 +128,7 @@ export function bankScanMemo(row){
 }
 // Shared restaurant categories: the manual expense ledger and bank scanner
 // use the same defaults. Keep the existing keys and the original ten item IDs.
-export const defaultExpenseGroups=['인건비','임대료','공과금','소모품','수수료','통신비','광고비','보험료','장비비','수리비','세금','차량유지비','주류비','음료비','기타'];
+export const defaultExpenseGroups=['인건비','임대료','공과금','소모품','수수료','통신비','광고비','보험료','장비비','수리비','세금','차량유지비','주류비','음료비','기타','운송·배송비','법률·세무비','복리후생비','위생·방역비','가게투자비','시설인수비','포장비','이자비용','교육비','접대비'];
 export const defaultExpenseItems=[
  ['인건비','직원급여'],['인건비','일당'],['임대료','월세'],['임대료','관리비'],
  ['공과금','전기요금'],['공과금','수도요금'],['공과금','가스요금'],['소모품','세제'],['소모품','휴지'],['소모품','청소용품'],
@@ -113,7 +143,27 @@ export const defaultExpenseItems=[
  ['세금','부가세'],['세금','지방세'],['세금','원천세'],
  ['차량유지비','주유비'],['차량유지비','주차비'],
  ['주류비','소주'],['주류비','맥주'],['주류비','막걸리'],['주류비','와인'],['주류비','기타 주류'],
- ['음료비','탄산음료'],['음료비','생수'],['음료비','주스'],['음료비','커피'],['음료비','기타 음료']
+ ['음료비','탄산음료'],['음료비','생수'],['음료비','주스'],['음료비','커피'],['음료비','기타 음료'],
+ // Append only: stable item IDs are already referenced by saved expenses.
+ ['인건비','알바급여'],['인건비','일용직 인건비'],['인건비','상여금'],
+ ['임대료','임대료'],['임대료','상가관리비'],['임대료','공용관리비'],
+ ['공과금','도시가스요금'],['공과금','상하수도요금'],
+ ['보험료','재산보험'],['보험료','자동차보험'],['보험료','사업장보험'],
+ ['운송·배송비','착불'],['운송·배송비','착불배송비'],['운송·배송비','택배비착불'],['운송·배송비','택배비'],['운송·배송비','퀵서비스'],['운송·배송비','화물운임'],['운송·배송비','배달대행료'],
+ ['법률·세무비','변호사비'],['법률·세무비','법률상담비'],['법률·세무비','소송비'],['법률·세무비','세무기장료'],['법률·세무비','회계비'],
+ ['소모품','부탄가스'],['소모품','폭발방지 부탄가스'],['소모품','가스통'],['소모품','잡화'],['소모품','주방소모품'],['소모품','수세미'],['소모품','고무장갑'],['소모품','행주'],['소모품','물티슈'],['소모품','쓰레기봉투'],['소모품','키친타월'],['소모품','감열지'],
+ ['포장비','포장용기'],['포장비','비닐봉투'],['포장비','일회용수저'],['포장비','종이컵'],['포장비','배달포장재'],
+ ['장비비','주방기구'],['장비비','식기·그릇'],['장비비','냄비·팬'],['장비비','주방칼·가위'],['장비비','조명·전기기구'],['장비비','정수기'],['장비비','음식물 처리기'],['장비비','냉장고·냉동고'],['장비비','제빙기'],['장비비','식기세척기'],['장비비','테이블·의자'],['장비비','중고장비'],
+ ['수리비','전기수리'],['수리비','조명수리'],['수리비','배관수리'],['수리비','가스기기 수리'],
+ ['가게투자비','간판비'],['가게투자비','인테리어비'],['가게투자비','시설공사비'],['가게투자비','전기공사비'],['가게투자비','조명설치비'],['시설인수비','시설인수비'],
+ ['차량유지비','세차비'],['차량유지비','통행료'],['차량유지비','차량수리비'],['차량유지비','자동차검사비'],
+ ['복리후생비','직원식대'],['복리후생비','직원간식'],['복리후생비','직원회식'],['복리후생비','직원용 음료'],
+ ['위생·방역비','구급약품'],['위생·방역비','위생용품'],['위생·방역비','소독제'],['위생·방역비','방역비'],['위생·방역비','음식물쓰레기 처리비'],
+ ['수수료','결제대행 수수료'],['수수료','전자금융수수료'],['수수료','중개수수료'],
+ ['광고비','온라인광고'],['광고비','홍보물'],['광고비','명함제작'],
+ ['세금','자동차세'],['세금','종합소득세'],['세금','법인세'],
+ ['이자비용','대출이자'],['교육비','위생교육비'],['접대비','업무상 식사'],
+ ['기타','기타 운영비']
 ].map(([group,name],i)=>({code:'restaurant-expense-default-'+i,group,name,source:'restaurant-expense-items'}));
 export function expenseGroupChoices(saved=[],items=[],records=[]){
  const groups=saved.filter(row=>row.source==='restaurant-expense-groups');

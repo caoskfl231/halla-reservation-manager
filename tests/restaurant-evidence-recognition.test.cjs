@@ -87,7 +87,8 @@ test('specific foods, cleaning supplies and equipment are separated without subs
  ['초저유황경유','expense','차량유지비'],['도시가스 요금','expense','공과금']
  ];
  for(const [name,kind,group] of samples){const r=classifyEvidenceItem(name,'가상마트',[]);assert.equal(r.kind,kind,name);assert.equal(r.group,group,name)}
- assert.equal(classifyEvidenceItem('직원용 콜라','가상마트').kind,'');
+ assert.equal(classifyEvidenceItem('직원용 콜라','가상마트').group,'복리후생비');
+ assert.equal(classifyEvidenceItem('직원용 콜라','가상마트',[],['소모품','기타']).kind,'');
  assert.equal(classifyEvidenceItem('미확인 상품','코카콜라음료').kind,'');
  assert.equal(classifyEvidenceItem('부가세','가상마트').kind,'');
 });

@@ -1,3 +1,4 @@
+import {purchaseGroupChoices,purchaseItemSuggestions} from './restaurant-bank-purchase.js?v=category-catalog-01';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {loadFunds,paidFor,el} from './restaurant-fund-api.js?v=bank-purchase-01';
@@ -147,8 +148,11 @@ function openPurchase(r=null){
  $('purchase-title').textContent=r?'거래 수정·지불':'거래등록';
  select.value=r?.supplierId||activeSupplier||'';select.disabled=Boolean(activeSupplier);$('purchase-date').value=r?.date||date;$('purchase-date').max=date;
  for(const [id,value] of [['group',r?.itemGroup],['item',r?.itemName],['unit',r?.unit||'개'],['quantity',r?.quantity],['price',r?.unitPrice],['paid',r?.payment||0],['memo',r?.memo]])$('purchase-'+id).value=value??'';
- calculate();$('purchase-dialog').showModal();
+ $('manual-purchase-groups').replaceChildren(...purchaseGroupChoices(records,funds?.entries||[]).map(g=>new Option(g,g)));
+ updateManualPurchaseItems();calculate();$('purchase-dialog').showModal();
 }
+function updateManualPurchaseItems(){$('manual-purchase-items').replaceChildren(...purchaseItemSuggestions($('purchase-group').value,records,funds?.entries||[],$('purchase-supplier').value).map(v=>new Option(v,v)))}
+$('purchase-group').oninput=$('purchase-supplier').onchange=updateManualPurchaseItems;
 $('purchase-add').onclick=()=>openPurchase();
 $('supplier-back').onclick=()=>{activeSupplier=null;$('supplier-detail').hidden=true;$('purchase-overview').hidden=false;render();globalThis.scrollTo?.(0,0)};
 $('purchase-cancel').onclick=()=>closeDialog('purchase-dialog');
@@ -177,7 +181,7 @@ async function openPurchaseRecognition(currentSupplier=''){
   const {startPurchaseScan}=await import('./restaurant-purchase-scan.js?v=card-approval-01');
   const {buildPurchaseDocument}=await import('./restaurant-purchase-recognition.js?v=card-approval-01');
   $('purchase-scan-result').hidden=true;$('purchase-scan-overview-result').hidden=true;
-  startPurchaseScan({suppliers,records,currentSupplier:String(currentSupplier||''),groups:[...new Set(records.map(groupOf))],today:date,
+  startPurchaseScan({suppliers,records,currentSupplier:String(currentSupplier||''),groups:[...new Set([...purchaseGroupChoices(records,funds?.entries||[]),...records.map(groupOf)])],today:date,
     save:async draft=>{
      // Re-check the current local ledger snapshot before the existing atomic batch API.
      await loadSuppliers();

@@ -1,6 +1,7 @@
+import {purchaseItemSuggestions} from './restaurant-bank-purchase.js?v=category-catalog-01';
 import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=card-approval-01';
-import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=card-approval-01';
-import {expenseItemSuggestions} from './bank-scan-categories.js?v=6';
+import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=category-catalog-01';
+import {expenseItemSuggestions} from './bank-scan-categories.js?v=category-catalog-01';
 const $=id=>document.getElementById(id),el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const dialog=$('purchase-scan-dialog'),review=$('purchase-scan-review');
 let context=null,rows=[],parsed=null,photo=null,url='',busy=false,saved=false;
@@ -65,7 +66,7 @@ function renderRows(){
    input.oninput=()=>{r[k]=type==='number'?Number(input.value):input.value;delete r.fuelDetail;if(k==='quantity'||k==='unitPrice'){r.amount=Math.round(r.quantity*r.unitPrice);inputs.amount.value=r.amount||''}check();changed()};
   }
   const suggestions=el('datalist');suggestions.id='evidence-items-'+i;box.append(suggestions);inputs.name.setAttribute('list',suggestions.id);
-  const updateSuggestions=()=>suggestions.replaceChildren(...(r.kind==='expense'?expenseItemSuggestions(r.group,context.items,context.records):[]).map(n=>new Option(n,n)));
+  const updateSuggestions=()=>suggestions.replaceChildren(...(r.kind==='expense'?expenseItemSuggestions(r.group,context.items,context.records):r.kind==='purchase'?purchaseItemSuggestions(r.group,context.records):[]).map(n=>new Option(n,n)));
   function check(){box.classList.toggle('mismatch',!r.kind||!r.group||Math.round(r.quantity*r.unitPrice)!==r.amount)}
   kind.onchange=()=>{r.kind=kind.value;r.group='';r.manualClassified=true;r.reason='직접 선택';reason.textContent=r.reason;updateGroups();updateSuggestions();check();changed()};
   group.onchange=()=>{r.group=group.value;r.manualClassified=true;r.reason='직접 선택';reason.textContent=r.reason;updateSuggestions();check();changed()};

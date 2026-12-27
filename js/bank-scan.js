@@ -1,9 +1,9 @@
 import {mappedAccount,routeCardRows} from './restaurant-card-mapping.js?v=1';
-import {cardApprovalKey,cardGroups,cardDuplicate,cardReceiptCandidates,cardCategory,cardBillWithdrawal} from './restaurant-card-import.js?v=1';
+import {cardApprovalKey,cardGroups,cardDuplicate,cardReceiptCandidates,cardCategory,cardBillWithdrawal} from './restaurant-card-import.js?v=category-catalog-01';
 import {paidUnlinked,receiptLinkable,linkPaidReceipt} from './restaurant-receipt-payment.js?v=1';
 import {won,today,el,fillAccountSelect,loadFunds,fundWrite} from './restaurant-fund-api.js?v=card-mapping-01';
-import {bankScanTypes as types,bankScanCategories as categories,codesForKind,bankScanMetadata,bankScanDescription,normalizedParty,summarizeBankRows,bankScanItem,bankScanMemo,expenseGroupChoices,expenseItemSuggestions,newScannedExpense,defaultExpenseItems} from './bank-scan-categories.js?v=6';
-import {hallaSupplier,isHallaSupplier,purchaseChoices,purchaseDue,purchasePayload,validatePurchaseBatch,purchaseGroupChoices,purchaseItemSuggestions,purchaseScanMetadata} from './restaurant-bank-purchase.js?v=3';
+import {bankScanTypes as types,bankScanCategories as categories,codesForKind,bankScanMetadata,bankScanDescription,normalizedParty,summarizeBankRows,bankScanItem,bankScanMemo,expenseGroupChoices,expenseItemSuggestions,newScannedExpense,defaultExpenseItems} from './bank-scan-categories.js?v=category-catalog-01';
+import {hallaSupplier,isHallaSupplier,purchaseChoices,purchaseDue,purchasePayload,validatePurchaseBatch,purchaseGroupChoices,purchaseItemSuggestions,purchaseScanMetadata} from './restaurant-bank-purchase.js?v=category-catalog-01';
 const $=id=>document.getElementById(id);
 const dialog=$('bank-scan'), list=$('scan-list'), status=$('scan-status');
 let busy=false,db,fundState,parties=[],items=[],books=[],transactions=[],expenseGroups=[],archivedExpenseGroups=new Set(),scanEntries=[],flowFilter='all';
@@ -594,25 +594,51 @@ function addCardRow(r){
  candidates.forEach((c,i)=>{const o=new Option(c.merchant+' · '+c.count+'품목 · 매입 '+won(c.purchase)+' / 지출 '+won(c.expense)+(c.blocked?' · 연결 상태 확인 필요':c.exactRef?' · 승인번호 일치':' · 업체·일자·금액 일치'),'link:'+i);o.disabled=c.blocked;mode.add(o)});
  if(!candidates.length){mode.add(new Option('신규 매입·카드결제','purchase'));mode.add(new Option('신규 지출·카드결제','expense'));}
  const group=el('select'),groupLabel=field('세부 구분',group);
+ const directGroup='__direct_group__',customGroup=el('input');customGroup.maxLength=60;customGroup.placeholder='새 세부 구분명';
+ const customGroupLabel=field('세부 구분 직접 입력',customGroup);
  const supplier=el('select'),supplierLabel=field('매입처',supplier);
  supplier.add(new Option('등록된 매입처 선택',''));
  for(const p of parties.filter(p=>p.category==='purchase'&&p.id!==hallaSupplier))supplier.add(new Option(p.name,String(p.id)));
  supplier.add(new Option('인식한 업체명으로 새 매입처 등록','new'));
- const item=el('input');item.maxLength=120;item.placeholder='실제 품목 (모르면 합계 등록)';const itemLabel=field('거래명세 / 세부 항목',item);
+ const itemChoice=el('select'),itemChoiceLabel=field('세부 항목 선택 (선택사항)',itemChoice);
+ const item=el('input');item.maxLength=120;item.placeholder='실제 품목 또는 거래명세 입력';const itemLabel=field('거래명세 / 세부 항목 직접 수정',item);
+ const suggestions=el('datalist');suggestions.id='card-items-'+crypto.randomUUID();item.setAttribute('list',suggestions.id);row.append(suggestions);
  const hint=el('small','','wide');row.append(hint);
  function show(wrapper,control,visible){wrapper.hidden=!visible;control.disabled=!visible;}
- function configure(){
+ function chosenGroup(){
+  const raw=(group.value===directGroup?customGroup.value:group.value).trim();
+  if(mode.value==='expense')return expenseGroups.find(g=>[g.name,g.label].some(v=>normalizedParty(v)===normalizedParty(raw)))?.name||raw;
+  return purchaseGroupChoices(transactions,scanEntries).find(g=>normalizedParty(g)===normalizedParty(raw))||raw;
+ }
+ function groupIsValid(){
+  const value=chosenGroup();
+  return !!value&&value.length<=60&&!(mode.value==='expense'&&[...archivedExpenseGroups].some(g=>normalizedParty(g)===normalizedParty(value)));
+ }
+ function refreshItems(){
   const type=mode.value,isNew=type==='purchase'||type==='expense';
+  show(customGroupLabel,customGroup,isNew&&group.value===directGroup);
+  const names=type==='purchase'?purchaseItemSuggestions(chosenGroup(),transactions,scanEntries,supplier.value==='new'?'':supplier.value):type==='expense'?expenseItemSuggestions(chosenGroup(),items,transactions):[];
+  suggestions.replaceChildren(...names.map(v=>new Option(v,v)));
+  itemChoice.replaceChildren(new Option('세부 항목 선택 또는 직접 입력',''),...names.map(v=>new Option(v,v)));
+  itemChoice.value=names.includes(item.value)?item.value:'';show(itemChoiceLabel,itemChoice,isNew&&names.length>0);
+ }
+ let configuredType='';
+ function configure(){
+  const type=mode.value,isNew=type==='purchase'||type==='expense',changedType=configuredType!==type;
+  groupLabel.firstChild.textContent=type==='purchase'?'매입 세부 구분':type==='expense'?'지출 세부 구분':'세부 구분';
   show(groupLabel,group,isNew);show(supplierLabel,supplier,type==='purchase');show(itemLabel,item,isNew);
   if(isNew){
-   const old=group.value;
+   const old=changedType?'':group.value;
+   if(changedType){customGroup.value='';item.value='';}
    group.replaceChildren(new Option('구분을 선택해 주세요',''));
-   for(const g of type==='purchase'?purchaseGroupChoices(transactions,scanEntries):expenseGroups.map(g=>g.name))group.add(new Option(g,g));
-   if([...group.options].some(o=>o.value===old))group.value=old;
+   for(const g of type==='purchase'?purchaseGroupChoices(transactions,scanEntries).map(g=>({name:g,label:g})):expenseGroups)group.add(new Option(g.label,g.name));
+   group.add(new Option('직접 입력·새 구분',directGroup));
+   if(old&&[...group.options].some(o=>o.value===old))group.value=old;
    else if(type===proposal.type&&proposal.group&&[...group.options].some(o=>o.value===proposal.group))group.value=proposal.group;
    if(type==='purchase'&&!supplier.value){const matched=parties.filter(p=>p.category==='purchase'&&normalizedParty(p.name)===normalizedParty(r.name)&&p.id!==hallaSupplier);if(matched.length===1)supplier.value=String(matched[0].id);}
    if(type===proposal.type&&!item.value)item.value=proposal.item||'';
   }
+  configuredType=type;refreshItems();
   hint.textContent=candidates.length?'기존 내역을 연결하며 비용을 다시 등록하지 않습니다.':proposal.reason;
  }
  const exact=candidates.filter(c=>c.exactRef&&!c.blocked);
@@ -627,7 +653,7 @@ function addCardRow(r){
  }
  function ready(){
   return !!(db&&account?.kind==='card'&&key&&r.kind==='out'&&r.date<=today()&&r.date>=(account?.opening_date||'')&&mode.value&&!mode.selectedOptions[0]?.disabled&&
-   (mode.value.startsWith('link:')||group.value&&(mode.value!=='purchase'||supplier.value)));
+   (mode.value.startsWith('link:')||groupIsValid()&&(mode.value!=='purchase'||supplier.value)));
  }
  row.review=()=>({date:r.date,kind:r.kind,amount:r.amount,name:r.name,cardApprovalKey:key,selected:check.checked,saved,excluded,confirmCategory:!manual,
   ready:!saved&&!excluded&&ready()&&!duplicateNow(),duplicate:!saved&&!excluded&&duplicateNow()});
@@ -640,11 +666,15 @@ function addCardRow(r){
   const matched=mode.value.startsWith('link:')?candidates[Number(mode.value.slice(5))]:null;
   return {row,id:crypto.randomUUID(),date:r.date,kind:'out',amount:r.amount,name:r.name,code:'cardApproval',accountId:r.cardAccountId,
    approval:{last4:r.cardLast4,reference:r.cardReference,date:r.date,amount:r.amount,name:r.name,industry:r.sourceCategory||'',time:r.time||''},
-   mode:matched?'link':mode.value,ids:matched?.ids||[],group:group.value,item:item.value.trim(),supplierId:supplier.value,confirmCategory:!manual,cardApprovalKey:key};
+   mode:matched?'link':mode.value,ids:matched?.ids||[],group:matched?'':chosenGroup(),item:item.value.trim(),supplierId:supplier.value,confirmCategory:!manual,cardApprovalKey:key};
  };
  row.done=()=>{saved=true;check.checked=false;for(const control of row.querySelectorAll('input,select,button'))control.disabled=true;note.textContent='저장 완료';row.classList.add('saved');updateCount()};
  const changed=()=>{manual=true;configure();updateCount();status.textContent=''};
- mode.onchange=changed;group.onchange=supplier.onchange=item.onchange=()=>{manual=true;updateCount();status.textContent=''};
+ mode.onchange=changed;
+ group.onchange=()=>{manual=true;item.value='';refreshItems();updateCount();status.textContent=''};
+ customGroup.oninput=supplier.onchange=()=>{manual=true;refreshItems();updateCount();status.textContent=''};
+ itemChoice.onchange=()=>{manual=true;if(itemChoice.value)item.value=itemChoice.value;updateCount();status.textContent=''};
+ item.onchange=()=>{manual=true;itemChoice.value=[...itemChoice.options].some(o=>o.value===item.value)?item.value:'';updateCount();status.textContent=''};
  check.onchange=()=>{manual=true;updateCount();status.textContent=''};
  list.append(row);
 }
