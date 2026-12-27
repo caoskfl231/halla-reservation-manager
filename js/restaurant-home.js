@@ -18,20 +18,20 @@ catch(error){$('home-status').textContent='자료를 불러오지 못했습니�
 
 const evidenceButton=$('evidence-scan-open'),evidenceResult=$('evidence-scan-result');
 async function evidenceContext(db){
- const [{purchaseSuppliers},{defaultExpenseItems,expenseGroupChoices},records,customers,saved,groups]=await Promise.all([
-  import('./restaurant-evidence-recognition.js?v=card-approval-01'),import('./bank-scan-categories.js?v=6'),db.getTransactions(),db.getCustomers(),db.getCashflowItems(),db.getCashflowGroups()
+ const [{purchaseSuppliers},{defaultExpenseItems,expenseGroupChoices},{purchaseGroupChoices},records,customers,saved,groups]=await Promise.all([
+  import('./restaurant-evidence-recognition.js?v=category-catalog-01'),import('./bank-scan-categories.js?v=category-catalog-01'),import('./restaurant-bank-purchase.js?v=category-catalog-01'),db.getTransactions(),db.getCustomers(),db.getCashflowItems(),db.getCashflowGroups()
  ]);
  const suppliers=purchaseSuppliers(customers);
  const parties=[...suppliers,...customers.filter(s=>s.status!=='inactive'&&!s.archived&&/지출/.test(s.type||'')&&!suppliers.some(p=>String(p.id)===String(s.id)))];
  const known=new Map(defaultExpenseItems.map(v=>[v.code,v]));for(const v of saved)if(v.source==='restaurant-expense-items')known.set(v.code,v);
  const items=[...known.values()].filter(v=>!v.archived);
- return {suppliers,parties,customers,records,items,expenseGroups:expenseGroupChoices(groups,items,records),purchaseGroups:[...new Set(records.filter(r=>r.category==='purchase').map(r=>r.itemGroup).filter(Boolean))],today};
+ return {suppliers,parties,customers,records,items,expenseGroups:expenseGroupChoices(groups,items,records),purchaseGroups:purchaseGroupChoices(records),today};
 }
 evidenceButton.disabled=!rows;
 evidenceButton.onclick=async()=>{
  evidenceButton.disabled=true;
  try{
-  const [db,{startEvidenceScan},{planEvidenceSave,evidenceTotals}]=await Promise.all([import('./db.js?v=app-20261018-working-mobile-02'),import('./restaurant-evidence-scan.js?v=card-approval-01'),import('./restaurant-evidence-recognition.js?v=card-approval-01')]);
+  const [db,{startEvidenceScan},{planEvidenceSave,evidenceTotals}]=await Promise.all([import('./db.js?v=app-20261018-working-mobile-02'),import('./restaurant-evidence-scan.js?v=category-catalog-01'),import('./restaurant-evidence-recognition.js?v=category-catalog-01')]);
   const context=await evidenceContext(db);evidenceResult.hidden=true;
   startEvidenceScan({...context,save:async d=>{
    const fresh=await evidenceContext(db);const {additions,customer}=planEvidenceSave(d,fresh);

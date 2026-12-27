@@ -59,6 +59,10 @@ export function cardCategory(row,parties=[],records=[]){
  if(/일반잡화판매점/.test(source))return {type:'expense',group:'소모품',reason:'업종으로 제안 · 품목 확인'};
  if(/과일|야채|채소/.test(String(row.name)))return {type:'purchase',group:'야채',reason:'거래처명으로 제안'};
  if(/농[.·수축]|수협|식자재/.test(source+' '+row.name))return {type:'purchase',group:'식자재',reason:'업종으로 제안 · 품목 확인'};
+ if(/약국/.test(source))return {type:'',group:'',reason:'사업장 구급약품·직원복지 등 실제 사용 목적 확인'};
+ if(/휴게음식점|일반음식점/.test(source))return {type:'',group:'',reason:'직원식대·업무상 식사 등 실제 사용 목적 확인'};
+ if(/편의점|슈퍼마켓/.test(source))return {type:'',group:'',reason:'식자재·음료 등 매입인지 소모품·직원용 지출인지 확인'};
+ if(/전자상거래|오픈마켓|PG/i.test(source))return {type:'',group:'',reason:'원본 업종은 결제 경로입니다. 실제 구매품목으로 매입·지출을 선택하세요.'};
  return {type:'',group:'',reason:'결제대행/혼합 업종은 실제 구매내용을 확인해 주세요.'};
 }
 // Mark only explicit card-bill withdrawals. A PG merchant is NOT a card repayment.
