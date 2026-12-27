@@ -65,3 +65,13 @@ test('late confirmed card receipt links a single existing pending approval only'
  assert.equal(pendingReceiptLink(parsed,{pending_cards:[pending,{...pending,id:'other',approval:{...approval,last4:'0002'}}]},[expense,purchase]),null);
  assert.equal(pendingReceiptLink(parsed,snapshot,[expense,{...purchase,receiptFundEntryId:'already'}]),null);
 });
+
+test('older generic supplier receipt of the same date and total warns instead of proposing a second cost',()=>{
+ const {cardPossibleGenericReceipt}=require('../js/restaurant-card-import.js');
+ const source={...row,date:'2026-12-23',name:'수협유통',amount:10960};
+ const legacy={id:9,date:source.date,category:'purchase',supplierName:'기타',amount:10960};
+ assert.equal(cardPossibleGenericReceipt(source,[legacy]),true);
+ assert.equal(cardPossibleGenericReceipt(source,[{...legacy,supplierName:'실제 다른 거래처'}]),false);
+ assert.equal(cardPossibleGenericReceipt(source,[{...legacy,cardApprovalKey:'already'}]),false);
+ assert.equal(cardPossibleGenericReceipt(source,[{...legacy,amount:10961}]),false);
+});
