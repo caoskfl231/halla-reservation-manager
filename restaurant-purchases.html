@@ -58,7 +58,7 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 <header><h2 id="purchase-scan-title">매입 인식</h2><button type="button" id="purchase-scan-close" aria-label="닫기">×</button></header>
 <div id="purchase-scan-scroll"><fieldset id="purchase-scan-fields">
 <label class="purchase-scan-upload"><input id="purchase-scan-file" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif"><span>＋ 영수증·거래명세서 사진 선택</span><small>사진 1장 · 최대 15MB</small></label>
-<div id="purchase-scan-preview"></div><button type="button" id="purchase-scan-run" disabled>사진 인식하기</button>
+<div id="purchase-scan-preview"></div><button type="button" id="purchase-scan-run" disabled>사진 인식하기</button><button id="purchase-scan-precise" type="button" class="purchase-scan-remove" hidden>정밀 재인식 (선택)</button>
 <details class="purchase-scan-text"><summary>인식한 글자 확인 · 직접 수정</summary><textarea id="purchase-scan-text" rows="6" placeholder="사진에서 읽은 글자 또는 복사한 문자"></textarea><button type="button" id="purchase-scan-parse" disabled>문자 다시 구분하기</button></details>
 <div id="purchase-scan-review" hidden>
 <h3>문서 확인</h3><p id="purchase-scan-detected" class="purchase-scan-detected"></p>
@@ -80,4 +80,4 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 </div></fieldset></div>
 <footer><div id="purchase-scan-save-summary" hidden aria-live="polite"></div><div id="purchase-scan-status" role="status" aria-live="polite"></div><button type="button" id="purchase-scan-save" disabled>확인한 매입 저장</button></footer>
 </dialog>
-<script type="module" src="js/restaurant-purchases.js?v=statement-grid-04"></script></body></html>
+<script type="module" src="js/restaurant-purchases.js?v=statement-grid-05"></script></body></html>

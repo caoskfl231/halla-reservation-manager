@@ -1,4 +1,4 @@
-import {parseReceipt,combineStatementReads,receiptReadQuality,receiptReadComplete,preferReceiptRead} from './restaurant-purchase-recognition.js?v=statement-grid-04';
+import {parseReceipt,receiptReadComplete,preferReceiptRead} from './restaurant-purchase-recognition.js?v=statement-grid-05';
 import {detectStatementRulings,statementRowBands,cleanStatementBand,statementBandCells} from './restaurant-statement-grid.js?v=1';
 // Find an isolated light sheet against a darker background. Fit all four paper edges
 // from interior boundary samples; use the original image whenever detection is uncertain.
@@ -133,7 +133,7 @@ async function prepareGridCells(file){
 }
 // Use the same pinned browser-only OCR architecture as the existing bank image recognition.
 // The sandboxed frame has no same-origin credentials or access to the parent page.
-function runOCR(blob,progress,language="kor+eng",psm="6",cells=null){
+function runOCR(blob,progress,language="kor+eng",psm="6",cells=null,timeoutMs=120000){
  const frame=document.createElement('iframe');frame.hidden=true;frame.setAttribute('sandbox','allow-scripts');
  frame.srcdoc=`<!doctype html><meta charset="utf-8"><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"><\/script><script>
  onmessage=async e=>{if(e.source!==parent||e.data?.type!=='ocr')return;
@@ -150,7 +150,7 @@ function runOCR(blob,progress,language="kor+eng",psm="6",cells=null){
  }catch(e){parent.postMessage({type:'error',message:String(e.message||e)},'*');}finally{if(worker)await worker.terminate();}
  };<\/script>`;
  return new Promise((resolve,reject)=>{
-  const timeout=setTimeout(()=>done(Error('사진 인식 시간이 초과되었습니다. 인터넷 연결을 확인하거나 원본 문자를 붙여넣어 주세요.')),cells?180000:120000);
+  const timeout=setTimeout(()=>done(Error('사진 인식 시간이 초과되었습니다. 인터넷 연결을 확인하거나 원본 문자를 붙여넣어 주세요.')),timeoutMs);
   const done=(error,value)=>{clearTimeout(timeout);window.removeEventListener('message',receive);frame.remove();if(error)reject(error);else resolve(value)};
   const receive=e=>{if(e.source!==frame.contentWindow)return;const d=e.data||{};if(d.type==='progress')progress(d.status,d.progress);else if(d.type==='result')done(null,d.text);else if(d.type==='error')done(Error('사진 인식 모듈 또는 언어 모델을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'));};
   window.addEventListener('message',receive);frame.onload=()=>frame.contentWindow.postMessage({type:'ocr',blobs:Array.isArray(blob)?blob:[blob],language,psm,cells},'*');document.body.append(frame);
@@ -233,41 +233,52 @@ async function paddleReceiptTask(event){
   parent.postMessage({type:'result',text},'*');
  }catch(e){parent.postMessage({type:'error',message:String(e?.message||e)},'*');}finally{if(det)await det.release();if(rec)await rec.release();}
 }
-function runPaddleOCR(blob,progress,cells=null){
+function runPaddleOCR(blob,progress,cells=null,timeoutMs=100000){
  const frame=document.createElement('iframe');frame.hidden=true;frame.setAttribute('sandbox','allow-scripts');
  frame.srcdoc='<!doctype html><meta charset="utf-8"><script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"><'+'/script><script>onmessage='+paddleReceiptTask.toString()+';<'+ '/script>';
- return new Promise((resolve,reject)=>{const timer=setTimeout(()=>finish(Error('한글 OCR 대기 시간 초과')),cells?180000:100000);const finish=(e,v)=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();e?reject(e):resolve(v)};const receive=e=>{if(e.source!==frame.contentWindow)return;const d=e.data||{};if(d.type==='progress')progress(d.status,d.progress);else if(d.type==='result')finish(null,d.text);else if(d.type==='error')finish(Error(d.message));};window.addEventListener('message',receive);frame.onload=()=>frame.contentWindow.postMessage({type:'paddle',blob,cells},'*');document.body.append(frame);});
+ return new Promise((resolve,reject)=>{const timer=setTimeout(()=>finish(Error('한글 OCR 대기 시간 초과')),timeoutMs);const finish=(e,v)=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();e?reject(e):resolve(v)};const receive=e=>{if(e.source!==frame.contentWindow)return;const d=e.data||{};if(d.type==='progress')progress(d.status,d.progress);else if(d.type==='result')finish(null,d.text);else if(d.type==='error')finish(Error(d.message));};window.addEventListener('message',receive);frame.onload=()=>frame.contentWindow.postMessage({type:'paddle',blob,cells},'*');document.body.append(frame);});
 }
 
-export async function recognizePurchasePhoto(photo,suppliers,setStatus=()=>{}){
- const progress=(status,p)=>setStatus('사진 인식 중… '+(Number.isFinite(p)?Math.round(p*100)+'%':''));
- const quality=t=>receiptReadQuality(t,suppliers);
+// Keep ordinary recognition responsive. A readable partial result is
+// returned for review instead of automatically starting every slow fallback.
+// The explicit detailed retry keeps the previously captured text on failure.
+export async function runReceiptOCRPasses({suppliers=[],initialText='',precise=false,primary,alternate,extra,now=Date.now,setStatus=()=>{}}){
+ const deadline=now()+(precise?90000:60000);
+ let text=String(initialText||''),lastError;
  const complete=t=>receiptReadComplete(t,suppliers);
- const prefer=(first,other)=>preferReceiptRead(first,other,suppliers);
- const image=await prepareImage(photo,true);
- let text='';
- try{text=await runPaddleOCR(image,(status,p)=>setStatus((status==='loading'?'무료 한글 인식 모델 준비':'영수증 글자 읽는 중')+' '+Math.round(p*100)+'%'));}
- catch{setStatus('정밀 OCR을 불러오지 못해 기존 인식 방식으로 전환합니다.');}
- // A partially read Paddle result can still be worse than the alternate OCR.
- // Try the contrast-corrected image, then the original if needed.
- if(quality(text)<14||!complete(text)){setStatus('다른 문자 인식 방식으로 확인합니다…');try{const other=await runOCR(image,progress,'kor+eng','4');text=prefer(text,other)}catch(e){if(!text?.trim())setStatus('원본 사진으로 다시 시도합니다…')}}
- // If a photographed statement is folded, OCR each physical cell after
- // tracing the table lines. Only recover data that reconciles to the printed total.
- if(!complete(text)&&parseReceipt(text,suppliers).type==='statement'){
-  setStatus('표의 접힌 부분을 보정하고 업체명·품목 칸을 각각 읽습니다…');
-  try{
-   const cells=await prepareGridCells(photo);
-   if(cells.length){
-    try{const other=await runPaddleOCR(null,(status,p)=>setStatus('거래명세표 칸 인식 중… '+Math.round(p*100)+'%'),cells);text=combineStatementReads(text,other,suppliers);}catch{/* keep original recognition */}
-    if(!complete(text)){const other=await runOCR(null,progress,'kor+eng','7',cells);text=combineStatementReads(text,other,suppliers);}
-   }
-  }catch{/* preserve the original reported date and total */}
+ const useful=t=>{const r=parseReceipt(t,suppliers);return !!(r.rows.length||r.supplierName&&r.date&&r.total>0)};
+ const attempt=async(fn,max)=>{
+  const remaining=deadline-now();if(!fn||remaining<3000)return;
+  try{const value=await fn(Math.min(remaining,max));if(value?.trim())text=preferReceiptRead(text,value,suppliers);}
+  catch(e){lastError=e;}
+ };
+ if(!precise||!text.trim()){
+  await attempt(primary,38000);
+  if(!precise&&(complete(text)||useful(text)))return text;
  }
- if(!complete(text)){setStatus('표 형식 명세서의 작은 글자를 구역별로 다시 읽습니다…');try{
-  const regions=await statementRegions(photo);
-  if(regions.length){const other=await runOCR(regions,progress,'kor+eng','6');text=prefer(text,other);}
- }catch{/* Keep the original recognition candidate if a regional retry fails. */}}
- if(quality(text)<14||!complete(text)){setStatus('원본 사진으로 한 번 더 확인합니다…');try{const other=await runOCR(await prepareImage(photo,false),progress,'kor+eng','6');text=prefer(text,other);}catch(e){if(!text?.trim())throw e;}}
- if(!text?.trim())throw Error('사진에서 글자를 읽지 못했습니다. 더 선명한 사진을 선택해 주세요.');
+ // Only a weak or empty first pass needs automatic fallback.
+ await attempt(alternate,precise?40000:60000);
+ if(precise&&!complete(text))await attempt(extra,90000);
+ if(!text.trim())throw Error(lastError?'제한 시간 내에 글자를 읽지 못했습니다. 다시 인식하거나 원본 문자를 입력해 주세요.':'사진에서 글자를 읽지 못했습니다. 더 선명한 사진을 선택해 주세요.');
  return text;
+}
+export async function recognizePurchasePhoto(photo,suppliers,setStatus=()=>{},options={}){
+ const progress=(status,p)=>setStatus('사진 인식 중… '+(Number.isFinite(p)?Math.round(p*100)+'%':''));
+ let prepared;
+ const image=()=>prepared||(prepared=prepareImage(photo,true));
+ const withImage=async(ms,fn)=>{const started=Date.now(),img=await image(),remaining=ms-(Date.now()-started);if(remaining<1000)throw Error('이미지 준비 시간 초과');return fn(img,remaining);};
+ return runReceiptOCRPasses({suppliers,precise:!!options.precise,initialText:options.precise?options.initialText:'',
+  setStatus,
+  primary:ms=>withImage(ms,(img,left)=>runPaddleOCR(img,(status,p)=>setStatus((status==='loading'?'무료 한글 인식 모델 준비':'영수증 글자 읽는 중')+' '+Math.round(p*100)+'%'),null,left)),
+  alternate:async ms=>{setStatus('다른 문자 인식 방식으로 확인합니다…');return withImage(ms,(img,left)=>runOCR(img,progress,'kor+eng','4',null,left));},
+  extra:async ms=>{
+   const started=Date.now();setStatus('정밀 인식: 표의 품목 칸을 구역별로 읽습니다…');
+   const cells=await prepareGridCells(photo);
+   if(ms-(Date.now()-started)<3000)return '';
+   if(cells.length)return runPaddleOCR(null,(status,p)=>setStatus('거래명세표 칸 인식 중… '+Math.round(p*100)+'%'),cells,ms-(Date.now()-started));
+   const regions=await statementRegions(photo),remaining=ms-(Date.now()-started);
+   if(remaining<3000)return '';
+   return runOCR(regions.length?regions:await image(),progress,'kor+eng','6',null,remaining);
+  }
+ });
 }
