@@ -1,5 +1,5 @@
-import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-05';
-import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=statement-grid-05';
+import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-06';
+import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=statement-grid-06';
 import {expenseItemSuggestions} from './bank-scan-categories.js?v=6';
 const $=id=>document.getElementById(id),el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const dialog=$('purchase-scan-dialog'),review=$('purchase-scan-review');
@@ -114,7 +114,7 @@ async function scanPhoto(precise=false){
  const original=$('purchase-scan-text').value;
  if(precise&&original&&!confirm('정밀 재인식은 현재 인식 결과를 다시 구분합니다. 수정한 품목은 다시 확인해 주세요. 계속할까요?'))return;
  lock(true);status(precise?'정밀 재인식 중…':'사진에서 한글과 숫자를 인식하고 있습니다…');
- try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-05');const text=await recognizePurchasePhoto(photo,context.parties,status,{precise,initialText:original});
+ try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-06');const text=await recognizePurchasePhoto(photo,context.parties,status,{precise,initialText:original});
   if(precise&&text===original){status('기존 인식 결과를 유지했습니다. 원본과 품목을 직접 확인해 주세요.');return;}
   $('purchase-scan-text').value=text;parse();
  }catch(e){status((e.message||'사진 인식 실패')+' · 원본 문자를 붙여넣거나 직접 입력할 수 있습니다.');}

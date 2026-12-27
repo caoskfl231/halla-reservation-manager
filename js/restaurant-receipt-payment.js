@@ -2,10 +2,17 @@
 // A paid receipt has no merchant payable. Only a later explicit linkage creates a fund entry.
 export const receiptPaymentLabels={unpaid:'미결제',card:'카드',cash:'현금',bank:'계좌이체'};
 export function receiptSettlement(parsed){
- const text=String(parsed.text||'').replace(/\s+/g,'');
- const reversed=/승인취소|매출취소|거래취소|취소전표|취소금액|환불금액/.test(text);
+ const lines=String(parsed.text||'').split(/\r?\n/);
+ const pos=lines.findIndex(l=>/\[\s*POS\s+\d+\s*\]/i.test(l));
+ const transaction=pos>=0?lines.slice(pos):lines;
+ // Return-policy text before a POS transaction is not a payment record.
+ const notPolicy=l=>!/(?:교환\s*\/\s*환불|교환\s*및\s*환불|카드\s*취소\s*시|환불.*(?:이내|가능|불가|소요)|취소.*(?:이내|소요))/.test(l);
+ const filtered=transaction.filter(notPolicy);
+ const text=filtered.join('\n').replace(/\s+/g,'');
+ const reversed=/승인취소|매출취소|거래취소|취소전표|취소금액|환불금액/.test(lines.filter(notPolicy).join('').replace(/\s+/g,''));
  const method=reversed?'unpaid':parsed.type==='card'?'card':parsed.type==='cash'?'cash':'unpaid';
- const cardKind=parsed.type==='card'?(/체크카드|체크승인|국민체크|신한체크|직불카드|직불승인|체크\/|체크결제/.test(text)?'debit':/신용카드|신용승인|신용매출전표/.test(text)?'credit':'unknown'):'';
+ const explicit=[...new Set(filtered.flatMap(l=>[...l.matchAll(/\(\s*(신용|체크|직불)\s*카드\s*\)/g)].map(m=>m[1]==='신용'?'credit':'debit')))];
+ const cardKind=parsed.type==='card'?(explicit.length===1?explicit[0]:explicit.length>1?'unknown':/체크카드|체크승인|국민체크|신한체크|직불카드|직불승인|체크\/|체크결제/.test(text)?'debit':/신용카드|신용승인|신용매출전표/.test(text)?'credit':'unknown'):'';
  return {method,cardKind};
 }
 export function receiptPaymentFields(method,amount,cardKind=''){
