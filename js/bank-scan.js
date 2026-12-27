@@ -1,6 +1,7 @@
+import {mappedAccount,routeCardRows} from './restaurant-card-mapping.js?v=1';
 import {cardApprovalKey,cardGroups,cardDuplicate,cardReceiptCandidates,cardCategory,cardBillWithdrawal} from './restaurant-card-import.js?v=1';
 import {paidUnlinked,receiptLinkable,linkPaidReceipt} from './restaurant-receipt-payment.js?v=1';
-import {won,today,el,fillAccountSelect,loadFunds,fundWrite} from './restaurant-fund-api.js?v=card-approval-01';
+import {won,today,el,fillAccountSelect,loadFunds,fundWrite} from './restaurant-fund-api.js?v=card-mapping-01';
 import {bankScanTypes as types,bankScanCategories as categories,codesForKind,bankScanMetadata,bankScanDescription,normalizedParty,summarizeBankRows,bankScanItem,bankScanMemo,expenseGroupChoices,expenseItemSuggestions,newScannedExpense,defaultExpenseItems} from './bank-scan-categories.js?v=6';
 import {hallaSupplier,isHallaSupplier,purchaseChoices,purchaseDue,purchasePayload,validatePurchaseBatch,purchaseGroupChoices,purchaseItemSuggestions,purchaseScanMetadata} from './restaurant-bank-purchase.js?v=3';
 const $=id=>document.getElementById(id);
@@ -64,7 +65,7 @@ async function enlarge(file){
   return await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('사진을 줄여 주세요.'))));
  }finally{URL.revokeObjectURL(url)}
 }
-let files=[],pasted='',urls=[],cardSheet=null;
+let files=[],pasted='',urls=[],cardSheet=null,cardMapControls=[],cardSkipped=new Set(),cardReview=false,reviewNotice='';
 const isSpreadsheet=file=>/\.(xlsx|xls|csv)$/i.test(file.name||'');
 const isPicture=file=>file.type.startsWith('image/')||/\.(png|jpe?g|webp|bmp|gif|heic|heif|tiff?)$/i.test(file.name||'');
 function readSpreadsheet(file){
@@ -98,7 +99,7 @@ function prepare(selected,text=''){
  if(busy||$('scan-first').hidden)return;
  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
  const preview=$('scan-preview');preview.replaceChildren();
- files=[];pasted='';cardSheet=null;$('scan-card-group-label').hidden=true;$('scan-card-group').replaceChildren();status.textContent='';
+ files=[];pasted='';cardSheet=null;cardMapControls=[];cardSkipped=new Set();cardReview=false;reviewNotice='';$('scan-card-mappings').hidden=true;$('scan-card-mappings').replaceChildren();$('scan-run').textContent='인식하기';status.textContent='';
  $('scan-file-label').textContent='＋ 파일 선택';
  const sheets=selected.filter(isSpreadsheet);
  if(sheets.length&&(selected.length!==1)){status.textContent='엑셀은 한 번에 파일 1개만 선택하고 사진과 따로 인식해 주세요.';return}
@@ -119,11 +120,61 @@ function prepare(selected,text=''){
  if(text)preview.append(el('pre',text));
  if(files.length||text)$('scan-file-label').textContent=sheets.length?'엑셀 1개 · 다시 선택':files.length?'사진 '+files.length+'장 · 다시 선택':'표 붙여넣기 완료 · 다시 선택';
 }
+// Explicit first-time mapping; the database persists it for every device.
+function showCardMappings(rows){
+ const panel=$('scan-card-mappings');panel.hidden=false;panel.replaceChildren();
+ panel.append(el('h3','카드 장부 연결'),el('small','처음 발견한 카드는 한 번만 연결하세요. 체크카드는 통장 출금으로 등록합니다. 같은 끝번호의 서로 다른 카드는 파일을 구분해 주세요.'));
+ cardMapControls=[];
+ for(const g of cardGroups(rows)){
+  if(!/^\d{4}$/.test(g.last4))continue;
+  const entry=(fundState.card_mappings||[]).find(m=>m.last4===g.last4);
+  const mapped=mappedAccount(g.last4,fundState.card_mappings,books);
+  const box=el('div','','scan-row'),title=el('strong','끝번호 '+g.last4+' · '+g.count+'건 · '+won(g.amount),'wide');
+  const select=el('select'),field=el('label','','wide');field.append(document.createTextNode('연결 장부'),select);
+  select.add(new Option('장부를 선택해 주세요',''));
+  for(const a of books.filter(a=>['card','bank'].includes(a.kind)))select.add(new Option(a.name+(a.kind==='card'?' · 신용카드':' · 체크카드(통장)'),String(a.id)));
+  select.add(new Option('새 신용카드 장부 만들기','new'));
+  select.add(new Option('이번에는 제외','skip'));
+  select.value=cardSkipped.has(g.last4)?'skip':mapped?String(mapped.id):'';
+  const name=el('input');name.maxLength=100;name.placeholder='예: 국민카드 '+g.last4;
+  const date=el('input');date.type='date';date.max=today();date.value=rows.filter(r=>r.cardLast4===g.last4&&r.date<=today()).map(r=>r.date).sort()[0]||today();
+  const balance=el('input');balance.type='number';balance.min='0';balance.step='1';balance.placeholder='기존 카드 미결제금 (없으면 0)';
+  const newFields=el('div','','wide');
+  for(const [hint,control] of [['새 장부 이름',name],['장부 시작일',date],['시작 미결제금(원)',balance]]){const l=el('label','','wide');l.append(document.createTextNode(hint),control);newFields.append(l)}
+  const refresh=()=>{newFields.hidden=select.value!=='new'};select.onchange=refresh;refresh();
+  box.append(title,field,newFields);panel.append(box);
+  if(mapped)box.append(el('small','등록된 연결 · '+mapped.name,'wide'));
+  else if(entry)box.append(el('small','기존 장부가 사용 중지되었거나 종류가 바뀌었습니다. 연결을 확인해 주세요.','wide'));
+  cardMapControls.push({g,entry,select,name,date,balance});
+ }
+ $('scan-run').textContent='연결 확인 · 거래 인식';
+}
+async function saveCardMappings(){
+ const mappings=[],skipped=new Set();
+ for(const c of cardMapControls){
+  const {g,entry,select,name,date,balance}=c;
+  if(!select.value){select.focus();throw Error('끝번호 '+g.last4+'의 장부를 선택하세요.')}
+  if(select.value==='skip'){skipped.add(g.last4);continue}
+  if(entry&&select.value===String(entry.account_id)&&mappedAccount(g.last4,[entry],books))continue;
+  const m={last4:g.last4,expected_account:entry?.account_id||null};
+  if(select.value==='new'){
+   if(!name.value.trim()||!date.value||date.value>today()||balance.value===''||!Number.isSafeInteger(Number(balance.value))||Number(balance.value)<0)throw Error('끝번호 '+g.last4+' 새 장부의 이름·시작일·시작 미결제금을 확인하세요.');
+   m.account_id=crypto.randomUUID();m.new_account={id:m.account_id,name:name.value.trim(),kind:'card',opening_date:date.value,opening_balance:-Number(balance.value)};
+  }else m.account_id=select.value;
+  mappings.push(m);
+ }
+ if(mappings.length){
+  if(!confirm('카드 끝번호 '+mappings.length+'개의 장부 연결을 저장하시겠습니까? 카드 사용내역은 다음 화면에서 확인 후 저장됩니다.'))throw Error('카드 연결을 저장하지 않았습니다.');
+  fundState=await fundWrite('card_map',{mappings});books=fundState.accounts.filter(a=>!a.archived);scanEntries=fundState.entries||[];scanCommit(fundState);
+  mountScanAccounts(books);
+ }
+ cardSkipped=skipped;
+}
+let scanCommit=()=>{};
 $('scan-run').onclick=async()=>{
  if(busy)return;
  const account=books.find(a=>a.id===$('scan-account').value);
- if(!account){status.textContent='위 장부 버튼을 눌러 거래를 가져올 장부를 선택하세요.';$('scan-account-choices').querySelector('button')?.focus();return}
- if(!files.length&&!pasted){status.textContent='파일을 선택하거나 거래내역을 붙여넣으세요.';return}
+ if(!files.length&&!pasted){status.textContent=account?'파일을 선택하거나 거래내역을 붙여넣으세요.':'통장 거래는 장부를 선택하세요. 카드 승인내역은 파일을 먼저 선택하세요.';return}
  lock(true);status.textContent='거래내역을 인식하고 있습니다…';
  try{
   let rows,sheetInfo;
@@ -132,19 +183,23 @@ $('scan-run').onclick=async()=>{
    const cardFile=rows.some(r=>r.source==='cardApproval');
    if(cardFile){
     if(rows.some(r=>r.source!=='cardApproval'))throw Error('통장 내역과 카드 승인내역은 파일을 구분해 주세요.');
-    if(account.kind!=='card')throw Error('카드 승인내역입니다. 신용카드 장부를 선택하세요. 체크카드는 통장 출금내역으로 먼저 등록하며, 여기서 중복 출금하지 않습니다.');
-    if(!cardSheet){
-     cardSheet=sheetInfo;
-     const select=$('scan-card-group');select.replaceChildren(new Option('끝번호 선택',''));
-     for(const g of cardGroups(rows))if(g.last4)select.add(new Option('끝번호 '+g.last4+' · '+g.count+'건 · '+won(g.amount),g.last4));
-     $('scan-card-group-label').hidden=false;
-     status.textContent='카드 끝번호별로 한 번씩 인식하세요. 선택한 장부가 해당 신용카드인지 확인해 주세요.';select.focus();return;
-    }
-    const last4=$('scan-card-group').value;
-    if(!last4)throw Error('승인내역의 카드 끝번호를 선택해 주세요.');
-    rows=rows.filter(r=>r.cardLast4===last4);
-   }else if(account.kind==='card')throw Error('통장 거래내역은 은행 또는 현금 장부에 입력해 주세요. 신용카드 장부에는 카드 승인내역 엑셀을 사용하세요.');
+    const first=!cardSheet;cardSheet=sheetInfo;
+    if(first){
+     fundState=await loadFunds();scanCommit(fundState);books=fundState.accounts.filter(a=>!a.archived);scanEntries=fundState.entries||[];
+     const routing=routeCardRows(rows,fundState.card_mappings,books);
+     if(routing.unmapped.length){showCardMappings(rows);status.textContent='새 카드 끝번호를 장부에 한 번만 연결해 주세요.';return}
+    }else if(!$('scan-card-mappings').hidden)await saveCardMappings();
+    const routing=routeCardRows(rows,fundState.card_mappings,books,cardSkipped);
+    if(routing.unmapped.length){showCardMappings(rows);throw Error('연결되지 않은 카드가 있습니다. 장부를 확인하세요.')}
+    rows=routing.ready;cardReview=true;
+    reviewNotice=[routing.debit.length?'체크카드 '+routing.debit.length+'건은 통장 거래로 등록':null,routing.invalid.length?'끝번호 불명확 '+routing.invalid.length+'건 제외':null,routing.excluded.length?'선택 제외 '+routing.excluded.length+'건':null].filter(Boolean).join(' · ');
+    if(!rows.length){showCardMappings(cardSheet.rows);throw Error(reviewNotice||'등록할 신용카드 승인내역이 없습니다.')}
+   }else{
+    if(!account)throw Error('통장 거래를 가져올 장부를 선택하세요.');
+    if(account.kind==='card')throw Error('통장 거래내역은 은행 또는 현금 장부에 입력해 주세요. 신용카드 장부에는 카드 승인내역 엑셀을 사용하세요.');
+   }
   }else{
+   if(!account)throw Error('거래를 가져올 장부를 선택하세요.');
    if(account.kind==='card')throw Error('신용카드 장부는 카드 승인내역 엑셀 파일을 선택해 주세요.');
    const prepared=[];
    for(const file of files)prepared.push(await enlarge(file));
@@ -154,10 +209,12 @@ $('scan-run').onclick=async()=>{
   list.replaceChildren();
   const warning=await loadChoices();
   rows.forEach(addRow);
-  $('scan-book').textContent=account.name;
+  $('scan-book').textContent=cardReview?'신용카드 자동 분류':account.name;
+  $('scan-manual').hidden=cardReview;
+  $('scan-card-info').hidden=!cardReview||!reviewNotice;$('scan-card-info').textContent=reviewNotice;
   stage(true);
   const notices=[rows.length+'건 인식 · 저장할 거래를 선택해 주세요.'];
-  if(rows[0]?.source==='cardApproval')notices.push('카드 끝번호 '+rows[0].cardLast4+' · 기존 증빙과 대조 후 선택');
+  if(cardReview){notices.push(new Set(rows.map(r=>r.cardLast4)).size+'개 카드 · 기존 증빙과 대조 후 선택');if(reviewNotice)notices.push(reviewNotice);}
   if(sheetInfo){
    const review=rows.filter(r=>!r.name||!r.kind||!r.amount||r.date>today()).length;
    if(review)notices.push(review+'건 정보 확인 필요');
@@ -171,7 +228,7 @@ $('scan-run').onclick=async()=>{
   status.textContent=notices.join(' · ');
  }catch(e){status.textContent=e.message}finally{lock(false);updateCount()}
 };
-$('scan-back').onclick=()=>{if(canClose()){list.replaceChildren();stage(false)}};
+$('scan-back').onclick=()=>{if(canClose()){list.replaceChildren();stage(false);if(cardSheet)showCardMappings(cardSheet.rows)}};
 // Date, amount and direction are a conservative duplicate warning, not proof.
 // A statement may contain two genuine equal-value transactions: never delete a stored entry.
 function reviewRows(){
@@ -522,10 +579,10 @@ function addRow(r){
 }
 function addCardRow(r){
  const row=el('article','','scan-row');
- const account=books.find(a=>a.id===$('scan-account').value);
+ const account=books.find(a=>String(a.id)===r.cardAccountId);
  const key=cardApprovalKey(r);
  const label=el('label','','scan-check wide'),check=el('input');check.type='checkbox';check.setAttribute('aria-label','카드 거래 선택');
- const title=el('span','');title.append(el('b',r.name),el('time',[r.date,r.time,'카드 끝번호 '+r.cardLast4].filter(Boolean).join(' · ')));
+ const title=el('span','');title.append(el('b',r.name),el('time',[r.date,r.time,'카드 끝번호 '+r.cardLast4,account?.name].filter(Boolean).join(' · ')));
  label.append(check,title,el('strong','카드사용 '+won(r.amount),'flow-out'));row.append(label);
  const note=el('small','','wide');row.append(note);
  let saved=false,excluded=false,manual=false;
@@ -569,7 +626,7 @@ function addCardRow(r){
   return scanEntries.some(e=>!e.cancelled_at&&e.account_id===account?.id&&e.date===r.date&&e.kind!=='in'&&Number(e.amount)===r.amount&&!String(e.memo||'').includes('[카드승인:'));
  }
  function ready(){
-  return !!(db&&key&&r.kind==='out'&&r.date<=today()&&r.date>=(account?.opening_date||'')&&mode.value&&!mode.selectedOptions[0]?.disabled&&
+  return !!(db&&account?.kind==='card'&&key&&r.kind==='out'&&r.date<=today()&&r.date>=(account?.opening_date||'')&&mode.value&&!mode.selectedOptions[0]?.disabled&&
    (mode.value.startsWith('link:')||group.value&&(mode.value!=='purchase'||supplier.value)));
  }
  row.review=()=>({date:r.date,kind:r.kind,amount:r.amount,name:r.name,cardApprovalKey:key,selected:check.checked,saved,excluded,confirmCategory:!manual,
@@ -581,7 +638,7 @@ function addCardRow(r){
  row.read=()=>{
   if(!check.checked||!row.review().ready)return;
   const matched=mode.value.startsWith('link:')?candidates[Number(mode.value.slice(5))]:null;
-  return {row,id:crypto.randomUUID(),date:r.date,kind:'out',amount:r.amount,name:r.name,code:'cardApproval',
+  return {row,id:crypto.randomUUID(),date:r.date,kind:'out',amount:r.amount,name:r.name,code:'cardApproval',accountId:r.cardAccountId,
    approval:{last4:r.cardLast4,reference:r.cardReference,date:r.date,amount:r.amount,name:r.name,industry:r.sourceCategory||'',time:r.time||''},
    mode:matched?'link':mode.value,ids:matched?.ids||[],group:group.value,item:item.value.trim(),supplierId:supplier.value,confirmCategory:!manual,cardApprovalKey:key};
  };
@@ -689,7 +746,7 @@ function mountScanAccounts(accounts){
 }
 export async function startScan(snapshot,commit,complete=()=>{}){
  if(dialog.open||busy)return;
- fundState=snapshot;
+ fundState=snapshot;scanCommit=commit;
  books=snapshot.accounts.filter(a=>!a.archived);
  scanEntries=snapshot.entries||[];
  mountScanAccounts(books);
@@ -699,7 +756,6 @@ export async function startScan(snapshot,commit,complete=()=>{}){
   let done=0,success=false;
   try{
    const account=$('scan-account').value,a=books.find(v=>v.id===account);
-   if(!a)throw Error('거래를 가져올 장부를 선택하세요.');
    const reviews=reviewRows();
    const rows=reviews.filter(r=>r.selected&&!r.saved&&!r.excluded).map(r=>r.row.read()).filter(Boolean);
    if(!rows.length)throw Error('등록할 거래에 체크하세요.');
@@ -708,16 +764,18 @@ export async function startScan(snapshot,commit,complete=()=>{}){
    scanEntries=current.entries||[];updateCount();
    const seen=[...(current.entries||[])];
    if(rows.some(r=>r.code==='cardApproval')){
-    if(a.kind!=='card'||rows.some(r=>r.code!=='cardApproval'))throw Error('신용카드 장부와 승인내역을 확인해 주세요.');
+    if(rows.some(r=>r.code!=='cardApproval'||String(mappedAccount(r.approval.last4,current.card_mappings,current.accounts)?.id)!==r.accountId))throw Error('카드 장부 연결이 변경되었습니다. 다시 인식해 주세요.');
     const fresh=await db.getTransactions();
     for(const r of rows)if(cardDuplicate({...r.approval,cardLast4:r.approval.last4,cardReference:r.approval.reference},seen,fresh))throw Error('이미 등록된 카드 승인내역입니다. 다시 인식해 주세요.');
-    if(!confirm(a.name+' · 카드 승인 '+rows.length+'건 '+won(rows.reduce((n,r)=>n+r.amount,0))+'\n기존 증빙은 연결하고 신규 거래만 매입·지출로 기록합니다.\n선택한 카드가 신용카드인지와 분류를 확인하셨습니까?')){status.textContent='저장하지 않았습니다.';return}
+    const totals=[...new Set(rows.map(r=>r.accountId))].map(id=>current.accounts.find(a=>String(a.id)===id)?.name+' '+won(rows.filter(r=>r.accountId===id).reduce((n,r)=>n+r.amount,0))).join(' / ');
+    if(!confirm(totals+' · 카드 승인 '+rows.length+'건 '+won(rows.reduce((n,r)=>n+r.amount,0))+'\n기존 증빙은 연결하고 신규 거래만 매입·지출로 기록합니다.\n선택한 카드가 신용카드인지와 분류를 확인하셨습니까?')){status.textContent='저장하지 않았습니다.';return}
     for(const r of rows){
-     current=await fundWrite('card_approval',{id:r.id,account_id:account,approval:r.approval,mode:r.mode,ids:r.ids,group:r.group,item:r.item,supplier_id:r.supplierId});
+     current=await fundWrite('card_approval_mapped',{id:r.id,account_id:r.accountId,approval:r.approval,mode:r.mode,ids:r.ids,group:r.group,item:r.item,supplier_id:r.supplierId});
      fundState=current;scanEntries=current.entries||[];r.row.done();done++;commit(current);
     }
     success=true;return;
    }
+   if(!a)throw Error('거래를 가져올 장부를 선택하세요.');
    for(const r of rows){
     if(duplicate(seen,r,account)){
      flowFilter='all';updateCount();

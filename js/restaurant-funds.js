@@ -2,7 +2,7 @@ import {isCardApprovalEntry} from './restaurant-card-import.js?v=1';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {requireLedgerSession,sessionIdentity} from './cloud-session.js?v=app-20261018-working-mobile-02';
-import {loadFunds,fundWrite,won,today,el,fillAccountSelect} from './restaurant-fund-api.js?v=card-approval-01';
+import {loadFunds,fundWrite,won,today,el,fillAccountSelect} from './restaurant-fund-api.js?v=card-mapping-01';
 const $=id=>document.getElementById(id);let state,editing=null,accountId=null,entryId=null,busy=false;
 const kinds={in:'입금',out:'출금·카드사용',transfer:'계좌이체·카드대금 납부',purchase:'매입대금 지불'};
 $('fund-from').value=today().slice(0,7)+'-01';$('fund-to').value=today();
@@ -568,7 +568,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=card-approval-01');
+  const {startScan}=await import('./bank-scan.js?v=card-mapping-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
