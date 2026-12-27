@@ -1,5 +1,5 @@
 import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=2';
-import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=statement-grid-06';
+import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=receipt-formats-01';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=online-purchase-01';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
 const active=s=>s.status!=='inactive'&&!s.archived;
@@ -17,7 +17,7 @@ const expenseRules=[
  ['차량유지비',/주유비|휘발유|경유|디젤|가솔린|주차비|주차료|세차비|세차요금|자동차정비|차량정비|엔진오일|타이어교체|하이패스|통행료/],
  ['수리비',/수리비|수리|수선|정비비|출장비|설치비|AS비용/i],
  ['세금',/원천세|지방세|재산세|납부세액/],
- ['소모품',/부탄가스|부탄캔|세제|주방세정제|락스|장갑|수세미|휴지|비닐|봉투|용기|종이컵|일회용|테이크아웃컵|빨대|키친타월|키친타올|행주|물티슈|소독제|종이타월|냅킨|위생모|마스크|고무장갑|알루미늄호일|쿠킹호일|포장재|포장지|지퍼백|랩필름|영수증용지|감열지|청소용품|쓰레기봉투/],
+ ['소모품',/부탄가스|부탄캔|세제|주방세정제|락스|장갑|수세미|휴지|비닐|봉투|용기|종이컵|일회용|테이크아웃컵|빨대|키친타월|키친타올|행주|물티슈|소독제|종이타월|냅킨|위생모|마스크|고무장갑|알루미늄호일|쿠킹호일|포장재|포장지|지퍼백|랩필름|영수증용지|감열지|청소용품|쓰레기봉투|종량(?:제|\)|일반)|다시백|국물팩|딱풀|분무기|핸드워시|주걱|휴지통|손수건|세면타월|세면타올|피죤|탈취제|신축봉|스탠드거울|자석풍경/],
  ['장비비',/장비렌탈|포스기|테이블오더|냉장고|냉동고|쇼케이스|제빙기|식기세척기|밥솥|전기밥솥|가스레인지|인덕션|주방기기|전자레인지|에어컨|환풍기|후드|식탁|테이블|의자|냄비|프라이팬|후라이팬|도마|주방칼|가위|집게|수저세트|스텐그릇|도자기그릇|맥주잔|소주잔|와인잔|커피잔|머그컵|맥주컵/]
 ];
 // Food modifiers must be interpreted before raw produce or beverage substrings.
@@ -92,6 +92,13 @@ export function parseEvidence(text,context){
  let rows=parsed.rows.map(r=>({...r,...classifyEvidenceItem(r.name,merchant,context.records,context.expenseGroups.map(g=>g.name))}));
  if(!rows.length)rows=simpleAmountRows(parsed,context);
  if(!rows.length){const suggested=aggregateEvidenceSuggestion(parsed,context);if(suggested)rows=[suggested]}
+ // Card-terminal slips often contain no item breakdown at all. Prepare a
+ // review-only total, not a fabricated item or an automatic expense category.
+ if(!rows.length&&parsed.type==='card'&&settlement.method==='card'&&merchant&&parsed.date&&parsed.approval&&parsed.total>0&&
+  !/상품명|품목명|품명|\[\s*POS\s+\d+\s*\]|총\s*구\s*매\s*액/.test(parsed.text)&&!/주\s*유\s*소|충\s*전\s*소/.test(merchant)){
+  const name=/일\s*반\s*의\s*약\s*품/.test(parsed.text)?'일반의약품 (세부 품목 미확인)':'증빙 합계 (품목 미확인)';
+  rows=[{name,kind:'',group:'',unit:'건',quantity:1,unitPrice:parsed.total,amount:parsed.total,review:true,amountOnly:true,reason:'품목 없는 카드전표 · 사업용 여부 및 매입·지출 구분 직접 확인'}];
+ }
  const warnings=rows.length&&parsed.rows.length===0?parsed.warnings.filter(w=>!w.startsWith('품목 상세가 없습니다.')).concat('일부 품목은 금액 또는 서비스 합계만 인식했습니다. 원본과 구분을 확인해 주세요.'):parsed.warnings;
  return {...parsed,warnings,receiptSettlement:settlement.method,receiptCardKind:settlement.cardKind,merchant,supplierId:supplier?String(supplier.id):'',rows};
 }

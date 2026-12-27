@@ -324,7 +324,7 @@ test('compact statement with shifted numeric cells and a missing total label rec
  const withPrior=compactTableText.replace('W168,000  전미수  W0  미수금  W168,000','W168,000  전미수  W20,000  미수금  W188,000');
  assert.equal(parseReceipt(withPrior,parties).total,168000);
 });
-test('quick recognition stops after usable results, fallback is bounded, precise retry preserves text',async()=>{
+test('quick recognition stops after complete results, incomplete statements retry, precise retry preserves text',async()=>{
  const {runReceiptOCRPasses}=require('../js/restaurant-purchase-ocr.js');
  const parties=[{id:'vendor',name:'(주)가상유통'}];let calls=[],clock=0;
  const primary=async ms=>{calls.push(['primary',ms]);return compactTableText};
@@ -333,7 +333,7 @@ test('quick recognition stops after usable results, fallback is bounded, precise
  assert.equal(await runReceiptOCRPasses({suppliers:parties,primary,alternate,extra,now:()=>clock}),compactTableText);
  assert.deepEqual(calls,[['primary',38000]]);
  calls=[];const partial='거래명세표\n상호 (주)가상유통\n거래일자 2026-12-26\n금일합계 168000';
- assert.equal(await runReceiptOCRPasses({suppliers:parties,primary:async()=>partial,alternate,extra,now:()=>clock}),partial);assert.equal(calls.length,0);
+ assert.equal(await runReceiptOCRPasses({suppliers:parties,primary:async()=>partial,alternate,extra,now:()=>clock}),partial);assert.deepEqual(calls,[['alternate',60000]]);
  calls=[];const failed=async ms=>{calls.push(['primary',ms]);clock+=ms;throw Error('timeout')};
  const result=await runReceiptOCRPasses({suppliers:parties,primary:failed,alternate:async ms=>{calls.push(['alternate',ms]);return compactTableText},extra,now:()=>clock});
  assert.equal(result,compactTableText);assert.deepEqual(calls,[['primary',38000],['alternate',22000]]);
