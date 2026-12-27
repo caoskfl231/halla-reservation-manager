@@ -1,4 +1,4 @@
-import {parseReceipt,receiptReadComplete,preferReceiptRead} from './restaurant-purchase-recognition.js?v=statement-grid-05';
+import {parseReceipt,receiptReadComplete,preferReceiptRead} from './restaurant-purchase-recognition.js?v=statement-grid-06';
 import {detectStatementRulings,statementRowBands,cleanStatementBand,statementBandCells} from './restaurant-statement-grid.js?v=1';
 // Find an isolated light sheet against a darker background. Fit all four paper edges
 // from interior boundary samples; use the original image whenever detection is uncertain.

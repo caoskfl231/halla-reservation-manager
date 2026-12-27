@@ -163,3 +163,19 @@ test('Chinese food spice names and bottled tea are classified without vendor-spe
  for(const name of ['즈란()*1K*10','쯔란 가루','촬료*차이나푸드*매운맛','찰료'])assert.equal(classifyEvidenceItem(name,'가상유통',[],gs).group,'식자재');
  assert.equal(classifyEvidenceItem('음료*빙홍차(와하하)*490ml*15','가상유통',[],gs).group,'음료');
 });
+
+test('POS return policy mentioning debit cards does not override the actual credit-card payment or duplicate VAT',()=>{
+ const c={...context(),today:'2026-12-27'};
+ const text='(주)가상생활_가상역점  매장:가상 주소\n체크카드취소시 최대7일소요\n[POS 0000000] 2026.12.26 10:38:15\n부탄가스 4개입 5,000 3 15,000\n[1000001]\n폭발방지부탄가스 4개입 5,000 1 5,000\n[1000002]\n과세합계 18,180\n부가세 1,820\n판매 합계 20,000\n카드/간편결제 20,000\nKB국민카드(신용카드)\n승인번호 00000001(0) 승인금액20,000 8';
+ const p=parseEvidence(text,c);
+ assert.equal(p.receiptSettlement,'card');assert.equal(p.receiptCardKind,'credit');
+ assert.deepEqual(evidenceTotals(p.rows),{purchase:0,expense:20000,unclassified:0,total:20000});
+ const rows=buildEvidenceDocument({...p,confirmed:true},c);
+ assert.deepEqual(rows.map(x=>[x.expenseGroup,x.amount,x.priorPaid,x.receiptCardKind]),[['소모품',15000,15000,'credit'],['소모품',5000,5000,'credit']]);
+ assert.ok(rows.every(x=>x.expensePayments.length===0));
+ const {receiptSettlement}=require('../js/restaurant-receipt-payment.js');
+ assert.equal(receiptSettlement({...p,text:'신용카드 승인취소\n'+text}).method,'unpaid');
+ assert.equal(receiptSettlement({...p,text:text.replace('(신용카드)','(체크카드)')}).cardKind,'debit');
+ const uncertain=parseEvidence(text.replace('승인금액20,000','승인금액19,000'),c);
+ assert.throws(()=>buildEvidenceDocument({...uncertain,confirmed:true},c),/합계|품목/);
+});

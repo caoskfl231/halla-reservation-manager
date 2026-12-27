@@ -1,5 +1,5 @@
-import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=1';
-import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=statement-grid-05';
+import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=2';
+import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=statement-grid-06';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=6';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
 const active=s=>s.status!=='inactive'&&!s.archived;
@@ -17,7 +17,7 @@ const expenseRules=[
  ['차량유지비',/주유비|휘발유|경유|디젤|가솔린|주차비|주차료|세차비|세차요금|자동차정비|차량정비|엔진오일|타이어교체|하이패스|통행료/],
  ['수리비',/수리비|수리|수선|정비비|출장비|설치비|AS비용/i],
  ['세금',/원천세|지방세|재산세|납부세액/],
- ['소모품',/세제|주방세정제|락스|장갑|수세미|휴지|비닐|봉투|용기|종이컵|일회용|테이크아웃컵|빨대|키친타월|키친타올|행주|물티슈|소독제|종이타월|냅킨|위생모|마스크|고무장갑|알루미늄호일|쿠킹호일|포장재|포장지|지퍼백|랩필름|영수증용지|감열지|청소용품|쓰레기봉투/],
+ ['소모품',/부탄가스|부탄캔|세제|주방세정제|락스|장갑|수세미|휴지|비닐|봉투|용기|종이컵|일회용|테이크아웃컵|빨대|키친타월|키친타올|행주|물티슈|소독제|종이타월|냅킨|위생모|마스크|고무장갑|알루미늄호일|쿠킹호일|포장재|포장지|지퍼백|랩필름|영수증용지|감열지|청소용품|쓰레기봉투/],
  ['장비비',/장비렌탈|포스기|테이블오더|냉장고|냉동고|쇼케이스|제빙기|식기세척기|밥솥|전기밥솥|가스레인지|인덕션|주방기기|전자레인지|에어컨|환풍기|후드|식탁|테이블|의자|냄비|프라이팬|후라이팬|도마|주방칼|가위|집게|수저세트|스텐그릇|도자기그릇|맥주잔|소주잔|와인잔|커피잔|머그컵|맥주컵/]
 ];
 // Food modifiers must be interpreted before raw produce or beverage substrings.

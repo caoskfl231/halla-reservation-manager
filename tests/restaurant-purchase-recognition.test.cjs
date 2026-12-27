@@ -341,3 +341,52 @@ test('quick recognition stops after usable results, fallback is bounded, precise
  assert.equal(await runReceiptOCRPasses({suppliers:parties,precise:true,initialText:partial,primary,alternate,extra,now:()=>clock}),partial);
  assert.deepEqual(calls,[['alternate',40000],['extra',90000]]);
 });
+
+// POS layout with fictional merchant/contact/loyalty/card identifiers.
+const headerlessPosText=`2
+3
+3-0417
+가
+24
+27
+"국민가게,가상생활"
+(주)가상생활_가상역점  매장:서울특별시 가상구 가상대로 280(가상동)
+대:가상대표000-00-00000
+본사:서울가상구가상로000
+소비자중심경영(CCM) _인증기업
+IS0 9001품질경영시스템인증기업
+교환/환불 14일(01월09일)이내,
+HIY  (전자)영수층,  결제카드지참후구입매장에서 가능
+포장/가격택 훼손시 교환/환불불가
+체크카드취소시 최대7일소요
+[POS 0000000]  2026.12.26 10:38:15
+--
+쓴부탄가스 4개입  5,000  3  15,000
+[1000001]
+폭발방지부탄가스 4개입  5,000  1  5,000
+[1000002]
+관세합계  18, 180
+부"가세  1,820
+2922  판매 '합계  20,000  -8698
+Y  카드/간편결제  20,000  H0
+KB국민카드(신용카드)  000000*******  n)
+승인번호 00000001(0)  승인금액20,000  8
+가상생활멤버십  0000000000
+적  립  대상결제금액:20,000
+적립포인트:20  가용포인트:341  9980
+2026.12.26 10:39:00오*경
+0  상품 및 기타 문의: 0000-0000
+멤버십 및가상생활관련 문의 :0000-0000
+0000000000000000`;
+test('headerless POS receipt reads price-first SKU rows and reconciles sale, card approval and VAT',()=>{
+ const {receiptReadComplete}=require('../js/restaurant-purchase-recognition.js');
+ const parties=[{id:'store',name:'(주)가상생활 가상역점'}],r=parseReceipt(headerlessPosText,parties);
+ assert.equal(r.supplierId,'store');assert.equal(r.supplierName,'(주)가상생활 가상역점');assert.equal(r.type,'card');assert.equal(r.date,'2026-12-26');
+ assert.equal(r.total,20000);assert.equal(r.supply,18180);assert.equal(r.vat,1820);assert.equal(r.approval,'00000001');
+ assert.deepEqual(r.rows.map(x=>[x.unit,x.quantity,x.unitPrice,x.amount,x.group]),[['팩',3,5000,15000,'소모품'],['팩',1,5000,5000,'소모품']]);
+ assert.equal(receiptReadComplete(headerlessPosText,parties),true);
+ assert.equal(parseReceipt(headerlessPosText.replace("승인금액20,000  8","승인금액19,000  8"),parties).total,null);
+ assert.equal(parseReceipt(headerlessPosText.replace("15,000\n[1000001]","14,000\n[1000001]"),parties).rows.length,0);
+ assert.equal(parseReceipt(headerlessPosText.replace("[1000002]",""),parties).rows.length,0);
+ assert.equal(parseReceipt(headerlessPosText.replace("2922  판매 '합계  20,000  -8698","").replace("Y  카드/간편결제  20,000  H0",""),parties).total,20000);
+});
