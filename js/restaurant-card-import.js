@@ -95,3 +95,17 @@ export function pendingReceiptLink(doc,snapshot,records){
  if(!doc.documentKey||!ids.every(id=>records.some(r=>String(r.id)===id&&r.receiptDocumentKey===doc.documentKey)))return null;
  return {id:row.pendingEntryId,account_id:row.cardAccountId,approval:row.pendingApproval,mode:'link',ids,group:'',item:'',supplier_id:''};
 }
+
+// Older manually entered receipts may have been stored under the generic
+// supplier '기타' rather than the merchant on the approval slip. Never
+// auto-create a second purchase for this ambiguous same-day/amount match.
+export function cardPossibleGenericReceipt(row,records=[]){
+ if(!cardApprovalKey(row))return false;
+ const groups=new Map();
+ for(const r of records){
+  if(!['purchase','expense'].includes(r.category)||r.date!==row.date||r.source==='butcher-sales'||r.cardApprovalKey||r.receiptFundEntryId)continue;
+  if(!['','기타','미분류','미확인'].includes(merchantKey(r.supplierName)))continue;
+  const k=r.receiptDocumentKey||'row:'+String(r.id);groups.set(k,(groups.get(k)||0)+Number(r.amount||0));
+ }
+ return [...groups.values()].some(n=>n===row.amount);
+}

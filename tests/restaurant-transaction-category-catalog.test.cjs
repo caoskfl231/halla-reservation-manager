@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {defaultExpenseGroups,defaultExpenseItems,expenseGroupChoices,expenseItemSuggestions,bankScanMetadata}=require('../js/bank-scan-categories.js');
 const {purchaseGroupChoices,purchaseItemSuggestions}=require('../js/restaurant-bank-purchase.js');
-const {cardCategory,merchantKey,pendingCardRows}=require('../js/restaurant-card-import.js');
+const {cardCategory,merchantKey,pendingCardRows,cardPossibleGenericReceipt}=require('../js/restaurant-card-import.js');
 const choices=expenseGroupChoices([],defaultExpenseItems,[]);
 const props={groups:choices,items:defaultExpenseItems};
 test('bank and card operating expense categories and detailed items are available',()=>{
@@ -54,7 +54,7 @@ test('online card form defaults to expense, allows changes to purchase and saves
  }
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)},createTextNode:s=>({textContent:s})};
  const ctx=vm.createContext({document,el:node,Option:function(text,value){this.text=text;this.value=value},crypto:{randomUUID:()=> 'fake-id'},
-  cardApprovalKey,cardReceiptCandidates,cardDuplicate,cardCategory,merchantKey,pendingCardRows,normalizedParty,purchaseGroupChoices,purchaseItemSuggestions,expenseItemSuggestions,hallaSupplier:'halla-butcher',won:n=>String(n),today:()=> '2026-12-27',choices,defaultExpenseItems});
+  cardApprovalKey,cardReceiptCandidates,cardDuplicate,cardCategory,merchantKey,pendingCardRows,cardPossibleGenericReceipt,normalizedParty,purchaseGroupChoices,purchaseItemSuggestions,expenseItemSuggestions,hallaSupplier:'halla-butcher',won:n=>String(n),today:()=> '2026-12-27',choices,defaultExpenseItems});
  const s=fs.readFileSync('js/bank-scan.js','utf8').replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function').replace(/import\.meta\.url/g,'"file:///bank-scan.js"');
  vm.runInContext(s,ctx);
  vm.runInContext("updateCount=()=>{};db={};books=[{id:'credit',kind:'card',opening_date:'2026-12-01',name:'테스트카드'}];expenseGroups=choices;items=defaultExpenseItems;addCardRow({name:'네이버파이낸셜(주)',sourceCategory:'전자상거래오픈마켓',cardAccountId:'credit',cardLast4:'0001',cardReference:'12345678',date:'2026-12-26',kind:'out',amount:1000})",ctx);

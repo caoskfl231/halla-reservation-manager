@@ -42,7 +42,7 @@ evidenceButton.onclick=async()=>{
     rows=await db.getTransactions();render();
     if(d.receiptSettlement==='card'&&d.receiptCardKind!=='debit'&&/^\d{4,20}$/.test(String(d.approval||'').trim())){
      try{
-      const [{loadFunds,fundWrite},{pendingReceiptLink}]=await Promise.all([import('./restaurant-fund-api.js?v=card-mapping-01'),import('./restaurant-card-import.js?v=pending-01')]);
+      const [{loadFunds,fundWrite},{pendingReceiptLink}]=await Promise.all([import('./restaurant-fund-api.js?v=card-mapping-01'),import('./restaurant-card-import.js?v=pending-02')]);
       const funds=await loadFunds(),link=pendingReceiptLink({...d,documentKey:additions[0]?.receiptDocumentKey},funds,rows);
       if(link){await fundWrite('card_approval_mapped',link);message+=' · 기존 미분류 카드 거래 연결 완료'}
      }catch{message+=' · 카드 자동 연결을 확인하지 못했습니다. 자금관리 미분류 카드에서 확인해 주세요.'}

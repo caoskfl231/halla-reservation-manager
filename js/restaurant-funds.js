@@ -1,4 +1,4 @@
-import {isCardApprovalEntry} from './restaurant-card-import.js?v=pending-01';
+import {isCardApprovalEntry} from './restaurant-card-import.js?v=pending-02';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {requireLedgerSession,sessionIdentity} from './cloud-session.js?v=app-20261018-working-mobile-02';
@@ -573,7 +573,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=pending-01');
+  const {startScan}=await import('./bank-scan.js?v=pending-02');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
@@ -583,7 +583,7 @@ $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
 $('card-pending-open').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=pending-01');
+  const {startScan}=await import('./bank-scan.js?v=pending-02');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 비용 분류 완료 · 카드 잔액 중복 반영 없음';$('scan-result').hidden=false;
