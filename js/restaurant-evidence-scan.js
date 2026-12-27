@@ -1,7 +1,7 @@
 import {purchaseItemSuggestions} from './restaurant-bank-purchase.js?v=category-catalog-01';
 import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=card-approval-01';
-import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=category-catalog-01';
-import {expenseItemSuggestions} from './bank-scan-categories.js?v=category-catalog-01';
+import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=online-purchase-01';
+import {expenseItemSuggestions} from './bank-scan-categories.js?v=online-purchase-01';
 const $=id=>document.getElementById(id),el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const dialog=$('purchase-scan-dialog'),review=$('purchase-scan-review');
 let context=null,rows=[],parsed=null,photo=null,url='',busy=false,saved=false;

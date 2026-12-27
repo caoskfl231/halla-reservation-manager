@@ -1,6 +1,6 @@
 import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=2';
 import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=statement-grid-06';
-import {defaultExpenseGroups} from './bank-scan-categories.js?v=category-catalog-01';
+import {defaultExpenseGroups} from './bank-scan-categories.js?v=online-purchase-01';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
 const active=s=>s.status!=='inactive'&&!s.archived;
 export const purchaseSuppliers=customers=>customers.filter(s=>active(s)&&String(s.id)!=='halla-butcher'&&!/^할라(?:축산|정육)/.test(key(s.name))&&(s.source==='restaurant-purchase-supplier'||/매입/.test(s.type||'')));

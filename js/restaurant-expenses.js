@@ -1,7 +1,7 @@
 import {receiptPaymentLabels,receiptPaymentFields,paidUnlinked} from './restaurant-receipt-payment.js?v=1';
 import {rpc} from './cloud-session.js?v=app-20261018-working-mobile-02';
 import {business} from './business-context.js';
-import {defaultExpenseGroups} from './bank-scan-categories.js?v=category-catalog-01';
+import {defaultExpenseGroups} from './bank-scan-categories.js?v=online-purchase-01';
 const $=id=>document.getElementById(id),money=n=>Number(n||0).toLocaleString('ko-KR')+'원';
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 let db,records=[],editing=null,busy=false;
