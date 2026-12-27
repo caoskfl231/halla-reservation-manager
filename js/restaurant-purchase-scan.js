@@ -1,4 +1,4 @@
-import {groups,won,parseReceipt,inferGroup,documentTypes,validatePurchaseDocument,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-04';
+import {groups,won,parseReceipt,inferGroup,documentTypes,validatePurchaseDocument,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-05';
 const $=id=>document.getElementById(id),node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 let busy=false,photo=null,url='',context=null,parsed=null,rows=[],saved=false;
 const ids=['purchase-scan-file','purchase-scan-run','purchase-scan-parse','purchase-scan-close','purchase-scan-save','purchase-scan-fields'];
@@ -23,6 +23,7 @@ function refresh(){
  summary.textContent=(supplier?.name||'매입처 선택 필요')+' · '+rows.length+'개 품목 · '+(d.total>0?won(d.total):'합계 확인 필요');
  $('purchase-scan-save').disabled=busy||saved||review.hidden;
  $('purchase-scan-run').disabled=busy||!photo;
+ const precise=$('purchase-scan-precise');if(precise){precise.hidden=!photo;precise.disabled=busy||!photo;}
  $('purchase-scan-parse').disabled=busy||!$('purchase-scan-text').value.trim();
  $('purchase-scan-add-row').disabled=busy||rows.length>=100;
 }
@@ -93,12 +94,19 @@ $('purchase-scan-file').onchange=()=>{
  release();photo=f;url=URL.createObjectURL(f);const img=node('img');img.src=url;img.alt='선택한 거래 증빙 사진';$('purchase-scan-preview').replaceChildren(img);
  parsed=null;rows=[];$('purchase-scan-review').hidden=true;$('purchase-scan-text').value='';renderRows();refresh();status('사진 인식하기를 눌러 주세요.');
 };
-$('purchase-scan-run').onclick=async()=>{
- if(busy||!photo)return;lock(true);status('사진에서 한글과 숫자를 인식하고 있습니다…');
- try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-04');$('purchase-scan-text').value=await recognizePurchasePhoto(photo,context.suppliers,status);parse();}
- catch(e){status(e.message+' · 원본 문자를 붙여넣어 다시 구분할 수도 있습니다.');}
- finally{lock(false);}
-};
+async function scanPhoto(precise=false){
+ if(busy||!photo)return;
+ const original=$('purchase-scan-text').value;
+ if(precise&&original&&!confirm('정밀 재인식은 현재 인식 결과를 다시 구분합니다. 수정한 품목은 다시 확인해 주세요. 계속할까요?'))return;
+ lock(true);status(precise?'정밀 재인식 중…':'사진에서 한글과 숫자를 인식하고 있습니다…');
+ try{const {recognizePurchasePhoto}=await import('./restaurant-purchase-ocr.js?v=statement-grid-05');const text=await recognizePurchasePhoto(photo,context.suppliers,status,{precise,initialText:original});
+  if(precise&&text===original){status('기존 인식 결과를 유지했습니다. 원본과 품목을 직접 확인해 주세요.');return;}
+  $('purchase-scan-text').value=text;parse();
+ }catch(e){status((e.message||'사진 인식 실패')+' · 원본 문자를 붙여넣거나 직접 입력할 수 있습니다.');}
+ finally{lock(false)}
+}
+$('purchase-scan-run').onclick=()=>scanPhoto(false);
+if($('purchase-scan-precise'))$('purchase-scan-precise').onclick=()=>scanPhoto(true);
 $('purchase-scan-parse').onclick=()=>{if(!busy)parse()};
 $('purchase-scan-text').oninput=refresh;
 for(const id of ['purchase-scan-supplier','purchase-scan-type','purchase-scan-date','purchase-scan-total','purchase-scan-reference','purchase-scan-memo'])$(id).oninput=changed;

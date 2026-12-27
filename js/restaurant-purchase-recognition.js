@@ -26,7 +26,7 @@ export function inferGroup(name){
  if(/돼지|한우|한돈|소고기|쇠고기|삼겹|목살|갈비|등심|육회|닭고기|오리|정육/.test(s))return '정육';
  if(/상추|깻잎|미나리|양파|대파|고추|배추|양배추|감자(?!전분)|마늘|버섯|오이|봄동|당근|무우|부추|청경채|콩나물/.test(s))return '야채';
  if(/세제|장갑|수세미|휴지|비닐|봉투|용기|종이컵|랩|소독|키친타월|행주|물티슈/.test(s))return '소모품';
- if(/쌀|계란|달걀|두부|면|전분|고추장|된장|간장|소금|설탕|식초|식용유|양념|후추|참기름|소스|다시다|미림|물엿|와사비|겨자|김치|절임|밀가루|어묵|오뎅|두부|냉동식품|떡|햄|소시지/.test(s))return '식자재';
+ if(/쌀|계란|달걀|두부|면|전분|고추장|된장|간장|소금|설탕|식초|식용유|양념|후추|참기름|소스|다시다|미림|물엿|와사비|겨자|즈란|쯔란|촬료|찰료|김치|절임|밀가루|어묵|오뎅|두부|냉동식품|떡|햄|소시지/.test(s))return '식자재';
  return '기타';
 }
 const findDate=lines=>{
@@ -76,6 +76,11 @@ function statementMerchant(lines){
   const m=l.match(/(?:^|\s)상\s*호(?:명)?\s*[:：]?\s*(.*)$/)||l.match(/(?:^|\s)(?:공\s*급\s*자(?:명)?|매\s*입\s*처|거\s*래\s*처(?:명)?)\s*[:：]?\s*(.*)$/);
   if(!m||/공\s*급\s*받\s*는\s*자\s*[:：]?\s*$/.test(l.slice(0,m.index)))continue;
   let value=clean(m[1]);if(!value&&/^\s*\S/.test(head[i+1]||''))value=clean(head[i+1]);
+  // The supplier name and a Latin-script representative can be merged by
+  // page OCR. Only trim that person field when the corporate name is
+  // independently repeated as an account-holder label on the same document.
+  const corporate=value.match(/^((?:\(주\)|주식회사)\s*[가-힣][가-힣0-9·& -]*?)\s+[A-Z]+(?:\s+[A-Z]+)+$/);
+  if(corporate&&lines.some(l=>{const h=l.match(/예\s*금\s*주\s*[:：]?\s*((?:\(주\)|주식회사)\s*[가-힣][가-힣0-9·& -]*)\s*$/);return h&&supplierKey(h[1])===supplierKey(corporate[1]);}))value=corporate[1];
   if(valid(value))candidates.push(value);
  }
  const unique=[...new Map(candidates.map(n=>[supplierKey(n),n])).values()];
@@ -293,6 +298,56 @@ function readFragmentedStatementRows(lines,total){
  if(!qtySummary||Number(qtySummary[1])!==quantity||Number(qtySummary[2])!==quantity)return [];
  return rows;
 }
+// A common compact statement has one unit column instead of separate
+// BOX/EA columns. Its footer may lose the word "합계", but the currency
+// amount BEFORE the preceding receivable and final receivable remains.
+function compactStatementFooter(lines){
+ const found=lines.flatMap((l,i)=>{
+  const m=l.match(/^\s*(?:합\s*계\s*)?[W₩￦]\s*([\d,]+)\s+전\s*미\s*수\s*[W₩￦]\s*([\d,]+)\s+미\s*수\s*금\s*[W₩￦]\s*([\d,]+)\s*$/i);
+  if(!m)return [];
+  const [total,prior,balance]=m.slice(1).map(digits);
+  return total>0&&[total,prior,balance].every(validMoney)&&total+prior===balance?[{i,total}]:[];
+ });
+ return found.length===1?found[0]:null;
+}
+function readCompactStatementRows(lines,total,footer){
+ if(!validMoney(total)||total<=0||!footer)return [];
+ // Require the explicit five-column header and end of the printed rows.
+ const header=lines.findIndex(l=>/단\s*위.*수\s*량.*단\s*가.*금\s*액/.test(l));
+ if(header<0)return [];
+ const near=lines.slice(Math.max(0,header-2),header+3).join(' ');
+ if(!/품\s*목\s*\(?규\s*격|품\s*명/.test(near))return [];
+ const end=lines.findIndex((l,i)=>i>header&&i<footer.i&&/이\s*하\s*여\s*백/.test(l));
+ if(end<0)return [];
+ const section=lines.slice(header+1,end),products=[],money=[];
+ for(let i=0;i<section.length;i++){
+  const line=section[i].trim();
+  for(const m of line.matchAll(/(?:^|\s)([0-9]{1,3}(?:,[0-9]{3})+)\s*원?(?=\s|$)/g))money.push({i,value:digits(m[1])});
+  const item=line.match(/^(\d{1,2})[.)]?\s*(?=[가-힣A-Za-z(])(.+)$/);
+  if(!item)continue;
+  if(Number(item[1])!==products.length+1)return [];
+  // A visible unit, when present, may be immediately before the numeric cells.
+  let name=item[2].replace(/(?:\s+\d+(?:,\d{3})*(?:[.]\d+)?\s*원?)+$/,'').trim();
+  let unit='';const u=name.match(/\s+(BOX|EA|개|봉|병|통|팩|박스|kg|g|L|ml)$/i);
+  if(u){unit=/^BOX$/i.test(u[1])?'박스':/^EA$/i.test(u[1])?'개':u[1];name=name.slice(0,u.index).trim();}
+  name=name.replace(/(\d+)m[|I](?=\*|\s|$)/g,'$1ml');
+  if(!isProductName(name)||(name.match(/[가-힣]/g)||[]).length<2||name.length>100)return [];
+  products.push({i,name,unit});
+ }
+ if(products.length<2||products.length>60||money.length!==products.length*2)return [];
+ const rows=[];
+ for(let i=0;i<products.length;i++){
+  const p=products[i],a=money[i*2],b=money[i*2+1];
+  if([a,b].some(v=>!validMoney(v.value)||v.value<=0||Math.abs(v.i-p.i)>4))return [];
+  const amount=Math.max(a.value,b.value),unitPrice=Math.min(a.value,b.value),quantity=amount/unitPrice;
+  if(!Number.isSafeInteger(quantity)||quantity<1||quantity>10000)return [];
+  // Non-unit quantities must also be visible as standalone cells near
+  // the paired prices, not merely embedded in the product's package size.
+  if(quantity!==1&&!section.slice(Math.max(0,Math.min(a.i,b.i)-1),Math.max(a.i,b.i,p.i)+2).some(l=>new RegExp('(?:^|\\s)'+quantity+'(?=\\s|$)').test(l)))return [];
+  rows.push({name:p.name,group:inferGroup(p.name),unit:p.unit||'개',quantity,unitPrice,amount,review:false,inferredQuantity:true,fragmentedRecovery:true,unitUnrecognized:!p.unit});
+ }
+ return rows.reduce((n,r)=>n+r.amount,0)===total?rows:[];
+}
 function readRows(lines){
  const start=gridHeader(lines);if(start>=0)return readGridRows(lines,start);
  let rows=[],reading=false,priceFirst=false,pendingName="";
@@ -391,8 +446,16 @@ export function parseReceipt(text,suppliers=[]){
  const totalPatterns=[/합\s*계\s*금\s*액\s*[:：]?/,/총\s*(?:합\s*계|금\s*액|액)\s*[:：]?/,/^\s*합\s*계\s*[:：]?/,/청\s*구\s*금\s*액\s*[:：]?/];
  let readItems=readRows(lines);
  let total=statement?statementAmount(lines,readItems):amounts(lines,[...cardPatterns,...totalPatterns]);
- if(statement&&total>0&&(!readItems.length||!readItems.every(reliableRow)||readItems.reduce((n,r)=>n+r.amount,0)!==total)){
-  const recovered=readFragmentedStatementRows(lines,total);if(recovered.length)readItems=recovered;
+ if(statement){
+  const footer=compactStatementFooter(lines);
+  if(footer&&(total===footer.total||total===null&&!lines.some(l=>currentLabel.test(l)))){
+   const recovered=readCompactStatementRows(lines,footer.total,footer);
+   if(recovered.length&&(!readItems.length||!readItems.every(reliableRow)||readItems.reduce((n,r)=>n+r.amount,0)!==footer.total)){readItems=recovered;total=footer.total;}
+   else if(readItems.length&&readItems.every(reliableRow)&&readItems.reduce((n,r)=>n+r.amount,0)===footer.total)total=footer.total;
+  }
+  if(total>0&&(!readItems.length||!readItems.every(reliableRow)||readItems.reduce((n,r)=>n+r.amount,0)!==total)){
+   const recovered=readFragmentedStatementRows(lines,total);if(recovered.length)readItems=recovered;
+  }
  }
  if(total===null&&!statement&&supply!==null&&vat!==null)total=supply+vat;
  const supplier=supplierFrom(lines,suppliers,statement),date=findDate(lines);
@@ -411,6 +474,7 @@ export function parseReceipt(text,suppliers=[]){
  if(!rows.length)warnings.push('품목 상세가 없습니다. 직접 입력하거나 합계만 등록할 수 있습니다.');
  if(rows.some(r=>r.fuelDetail))warnings.push('주유비로 분류했습니다. 주유량·단가와 결제총액을 원본에서 확인해 주세요.');
  if(rows.some(r=>r.fragmentedRecovery)||/인식 확인: 표의 분리된 행을 재구성/.test(joined))warnings.push('표의 줄 순서가 섞여 품명과 금액을 재구성했습니다. 품목별 수량·단가·금액을 원본과 비교해 주세요.');
+ if(rows.some(r=>r.unitUnrecognized)||/인식 확인: 단위 미인식/.test(joined))warnings.push('단위가 읽히지 않은 품목은 개로 임시 표시했습니다. 박스·봉·개 등 원본 단위를 확인해 주세요.');
  if(rows.some(r=>r.inferredQuantity))warnings.push('수량이 흐릿한 품목은 금액 ÷ 단가로 계산했습니다. 영수증 원본과 수량을 확인해 주세요.');
  if(/인식 확인: 일부 단가를 금액 ÷ 수량으로 계산/.test(joined))warnings.push('일부 단가를 금액 ÷ 수량으로 계산했습니다. 원본의 단가와 비교해 주세요.');
  if(rows.some(r=>r.missingItemName))warnings.push('일부 품목에서 규격만 읽혀 품명이 비어 있습니다. 원본의 품명을 입력해 주세요.');
@@ -453,7 +517,7 @@ export function combineStatementReads(primary,secondary,suppliers=[]){
  // Retain observed data only. A cropped statement can contain fewer rows
  // than the original document, so never synthesize a total from its rows.
  const reference=a.approval||b.approval;
- return ['거래명세표',merchant?'상호 '+merchant:'','거래일자 '+a.date,reference?'문서번호 '+reference:'','품명 단위 수량 단가 금액',...rows.map(r=>r.name+' '+r.unit+' '+r.quantity+' '+r.unitPrice+' '+r.amount),total!==null?'금일합계 '+total:'',rows.some(r=>r.inferredUnitPrice)?'인식 확인: 일부 단가를 금액 ÷ 수량으로 계산':'',rows.some(r=>r.fragmentedRecovery)?'인식 확인: 표의 분리된 행을 재구성':''].filter(Boolean).join('\n');
+ return ['거래명세표',merchant?'상호 '+merchant:'','거래일자 '+a.date,reference?'문서번호 '+reference:'','품명 단위 수량 단가 금액',...rows.map(r=>r.name+' '+r.unit+' '+r.quantity+' '+r.unitPrice+' '+r.amount),total!==null?'금일합계 '+total:'',rows.some(r=>r.inferredUnitPrice)?'인식 확인: 일부 단가를 금액 ÷ 수량으로 계산':'',rows.some(r=>r.fragmentedRecovery)?'인식 확인: 표의 분리된 행을 재구성':'',rows.some(r=>r.unitUnrecognized)?'인식 확인: 단위 미인식':''].filter(Boolean).join('\n');
 }
 
 // Prefer a read that improves actual product recognition, without losing
@@ -461,7 +525,7 @@ export function combineStatementReads(primary,secondary,suppliers=[]){
 // but contradictory statement read.
 export function receiptReadQuality(text,suppliers=[]){
  const r=parseReceipt(text,suppliers),sum=r.rows.reduce((n,x)=>n+x.amount,0),good=r.rows.filter(reliableRow).length;
- return (r.type!=='unknown'?3:0)+(r.date?3:0)+(r.supplierName?2:0)+(r.total>0?2:0)+(r.rows.length?2:0)+Math.min(8,good)*2+(good&&good===r.rows.length&&sum===r.total?5:0)+(r.supply!==null&&r.vat!==null&&r.supply+r.vat===r.total?3:0);
+ return (r.type!=='unknown'?3:0)+(r.date?3:0)+(r.supplierName?2:0)+(r.total>0?2:0)+(r.rows.length?2:0)+Math.min(8,good)*2+(good&&good===r.rows.length&&sum===r.total?5:0)+(good&&!r.rows.some(x=>x.fragmentedRecovery)&&!r.warnings.some(w=>w.includes('줄 순서가 섞여'))?2:0)+(r.supply!==null&&r.vat!==null&&r.supply+r.vat===r.total?3:0);
 }
 export function receiptReadComplete(text,suppliers=[]){
  const r=parseReceipt(text,suppliers);

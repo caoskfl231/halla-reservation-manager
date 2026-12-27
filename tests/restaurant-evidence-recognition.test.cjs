@@ -157,3 +157,9 @@ test('interleaved statement format classifies purchased goods and excludes previ
  const saved=buildEvidenceDocument({...p,confirmed:true},c);
  assert.deepEqual(saved.map(r=>r.amount),[4000,3000]);assert.ok(saved.every(r=>r.payment===0));
 });
+
+test('Chinese food spice names and bottled tea are classified without vendor-specific assumptions',()=>{
+ const c=context(),gs=c.expenseGroups.map(g=>g.name);
+ for(const name of ['즈란()*1K*10','쯔란 가루','촬료*차이나푸드*매운맛','찰료'])assert.equal(classifyEvidenceItem(name,'가상유통',[],gs).group,'식자재');
+ assert.equal(classifyEvidenceItem('음료*빙홍차(와하하)*490ml*15','가상유통',[],gs).group,'음료');
+});

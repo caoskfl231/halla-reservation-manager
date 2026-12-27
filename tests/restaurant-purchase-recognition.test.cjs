@@ -271,3 +271,73 @@ test('interleaved statement columns recover the four products only with printed 
  assert.deepEqual(merged.rows.map(r=>r.amount),[6600,6000,5000,7200]);
  assert.ok(merged.warnings.some(w=>w.includes('줄 순서가 섞여')));
 });
+
+// OCR text layout reproduced using fictional supplier/account/contact details.
+const compactTableText=`담당자: SAMPLE 은행 000-000000-00000(주)가상유통,은행 000-000000-00-000 주(가상유동)  (1/1)
+부가세 포함  (공급받는자보관용)
+TEL: 000-000-0000 FAX: 000-000-0000
+거래명 세표  인수자
+일자  2026년 12월 26일 토 0155-03
+000-00-00000
+흙  000-00-0000
+기
+공  가상대표
+상호  (주)가상유통  SAMPLE NAME  TEST  상호  할라 정육식당
+서울 가상구 가상로 000,2층00호
+경기도 가상시 가상로000,1층(가상  U  주소
+주소  p00-0000-0000
+자  업태숙박 및음식점업  한식 일반 음식점업
+업태  도·소매  식자재·식육판매
+단위  수  량  단 가  금  액  세  액
+품 목 (규격)
+25,000  25,000
+1
+01  (혜혜)냉면육수*310m|*30봉  44,000  44,000
+02  연길냉면*메밀(10인분)*2K*10봉  12,000
+1  12,000
+03  음료*빙홍차(와하하)*490m|*15  13,000
+1  13,000
+04 즈란()*1K*10(신농부)-C①  60,000
+50  1,200
+05진뤄왕*소시지*95g*50  14,000  14,000
+06촬료*차이나푸드*매운맛*900g*4봉-B⑥
+====이하여백
+***단가 고지없이 변동 될수 있습니다.***
+W168,000  전미수  W0  미수금  W168,000
+은행 000-000000-00000 예금주:(주)가상유통
+은행 000-000000-00-000 예금주:(추)가상유통`;
+test('compact statement with shifted numeric cells and a missing total label reconstructs all six rows',()=>{
+ const {receiptReadComplete}=require('../js/restaurant-purchase-recognition.js');const parties=[{id:'vendor',name:'(주)가상유통'}];
+ const r=parseReceipt(compactTableText,parties);
+ assert.equal(r.supplierId,'vendor');assert.equal(r.date,'2026-12-26');assert.equal(r.total,168000);
+ assert.deepEqual(r.rows.map(x=>[x.quantity,x.unitPrice,x.amount,x.group]),[[1,25000,25000,'식자재'],[1,44000,44000,'식자재'],[1,12000,12000,'음료'],[1,13000,13000,'식자재'],[50,1200,60000,'식자재'],[1,14000,14000,'식자재']]);
+ assert.ok(r.rows.every(x=>x.fragmentedRecovery&&x.unitUnrecognized));assert.ok(r.warnings.some(w=>w.includes('원본 단위')));
+ assert.equal(receiptReadComplete(compactTableText,parties),true);
+ for(const damaged of [
+  compactTableText.replace('W168,000  전미수  W0  미수금  W168,000','전미수  W0  미수금  W168,000'),
+  compactTableText.replace('W168,000  전미수  W0  미수금  W168,000','W168,000  전미수  W30,000  미수금  W168,000'),
+  compactTableText.replace('W168,000  전미수  W0  미수금  W168,000','W167,000  전미수  W0  미수금  W167,000'),
+  compactTableText.replace('50  1,200','5  1,200'),
+  compactTableText.replace('05진뤄왕','07진뤄왕'),
+  compactTableText.replace('====이하여백',''),
+ ])assert.ok(!parseReceipt(damaged,parties).rows.some(x=>x.fragmentedRecovery));
+ const withPrior=compactTableText.replace('W168,000  전미수  W0  미수금  W168,000','W168,000  전미수  W20,000  미수금  W188,000');
+ assert.equal(parseReceipt(withPrior,parties).total,168000);
+});
+test('quick recognition stops after usable results, fallback is bounded, precise retry preserves text',async()=>{
+ const {runReceiptOCRPasses}=require('../js/restaurant-purchase-ocr.js');
+ const parties=[{id:'vendor',name:'(주)가상유통'}];let calls=[],clock=0;
+ const primary=async ms=>{calls.push(['primary',ms]);return compactTableText};
+ const alternate=async ms=>{calls.push(['alternate',ms]);return ''};
+ const extra=async ms=>{calls.push(['extra',ms]);return ''};
+ assert.equal(await runReceiptOCRPasses({suppliers:parties,primary,alternate,extra,now:()=>clock}),compactTableText);
+ assert.deepEqual(calls,[['primary',38000]]);
+ calls=[];const partial='거래명세표\n상호 (주)가상유통\n거래일자 2026-12-26\n금일합계 168000';
+ assert.equal(await runReceiptOCRPasses({suppliers:parties,primary:async()=>partial,alternate,extra,now:()=>clock}),partial);assert.equal(calls.length,0);
+ calls=[];const failed=async ms=>{calls.push(['primary',ms]);clock+=ms;throw Error('timeout')};
+ const result=await runReceiptOCRPasses({suppliers:parties,primary:failed,alternate:async ms=>{calls.push(['alternate',ms]);return compactTableText},extra,now:()=>clock});
+ assert.equal(result,compactTableText);assert.deepEqual(calls,[['primary',38000],['alternate',22000]]);
+ calls=[];clock=0;
+ assert.equal(await runReceiptOCRPasses({suppliers:parties,precise:true,initialText:partial,primary,alternate,extra,now:()=>clock}),partial);
+ assert.deepEqual(calls,[['alternate',40000],['extra',90000]]);
+});
