@@ -69,7 +69,8 @@ function render(){
    top.append(el('strong',r.itemName||'—'),el('strong',money(r.amount)));row.append(top);
    row.append(el('small',groupOf(r)+' · '+Number(r.quantity||0).toLocaleString('ko-KR')+' '+(r.unit||'')+' × '+money(r.unitPrice)));
    const bottom=el('div','','line');bottom.append(el('small','지불 '+(funds?money(paid(r)):'—')),el('small','미지급 '+(funds?money(due(r)):'—')));row.append(bottom);
-   if(manual(r)){const linked=Boolean(funds&&paidFor(funds,r.id)>0);const b=el('button',linked?'자금관리에서 지불 취소 후 수정':'수정·지불','manual-edit');b.type='button';b.disabled=!funds||linked;b.onclick=()=>openPurchase(r);row.append(b)}
+   if(r.receiptFundEntryId)row.append(el('small','카드 승인내역 연결 완료'));
+   if(manual(r)){const linked=Boolean(r.receiptFundEntryId||funds&&paidFor(funds,r.id)>0);const b=el('button',linked?'자금관리에서 지불 취소 후 수정':'수정·지불','manual-edit');b.type='button';b.disabled=!funds||linked;b.onclick=()=>openPurchase(r);row.append(b)}
    wrap.append(row);
   }
   details.append(wrap);$('rows').append(details);
@@ -78,13 +79,16 @@ function render(){
  const history=$('purchase-receipts');history.replaceChildren();
  if(funds){
  const accounts=new Map(funds.accounts.map(a=>[a.id,a]));
- const receipts=funds.entries.filter(e=>!e.cancelled_at&&(selected.linked?['butcher','butcher-payment'].includes(e.linked_source):e.linked_source==='supplier-payment'&&String(e.supplier_id)===selected.id)&&e.date>=$('from').value&&e.date<=$('to').value);
+ const cardAmounts=new Map();
+ for(const r of selected.rows)if(r.receiptFundEntryId)cardAmounts.set(String(r.receiptFundEntryId),(cardAmounts.get(String(r.receiptFundEntryId))||0)+Number(r.payment||0));
+ const receipts=funds.entries.filter(e=>!e.cancelled_at&&(selected.linked?['butcher','butcher-payment'].includes(e.linked_source):(e.linked_source==='supplier-payment'&&String(e.supplier_id)===selected.id||cardAmounts.has(String(e.id))))&&e.date>=$('from').value&&e.date<=$('to').value);
  for(const e of receipts){
   const row=el('article','','fund-row');
   const account=accounts.get(e.account_id)?.name||'결제수단 확인 필요';
-  const name=el('div',account+' · '+(e.payment_method==='card'?'카드결제':e.payment_method==='cash'?'현금지불':'통장지불'));
+  const cardLinked=cardAmounts.has(String(e.id));
+  const name=el('div',account+' · '+(cardLinked||e.payment_method==='card'?'카드결제':e.payment_method==='cash'?'현금지불':'통장지불'));
   name.append(el('small',(selected.linked?'정육점 '+(e.butcher_account||'수금'):'자금관리에서 연결한 매입처 지불')+(e.memo?' · '+e.memo:'')));
-  const amount=el('strong',money(e.amount));
+  const amount=el('strong',money(cardLinked?cardAmounts.get(String(e.id)):e.amount));
   if(Number(e.discount_amount))amount.append(el('small','할인 '+money(e.discount_amount)));
   row.append(el('time',e.date),name,amount);history.append(row);
  }
@@ -134,7 +138,7 @@ function calculate(){
 }
 function openPurchase(r=null){
  if(busy)return;
- if(r&&(!funds||paidFor(funds,r.id)>0)){alert('자금관리에서 연결한 지불을 취소한 뒤 수정해 주세요.');return}
+ if(r&&(!funds||r.receiptFundEntryId||paidFor(funds,r.id)>0)){alert('자금관리에서 연결한 지불을 취소한 뒤 수정해 주세요.');return}
  editing=r;$('purchase-form').reset();$('purchase-error').textContent='';
  if(!suppliers.length&&!r){$('supplier-add').click();return}
  const select=$('purchase-supplier');select.replaceChildren(new Option('선택',''));
@@ -170,8 +174,8 @@ async function openPurchaseRecognition(currentSupplier=''){
  if(!suppliers.length){$('supplier-add').click();return}
  if(currentSupplier&&!suppliers.some(s=>String(s.id)===String(currentSupplier)))return;
  try{
-  const {startPurchaseScan}=await import('./restaurant-purchase-scan.js?v=statement-grid-06');
-  const {buildPurchaseDocument}=await import('./restaurant-purchase-recognition.js?v=statement-grid-06');
+  const {startPurchaseScan}=await import('./restaurant-purchase-scan.js?v=card-approval-01');
+  const {buildPurchaseDocument}=await import('./restaurant-purchase-recognition.js?v=card-approval-01');
   $('purchase-scan-result').hidden=true;$('purchase-scan-overview-result').hidden=true;
   startPurchaseScan({suppliers,records,currentSupplier:String(currentSupplier||''),groups:[...new Set(records.map(groupOf))],today:date,
     save:async draft=>{

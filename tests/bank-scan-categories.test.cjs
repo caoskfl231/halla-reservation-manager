@@ -191,7 +191,7 @@ test('bank recognition confines scrolling to the middle region and keeps header 
 });
 
 
-test('bank selection buttons work without a native select popup; card and archived accounts excluded',async()=>{
+test('bank selection buttons work without a native select popup; card account available and archived accounts excluded',async()=>{
  const vm=require('node:vm');
  const nodes=new Map();
  function node(tag='',text=''){
@@ -209,7 +209,7 @@ test('bank selection buttons work without a native select popup; card and archiv
  vm.runInContext(src,context);
  vm.runInContext(`books=[{id:'bank1',name:'테스트국민통장',kind:'bank'},{id:'bank2',name:'테스트신한통장',kind:'bank'},{id:'cash1',name:'테스트현금',kind:'cash'},{id:'card1',name:'카드',kind:'card'},{id:'archived1',name:'삭제 통장',kind:'bank',archived:true}];mountScanAccounts(books)`,context);
  const choices=document.getElementById('scan-account-choices'),selected=document.getElementById('scan-account'),status=document.getElementById('scan-status');
- assert.deepEqual(choices.children.map(b=>b.textContent),['테스트국민통장','테스트신한통장','테스트현금']);
+ assert.deepEqual(choices.children.map(b=>b.textContent),['테스트국민통장','테스트신한통장','테스트현금','카드 · 카드']);
  assert.equal(selected.value,'');
  await document.getElementById('scan-run').onclick();
  assert.match(status.textContent,/장부를 선택하세요/);

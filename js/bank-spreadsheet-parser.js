@@ -31,6 +31,11 @@
   });
   map.details=details.sort((a,b)=>a[1]-b[1]).map(v=>v[0]);
   map.names=names.sort((a,b)=>a[1]-b[1]).map(v=>v[0]);
+  // A card-approval export is not a bank withdrawal statement. Require its own
+  // distinctive headings before interpreting an unsigned approval amount.
+  const cardColumns={date:'승인일',time:'승인시간',name:'가맹점명',amount:'승인금액',card:'카드번호',reference:'승인번호',status:'상태',industry:'업종명',region:'승인구분',installment:'할부개월수'};
+  const card=Object.fromEntries(Object.entries(cardColumns).map(([k,v])=>[k,row.findIndex(c=>normalize(c)===normalize(v))]));
+  if(['date','name','amount','card','reference','status'].every(k=>card[k]>=0))return {...card,cardApproval:true};
   const separate=map.in!==undefined&&map.out!==undefined;
   // A single amount column without an explicit direction can still be reviewed,
   // but never auto-classified. Require a transaction-name/detail column in that case.
@@ -106,7 +111,24 @@
    const candidate=header(cells);
    if(candidate){map=candidate;found=true;continue}
    if(!map||!cells.some(v=>!blank(v)))continue;
-   const cell=key=>map[key]===undefined?'':cells[map[key]];
+   const cell=key=>map[key]===undefined||map[key]<0?'':cells[map[key]];
+   if(map.cardApproval){
+    const {date,time}=parseDate(cell('date'),XLSX,date1904);
+    const amount=parseMoney(cell('amount')),name=cleanText(cell('name')).slice(0,160);
+    if(!date||!name||!Number.isFinite(amount)||!amount){if(name&&!isSummary(name))result.skipped++;continue}
+    // Retain only the last four digits, never the card number, owner or address.
+    const cardLast4=String(cell('card')).trim().match(/(\d{4})$/)?.[1]||'';
+    const rawRef=cleanText(cell('reference')).replace(/^'/,'');
+    const cardReference=/^\d{4,20}$/.test(rawRef)?rawRef:'';
+    const cardStatus=cleanText(cell('status')).slice(0,30);
+    const region=cleanText(cell('region'));
+    const installment=Number(cell('installment')||0);
+    const eligible=amount>0&&cardStatus==='정상'&&(!region||region==='국내')&&Number.isInteger(installment)&&installment===0&&!!cardLast4&&!!cardReference;
+    result.rows.push({date,time:time||parseTime(cell('time')),name,amount:Math.abs(amount),kind:eligible?'out':'',source:'cardApproval',cardLast4,cardReference,cardStatus,
+     sourceCategory:cleanText(cell('industry')).slice(0,120),memo:[cleanText(cell('industry')),cardStatus,region].filter(Boolean).join(' · ').slice(0,300)});
+    if(result.rows.length>MAX_ROWS)throw Error('한 번에 최대 '+MAX_ROWS+'건을 인식할 수 있습니다. 엑셀 파일을 나누어 선택해 주세요.');
+    continue;
+   }
    const {date,time}=parseDate(cell('date'),XLSX,date1904);
    const values=[cell('in'),cell('out'),cell('amount')];
    if(!date){

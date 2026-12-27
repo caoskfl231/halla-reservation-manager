@@ -1,5 +1,5 @@
-import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-06';
-import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=statement-grid-06';
+import {groups,won,documentTypes,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=card-approval-01';
+import {parseEvidence,evidenceTotals,planEvidenceSave,classifyEvidenceItem,supplierProposal,NEW_SUPPLIER} from './restaurant-evidence-recognition.js?v=card-approval-01';
 import {expenseItemSuggestions} from './bank-scan-categories.js?v=6';
 const $=id=>document.getElementById(id),el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 const dialog=$('purchase-scan-dialog'),review=$('purchase-scan-review');

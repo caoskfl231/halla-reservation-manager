@@ -1,4 +1,4 @@
-import {groups,won,parseReceipt,inferGroup,documentTypes,validatePurchaseDocument,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=statement-grid-06';
+import {groups,won,parseReceipt,inferGroup,documentTypes,validatePurchaseDocument,canAddReceiptVat} from './restaurant-purchase-recognition.js?v=card-approval-01';
 const $=id=>document.getElementById(id),node=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 let busy=false,photo=null,url='',context=null,parsed=null,rows=[],saved=false;
 const ids=['purchase-scan-file','purchase-scan-run','purchase-scan-parse','purchase-scan-close','purchase-scan-save','purchase-scan-fields'];

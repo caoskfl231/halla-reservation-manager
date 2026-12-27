@@ -128,3 +128,17 @@ test('reads transaction description and separate source category and item column
  ]),'bank.xlsx');
  assert.deepEqual(result.rows,[{date:'2026-12-24',time:'',name:'테스트 상점',kind:'out',amount:10960,memo:'12월 자동이체',sourceCategory:'소모품',sourceItem:'세제'}]);
 });
+
+test('card approval export uses distinct headers, only card last four, skips unsafe approval kinds',()=>{
+ const head=['승인일','승인시간','카드번호','이용자명','가맹점명','업종명','할부개월수','승인금액','승인구분','승인번호','상태'];
+ const data=[head,['2026.12.26','10:38:50','1234-56**-****-0001','테스트','테스트잡화','일반잡화판매점',0,20000,'국내','12345678','정상'],
+  ['2026.12.26','11:00:00','1234-56**-****-0002','테스트','테스트주유소','주유소',0,90000,'국내','12345679','정상'],
+  ['2026.12.26','11:00:00','1234-56**-****-0002','테스트','테스트주유소','주유소',0,-90000,'국내','12345679','취소'],
+  ['2026.12.26','11:00:00','1234-56**-****-0002','테스트','테스트주유소','주유소',3,30000,'국내','12345680','정상'],
+  ['2026.12.26','11:00:00','1234-56**-****-0002','테스트','해외','기타',0,30000,'해외','12345681','정상']];
+ const result=readBankSpreadsheet(XLSX,workbook(data,'xls'),'approval.xls');
+ assert.deepEqual(result.rows.map(r=>[r.source,r.cardLast4,r.kind,r.amount]),[
+  ['cardApproval','0001','out',20000],['cardApproval','0002','out',90000],['cardApproval','0002','',90000],['cardApproval','0002','',30000],['cardApproval','0002','',30000]]);
+ assert.equal(result.rows[0].cardReference,'12345678');
+ assert.ok(!JSON.stringify(result).includes('1234-56'));assert.ok(!Object.hasOwn(result.rows[0],'이용자명'));
+});
