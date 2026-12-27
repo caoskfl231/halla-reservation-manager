@@ -1,4 +1,4 @@
-import {parseReceipt,receiptReadComplete,preferReceiptRead} from './restaurant-purchase-recognition.js?v=statement-grid-06';
+import {parseReceipt,receiptReadComplete,preferReceiptRead} from './restaurant-purchase-recognition.js?v=receipt-formats-01';
 import {detectStatementRulings,statementRowBands,cleanStatementBand,statementBandCells} from './restaurant-statement-grid.js?v=1';
 // Find an isolated light sheet against a darker background. Fit all four paper edges
 // from interior boundary samples; use the original image whenever detection is uncertain.
@@ -64,7 +64,12 @@ async function prepareImage(file,enhanced=true){
   let out=c;
   if(enhanced){
    const corners=paperCorners(ctx,c.width,c.height);
-   if(corners&&((c.width/c.height<.55)||Math.abs((corners[1][0]-corners[0][0]+corners[3][0]-corners[2][0])*(corners[2][1]-corners[0][1]+corners[3][1]-corners[1][1])/4)>=c.width*c.height*.55)){
+   // Phone photos of narrow and very long slips often have a wide background.
+   // Evaluate the detected paper shape rather than the outer photograph alone.
+   const paperWidth=corners?(Math.hypot(corners[1][0]-corners[0][0],corners[1][1]-corners[0][1])+Math.hypot(corners[3][0]-corners[2][0],corners[3][1]-corners[2][1]))/2:0;
+   const paperHeight=corners?(Math.hypot(corners[2][0]-corners[0][0],corners[2][1]-corners[0][1])+Math.hypot(corners[3][0]-corners[1][0],corners[3][1]-corners[1][1]))/2:0;
+   const narrowPaper=paperHeight>=c.height*.55&&paperWidth>=c.width*.16&&paperWidth/paperHeight<.50;
+   if(corners&&(c.width/c.height<.55||narrowPaper||paperWidth*paperHeight>=c.width*c.height*.55)){
     const [tl,tr,bl,br]=corners,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
     const width=(dist(tl,tr)+dist(bl,br))/2,height=(dist(tl,bl)+dist(tr,br))/2,ratio=Math.min(2,1900/width,3800/height);
     out=document.createElement('canvas');out.width=Math.round(width*ratio)+20;out.height=Math.round(height*ratio)+20;
@@ -239,14 +244,14 @@ function runPaddleOCR(blob,progress,cells=null,timeoutMs=100000){
  return new Promise((resolve,reject)=>{const timer=setTimeout(()=>finish(Error('한글 OCR 대기 시간 초과')),timeoutMs);const finish=(e,v)=>{clearTimeout(timer);window.removeEventListener('message',receive);frame.remove();e?reject(e):resolve(v)};const receive=e=>{if(e.source!==frame.contentWindow)return;const d=e.data||{};if(d.type==='progress')progress(d.status,d.progress);else if(d.type==='result')finish(null,d.text);else if(d.type==='error')finish(Error(d.message));};window.addEventListener('message',receive);frame.onload=()=>frame.contentWindow.postMessage({type:'paddle',blob,cells},'*');document.body.append(frame);});
 }
 
-// Keep ordinary recognition responsive. A readable partial result is
-// returned for review instead of automatically starting every slow fallback.
+// Keep ordinary recognition responsive. Retry incomplete results within the
+// existing deadline; a complete item-less card slip needs no slow fallback.
 // The explicit detailed retry keeps the previously captured text on failure.
 export async function runReceiptOCRPasses({suppliers=[],initialText='',precise=false,primary,alternate,extra,now=Date.now,setStatus=()=>{}}){
  const deadline=now()+(precise?90000:60000);
  let text=String(initialText||''),lastError;
  const complete=t=>receiptReadComplete(t,suppliers);
- const useful=t=>{const r=parseReceipt(t,suppliers);return !!(r.rows.length||r.supplierName&&r.date&&r.total>0)};
+ const usableSlip=t=>{const r=parseReceipt(t,suppliers);return r.type==='card'&&r.supplierName&&r.date&&r.total>0&&r.approval&&!r.rows.length&&!/상품명|품목명|품명|\[\s*POS\s+\d+\s*\]|총\s*구\s*매\s*액/.test(r.text)};
  const attempt=async(fn,max)=>{
   const remaining=deadline-now();if(!fn||remaining<3000)return;
   try{const value=await fn(Math.min(remaining,max));if(value?.trim())text=preferReceiptRead(text,value,suppliers);}
@@ -254,9 +259,9 @@ export async function runReceiptOCRPasses({suppliers=[],initialText='',precise=f
  };
  if(!precise||!text.trim()){
   await attempt(primary,38000);
-  if(!precise&&(complete(text)||useful(text)))return text;
+  if(!precise&&(complete(text)||usableSlip(text)))return text;
  }
- // Only a weak or empty first pass needs automatic fallback.
+ // Missing essential fields or a partial item table needs a bounded fallback.
  await attempt(alternate,precise?40000:60000);
  if(precise&&!complete(text))await attempt(extra,90000);
  if(!text.trim())throw Error(lastError?'제한 시간 내에 글자를 읽지 못했습니다. 다시 인식하거나 원본 문자를 입력해 주세요.':'사진에서 글자를 읽지 못했습니다. 더 선명한 사진을 선택해 주세요.');
