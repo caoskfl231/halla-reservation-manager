@@ -45,7 +45,7 @@ test('card review has explicit group choice, direct group and detail picker; sha
  assert.match(c,/group:matched\?'':chosenGroup\(\)/);
  assert.match(fs.readFileSync('js/restaurant-home.js','utf8'),/purchaseGroups:purchaseGroupChoices\(records\)/);
 });
-test('card form changes from expense to purchase and saves real group/detail rather than a sentinel',()=>{
+test('online card form defaults to expense, allows changes to purchase and saves real group/detail',()=>{
  const vm=require('node:vm'),{cardApprovalKey,cardReceiptCandidates,cardDuplicate}=require('../js/restaurant-card-import.js'),{normalizedParty}=require('../js/bank-scan-categories.js');
  const nodes=new Map();
  function node(tag='',text=''){
@@ -57,14 +57,42 @@ test('card form changes from expense to purchase and saves real group/detail rat
   cardApprovalKey,cardReceiptCandidates,cardDuplicate,cardCategory,normalizedParty,purchaseGroupChoices,purchaseItemSuggestions,expenseItemSuggestions,hallaSupplier:'halla-butcher',won:n=>String(n),today:()=> '2026-12-27',choices,defaultExpenseItems});
  const s=fs.readFileSync('js/bank-scan.js','utf8').replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function').replace(/import\.meta\.url/g,'"file:///bank-scan.js"');
  vm.runInContext(s,ctx);
- vm.runInContext("updateCount=()=>{};db={};books=[{id:'credit',kind:'card',opening_date:'2026-12-01',name:'테스트카드'}];expenseGroups=choices;items=defaultExpenseItems;addCardRow({name:'테스트PG',sourceCategory:'전자상거래PG',cardAccountId:'credit',cardLast4:'0001',cardReference:'12345678',date:'2026-12-26',kind:'out',amount:1000})",ctx);
+ vm.runInContext("updateCount=()=>{};db={};books=[{id:'credit',kind:'card',opening_date:'2026-12-01',name:'테스트카드'}];expenseGroups=choices;items=defaultExpenseItems;addCardRow({name:'네이버파이낸셜(주)',sourceCategory:'전자상거래오픈마켓',cardAccountId:'credit',cardLast4:'0001',cardReference:'12345678',date:'2026-12-26',kind:'out',amount:1000})",ctx);
  const row=document.getElementById('scan-list').children[0],field=label=>row.children.find(x=>x.tag==='label'&&x.firstChild?.textContent===label).children[1];
  const mode=field('등록 방식'),check=row.children[0].children[0];
- mode.value='expense';mode.onchange();
+ assert.equal(mode.value,'expense');assert.equal(check.checked,false);
+ assert.equal(field('지출 세부 구분').value,'인터넷구매');
+ assert.equal(field('거래명세 / 세부 항목 직접 수정').value,'네이버쇼핑');
  const g=field('지출 세부 구분');g.value='운송·배송비';g.onchange();
  const itemChoice=field('세부 항목 선택 (선택사항)');assert.ok(itemChoice.options.some(o=>o.value==='택배비착불'));
  itemChoice.value='택배비착불';itemChoice.onchange();check.checked=true;assert.equal(row.read().group,'운송·배송비');assert.equal(row.read().item,'택배비착불');
  mode.value='purchase';mode.onchange();const pg=field('매입 세부 구분');assert.equal(pg.value,'');
  pg.value='__direct_group__';pg.onchange();field('세부 구분 직접 입력').value='새 매입 구분';field('세부 구분 직접 입력').oninput();field('매입처').value='new';field('매입처').onchange();
  field('거래명세 / 세부 항목 직접 수정').value='새 품목';check.checked=true;assert.equal(row.read().group,'새 매입 구분');assert.equal(row.read().item,'새 품목');
+});
+
+test('specific online marketplaces are proposed for bank and card without inventing actual products',()=>{
+ const cases=[['네이버파이낸셜(주)','네이버쇼핑'],['㈜쿠팡','쿠팡'],['당근페이','당근마켓'],['11번가(주)','11번가'],['G마켓','G마켓'],['옥션','옥션']];
+ for(const [name,item] of cases){
+  const row={kind:'out',name,sourceCategory:'전자상거래PG'};
+  const card=cardCategory(row),bank=bankScanMetadata(row,props);
+  assert.equal(card.type,'expense',name);assert.equal(card.group,'인터넷구매');assert.equal(card.item,item);
+  assert.equal(bank.code,'expense');assert.equal(bank.expenseGroup,'인터넷구매');assert.equal(bank.expenseItem,item);
+  assert.ok(expenseItemSuggestions('인터넷구매',defaultExpenseItems).includes(item));
+ }
+ assert.ok(expenseItemSuggestions('인터넷구매',defaultExpenseItems).includes('기타 인터넷구매'));
+});
+test('unidentified processors, ads, food delivery, fees and nonpurchase flows do not get online shopping defaults',()=>{
+ for(const name of ['KICC(서울시현장)','KG이니시스','전자상거래PG','네이버광고','쿠팡이츠','당근 광고']){
+  const row={kind:'out',name,sourceCategory:'전자상거래PG'};
+  assert.notEqual(cardCategory(row).group,'인터넷구매');
+  assert.notEqual(bankScanMetadata(row,props).expenseGroup,'인터넷구매');
+ }
+ for(const memo of ['카드대금 납부','정산','충전','수수료','환불','광고비']){
+  const row={kind:'out',name:'쿠팡',memo};
+  assert.notEqual(cardCategory(row).group,'인터넷구매');
+  assert.notEqual(bankScanMetadata(row,props).expenseGroup,'인터넷구매');
+ }
+ assert.notEqual(bankScanMetadata({kind:'in',name:'쿠팡'},props).expenseGroup,'인터넷구매');
+ assert.notEqual(cardCategory({kind:'in',name:'쿠팡'}).group,'인터넷구매');
 });

@@ -43,3 +43,11 @@ test('bank card bill is an outflow transfer only, not merchant spending or sales
  assert.equal(cardBillWithdrawal({kind:'in',name:'KB국민카드',memo:'가맹점 대금'}),false);
  assert.equal(cardBillWithdrawal({kind:'out',name:'이니시스',memo:'전자상거래PG'}),false);
 });
+
+test('online shopping approval still recognizes existing ingredient receipt before new spending',()=>{
+ const online={...row,name:'네이버파이낸셜(주)',sourceCategory:'전자상거래오픈마켓'};
+ assert.equal(cardCategory(online).group,'인터넷구매');
+ const matches=cardReceiptCandidates(online,[expense,purchase]);
+ assert.equal(matches.length,1);assert.equal(matches[0].exactRef,true);assert.equal(matches[0].blocked,false);
+ assert.equal(cardDuplicate(online,[{memo:cardMarker(cardApprovalKey(online))}]),true);
+});

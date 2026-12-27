@@ -17,6 +17,20 @@ export function bankScanDescription(row){
  return uniqueDetails([row.name,row.memo]).join(' · ').slice(0,300);
 }
 const compact=value=>normalizedParty(value).replace(/[·._-]/g,'');
+// Only named marketplaces qualify; a generic payment processor is not a shop.
+const onlineMarketplaces=new Map([
+ ['네이버파이낸셜','네이버쇼핑'],['네이버페이','네이버쇼핑'],['네이버','네이버쇼핑'],['네이버쇼핑','네이버쇼핑'],['네이버스마트스토어','네이버쇼핑'],['스마트스토어','네이버쇼핑'],
+ ['쿠팡','쿠팡'],['쿠팡페이','쿠팡'],['당근','당근마켓'],['당근마켓','당근마켓'],['당근페이','당근마켓'],
+ ['11번가','11번가'],['g마켓','G마켓'],['지마켓','G마켓'],['gmarket','G마켓'],['옥션','옥션'],['auction','옥션']
+]);
+export function onlineShoppingItem(row){
+ if(row.kind&&row.kind!=='out')return '';
+ const details=compact([row.sourceItem,row.sourceCategory,row.memo].filter(Boolean).join(' '));
+ if(/카드대금|카드납부|정산|충전|환불|취소|수수료|광고|송금|배달앱|쿠팡이츠/.test(details))return '';
+ const name=normalizedParty(row.name).replace(/\(주\)|주식회사/g,'').replace(/[^a-z0-9가-힣]/g,'');
+ return onlineMarketplaces.get(name)||'';
+}
+
 const explicitIssuer=/^(?:(?:kb)?국민카드|kb카드|신한카드|삼성카드|현대카드|롯데카드|하나카드|비씨카드|bc카드|농협카드|nh카드|우리카드)(?:\d+)?$/i;
 const settlementPG=/^(?:코페이|copay|이오스페이먼츠|미로스페이먼츠|kg이니시스|케이지이니시스|토스페이먼츠|나이스페이먼츠|한국정보통신|kicc|ksnet|케이에스넷|스마트로|다날|카카오페이|네이버페이|페이코)(?:\d+)?$/i;
 const issuerReference=/^(?:kb(?:국민)?|국민|신한|삼성|현대|롯데|하나|bc|비씨|nh(?:농협)?|농협|우리)\d{3,}$/i;
@@ -75,6 +89,7 @@ export function bankPurposeSuggestion(row){
  if(/법률사무소|법무법인/.test(party))matches.push(['법률·세무비','변호사비']);
  if(/주유소/.test(party))matches.push(['차량유지비','주유비']);
  const groups=[...new Set(matches.map(v=>v[0]))];
+ if(groups.length===0){const item=onlineShoppingItem(row);return item?{group:'인터넷구매',item}:null;}
  if(groups.length!==1)return null;
  return {group:groups[0],item:matches[0][1]};
 }
@@ -86,7 +101,7 @@ export function bankScanMetadata(row,{parties=[],groups=[],items=[],records=[],e
  const knownItems=items.filter(i=>!i.archived&&activeGroups.has(i.group)&&i.name);
  const sameText=(a,b)=>!!a&&!!b&&normalizedParty(a)===normalizedParty(b);
  const candidates=[row.sourceItem,row.sourceCategory,row.name,...splitDetail(row.memo)].filter(Boolean);
- const matched=knownItems.filter(i=>candidates.some(v=>sameText(v,i.name)));
+ const matched=knownItems.filter(i=>(i.group!=='인터넷구매'||!!onlineShoppingItem(row))&&candidates.some(v=>sameText(v,i.name)));
  const explicitType=Object.keys(bankScanTypes).find(code=>codesForKind(row.kind).includes(code)&&
   (sameText(row.sourceCategory,bankScanTypes[code])||sameText(row.sourceCategory,code)));
  const explicitGroup=groupNames.get(normalizedParty(row.sourceCategory))||groupNames.get(normalizedParty(row.sourceItem));
@@ -128,7 +143,7 @@ export function bankScanMemo(row){
 }
 // Shared restaurant categories: the manual expense ledger and bank scanner
 // use the same defaults. Keep the existing keys and the original ten item IDs.
-export const defaultExpenseGroups=['인건비','임대료','공과금','소모품','수수료','통신비','광고비','보험료','장비비','수리비','세금','차량유지비','주류비','음료비','기타','운송·배송비','법률·세무비','복리후생비','위생·방역비','가게투자비','시설인수비','포장비','이자비용','교육비','접대비'];
+export const defaultExpenseGroups=['인건비','임대료','공과금','소모품','수수료','통신비','광고비','보험료','장비비','수리비','세금','차량유지비','주류비','음료비','기타','운송·배송비','법률·세무비','복리후생비','위생·방역비','가게투자비','시설인수비','포장비','이자비용','교육비','접대비','인터넷구매'];
 export const defaultExpenseItems=[
  ['인건비','직원급여'],['인건비','일당'],['임대료','월세'],['임대료','관리비'],
  ['공과금','전기요금'],['공과금','수도요금'],['공과금','가스요금'],['소모품','세제'],['소모품','휴지'],['소모품','청소용품'],
@@ -163,7 +178,8 @@ export const defaultExpenseItems=[
  ['광고비','온라인광고'],['광고비','홍보물'],['광고비','명함제작'],
  ['세금','자동차세'],['세금','종합소득세'],['세금','법인세'],
  ['이자비용','대출이자'],['교육비','위생교육비'],['접대비','업무상 식사'],
- ['기타','기타 운영비']
+ ['기타','기타 운영비'],
+ ['인터넷구매','네이버쇼핑'],['인터넷구매','쿠팡'],['인터넷구매','당근마켓'],['인터넷구매','11번가'],['인터넷구매','G마켓'],['인터넷구매','옥션'],['인터넷구매','기타 인터넷구매']
 ].map(([group,name],i)=>({code:'restaurant-expense-default-'+i,group,name,source:'restaurant-expense-items'}));
 export function expenseGroupChoices(saved=[],items=[],records=[]){
  const groups=saved.filter(row=>row.source==='restaurant-expense-groups');

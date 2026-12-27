@@ -1,4 +1,4 @@
-import {isCardApprovalEntry} from './restaurant-card-import.js?v=1';
+import {isCardApprovalEntry} from './restaurant-card-import.js?v=online-purchase-01';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {requireLedgerSession,sessionIdentity} from './cloud-session.js?v=app-20261018-working-mobile-02';
@@ -568,7 +568,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=category-catalog-01');
+  const {startScan}=await import('./bank-scan.js?v=online-purchase-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;

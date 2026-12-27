@@ -1,3 +1,4 @@
+import {onlineShoppingItem} from './bank-scan-categories.js?v=online-purchase-01';
 // Card statement and receipt linking share the approval identity; don't infer an
 // underlying purchase from a payment processor or treat card repayment as spending.
 export const merchantKey=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/㈜|\(주\)|주식회사/g,'').replace(/[^a-z0-9가-힣]/g,'');
@@ -44,6 +45,8 @@ export function cardReceiptCandidates(row,records=[],allocations=[]){
  return matches.sort((a,b)=>Number(b.exactRef)-Number(a.exactRef));
 }
 export function cardCategory(row,parties=[],records=[]){
+ const onlineItem=onlineShoppingItem(row);
+ if(onlineItem)return {type:'expense',group:'인터넷구매',item:onlineItem,reason:'온라인 구매처로 지출 제안 · 식자재 등 실제 구매품목에 따라 매입으로 변경 가능'};
  const mk=merchantKey(row.name);
  const known=parties.filter(p=>merchantKey(p.name)===mk&&['expense','purchase'].includes(p.category));
  const history=records.filter(r=>merchantKey(r.supplierName)===mk&&['purchase','expense'].includes(r.category));
