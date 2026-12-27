@@ -404,7 +404,7 @@ function addRow(r){
     const due=remaining(t);
     if(receiptMode){
      if(receiptLinkable(t,Number(amount.value),date.value,accountKind))item.add(new Option(t.date+' · '+(t.expenseGroup||'기타')+' · '+(t.supplierName||'')+' '+(t.itemName||t.expenseItemName||'')+' · 결제완료 '+won(paidUnlinked(t)),'old:'+i));
-    }else if(due>0)item.add(new Option(t.date+' · '+(t.expenseGroup||'기타')+' · '+(t.supplierName||'')+' '+(t.itemName||t.expenseItemName||'')+' · 잔액 '+won(due),'old:'+i));
+    }else if(due>0)item.add(new Option(t.date+' · '+(t.expenseGroup||'기타')+' · '+(t.supplierName||'')+' '+(t.itemName||t.expenseItemName||'')+' · 미지급 '+won(-due),'old:'+i));
    });
    if([...item.options].some(o=>o.value===previous))item.value=previous;
   }
@@ -450,7 +450,7 @@ function addRow(r){
    const isNew=!receiving&&purchaseRegistration.value==='new';
    const due=purchaseDue(fundState,transactions,sid,date.value);
    const left=due-Number(amount.value||0);
-   purchaseBalance.textContent=!sid?'등록된 매입처를 선택해 주세요.':isNew?'신규 매입 '+won(amount.value)+' · 지불 '+won(amount.value)+' · 신규 매입 미지급금 0원. 기존 미지급금은 변경하지 않습니다.':left<0&&!receiving?'기존 미지급금 '+won(due)+' · 실제 신규 매입이라면 신규 매입·지불 동시 등록을 선택해 주세요.':'미지급금 '+won(due)+' · 지불 후 '+won(Math.max(0,left))+' (오래된 매입부터 차감)';
+   purchaseBalance.textContent=!sid?'등록된 매입처를 선택해 주세요.':isNew?'신규 매입 '+won(amount.value)+' · 지불 '+won(amount.value)+' · 신규 매입 미지급금 0원. 기존 미지급금은 변경하지 않습니다.':left<0&&!receiving?'기존 미지급금 '+won(-due)+' · 실제 신규 매입이라면 신규 매입·지불 동시 등록을 선택해 주세요.':'미지급금 '+won(-due)+' · 지불 후 '+won(-Math.max(0,left))+' (오래된 매입부터 차감)';
    amount.setCustomValidity(sid&&!isNew&&left<0?'지불액이 미지급금을 초과합니다. 신규 매입이면 매입 등록 방식을 변경해 주세요.':'');
    party.setCustomValidity(!sid?'등록된 매입처를 선택해 주세요.':'');
   }else{amount.setCustomValidity('');party.setCustomValidity('')}

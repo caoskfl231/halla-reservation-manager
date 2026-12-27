@@ -45,7 +45,7 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 <p id="purchase-scan-overview-result" role="status" hidden></p><p id="overview-status" role="status">식당 매입내역을 불러오는 중입니다.</p></div>
 <section id="supplier-detail" hidden>
 <button type="button" id="supplier-back" class="supplier-back">‹ 매입처 목록</button><h2 id="supplier-title"></h2>
-<div class="purchase-sums"><div><span>매입 합계</span><strong id="detail-total">—</strong></div><div><span>지불·할인 합계</span><strong id="detail-paid">—</strong></div><div><span>조회 매입 미지급금</span><strong id="detail-due">—</strong></div></div><p class="fund-note">전체 거래기간 미지급금 <strong id="detail-balance">—</strong></p>
+<div class="purchase-sums"><div><span>매입 합계</span><strong id="detail-total">—</strong></div><div><span>지불·할인 합계</span><strong id="detail-paid">—</strong></div><div><span>조회 매입 미지급금</span><strong id="detail-due">—</strong></div></div><p class="fund-note"><span id="detail-balance-label">전체 거래기간 미지급금 </span><strong id="detail-balance">—</strong></p>
 <section class="filter-panel"><form id="filters" class="filters"><label>시작일<input id="from" type="date" required></label><label>종료일<input id="to" type="date" required></label><label hidden style="display:none!important">분류<select id="group"><option value="">전체</option></select></label><label hidden style="display:none!important">품명 검색<input id="search" type="search" placeholder="검색어 입력"></label><button type="submit">조회</button><button id="refresh" type="button" disabled>전체보기</button></form></section>
 <p id="purchase-scan-result" role="status" hidden></p><div class="list-meta"><span>조회 건수 <strong id="count">—</strong></span><p id="status" role="status"></p></div>
 <section class="purchase-list"><div id="rows"></div><p id="empty" hidden>조회 기간에 등록된 매입내역이 없습니다.</p></section>
@@ -80,4 +80,4 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 </div></fieldset></div>
 <footer><div id="purchase-scan-save-summary" hidden aria-live="polite"></div><div id="purchase-scan-status" role="status" aria-live="polite"></div><button type="button" id="purchase-scan-save" disabled>확인한 매입 저장</button></footer>
 </dialog>
-<script type="module" src="js/restaurant-purchases.js?v=category-catalog-01"></script></body></html>
+<script type="module" src="js/restaurant-purchases.js?v=debt-display-01"></script></body></html>
