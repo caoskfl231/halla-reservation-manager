@@ -13,7 +13,7 @@ function refresh(){
  if(!context)return;
  const d=draft(),total=rows.reduce((n,r)=>n+Number(r.amount||0),0);
  $('purchase-scan-sum').textContent=won(total);
- $('purchase-scan-due').textContent=d.total>0?won(d.total):'—';
+ $('purchase-scan-due').textContent=d.total>0?won(-d.total):'—';$('purchase-scan-due').classList.toggle('negative',d.total>0);
  $('purchase-scan-vat').hidden=!canAddReceiptVat(rows,parsed,d.total);
  $('purchase-scan-aggregate').hidden=rows.length>0||!d.total;
  $('purchase-scan-mismatch').textContent=d.total!==null&&total!==d.total?'문서 합계와 품목 합계 차이 '+won(d.total-total):'';

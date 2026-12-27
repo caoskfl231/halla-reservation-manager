@@ -97,7 +97,7 @@ function render(){
  for(const r of list){const row=element('div','','expense-row'),name=element('div',r.itemName||r.expenseItemName||r.memo||r.supplierName||groupLabel(groupOf(r)));name.append(element('small',groupLabel(r.expenseGroup||'기타')+' · ' +(r.paymentMethod||'기타')+(r.memo&&r.memo!==r.itemName?' · '+r.memo:'')));const edit=element('button','수정·결제');edit.type='button';edit.onclick=()=>open(r);row.append(element('div',groupLabel(r.expenseGroup||'기타'),'classification'),name,element('div',r.paymentMethod||'기타','payment'),amountCell(r),edit);d.append(row)}$('rows').append(d)}
  const totals=paymentTotals(rows);
  $('paid-total').textContent=money(totals.paid);
- $('due-total').textContent=money(totals.due);
+ $('due-total').textContent=money(-totals.due);$('due-total').classList.toggle('negative',totals.due>0);
  $('unconfirmed').hidden=!totals.pending;
  $('unconfirmed').textContent='기존 지출 '+totals.pending+'건은 결제 확인 후 총결제와 미지급 잔액에 포함됩니다.';
  $('total').textContent=money(rows.reduce((n,r)=>n+Number(r.amount),0));$('count').textContent=rows.length+'건';$('empty').hidden=!!rows.length;$('status').textContent='날짜를 누르면 상세내역이 펼쳐집니다.';
@@ -123,7 +123,8 @@ function amountCell(row) {
   cell.append(element('small','결제 확인 필요'));
  } else {
   const paid=paidAmount(row);
-  cell.append(element('small','결제 '+money(paid)),element('small','잔액 '+money(row.amount-paid)));
+  const due=Number(row.amount)-paid;
+  cell.append(element('small','결제 '+money(paid)),element('small',(due<0?'초과 ':'미지급 ')+money(-due),due>0?'negative':''));
   if(paidUnlinked(row)>0)cell.append(element('small','자금 미연결 '+money(paidUnlinked(row))));
  }
  return cell;
@@ -147,8 +148,7 @@ function updateDue() {
  $('receipt-paid-note').hidden=$('receipt-settlement-label').hidden||priorPaid<=0;
  $('receipt-paid-note').textContent='증빙 결제확인 '+money(priorPaid)+(editing?.receiptFundEntryId?' · 카드 승인내역 연결 완료':' · 자금관리 미연결 (잔액 중복 차감 방지)');
  const due=Number($('entry-amount').value)-paid;
- $('due-summary').textContent=
-  '결제 '+money(paid)+' · '+(due<0?'초과 '+money(-due):'미지급 잔액 '+money(due));
+ $('due-summary').replaceChildren(document.createTextNode('결제 '+money(paid)+' · '),element('span',(due<0?'초과 ':'미지급 잔액 ')+money(-due),due>0?'negative':''));
  $('add-pay').disabled=due<=0;
  $('full-pay').disabled=due<=0;
  return due;

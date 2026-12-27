@@ -16,7 +16,7 @@ function draw(){
 
  const available=state.accounts.filter(a=>a.kind!=='card').reduce((s,a)=>s+Number(a.balance),0);
  const debt=state.accounts.filter(a=>a.kind==='card').reduce((s,a)=>s+Math.max(0,-Number(a.balance)),0);
- $('fund-available').textContent=won(available);$('fund-debt').textContent=won(debt);
+ $('fund-available').textContent=won(available);$('fund-debt').textContent=won(-debt);$('fund-debt').classList.toggle('negative',debt>0);
  const pending=state.pending_cards||[];
  $('card-pending-open').hidden=!pending.length;
  $('card-pending-open').disabled=busy||!pending.length;
@@ -31,8 +31,8 @@ function draw(){
   icon.innerHTML=accountIcons[a.kind]||accountIcons.bank;
   const row=el('article','','fund-account-row'),front=el('button','','fund-account-front');
   front.type='button';front.setAttribute('aria-haspopup','dialog');const name=el('span','','fund-account-name');name.append(el('b',a.name+(a.archived?' · 사용 중지':'')));
-  const amount=el('span','','fund-account-amount');amount.append(el('strong',won(a.kind==='card'?Math.max(0,-a.balance):a.balance)));
-  if(a.kind==='card')amount.append(el('small',a.balance>0?'선납 '+won(a.balance):'미결제금'));
+  const amount=el('span','','fund-account-amount');amount.append(el('strong',won(a.balance),a.kind==='card'&&Number(a.balance)<0?'negative':''));
+  if(a.kind==='card')amount.append(el('small',Number(a.balance)>0?'선납금':'미결제금'));
   front.append(icon,name,amount);const edit=el('button','수정','fund-account-edit');edit.type='button';edit.inert=true;edit.onclick=()=>openAccount(a);
   const remove=el('button','삭제','fund-account-delete');remove.type='button';remove.inert=true;remove.onclick=()=>deleteAccount(a);
   row.append(edit,remove,front);list.append(row);
@@ -213,14 +213,16 @@ function drawDeposits(){
  }
  $('deposit-contract-sum').textContent='총 '+won(total);
  $('deposit-due-sum').hidden=due===0;
- $('deposit-due-sum').textContent=due?'미지급 '+won(due):'';
+ $('deposit-due-sum').textContent=due?'미지급 '+won(-due):'';$('deposit-due-sum').classList.toggle('negative',due>0);
  const list=$('deposits');
  list.replaceChildren();
  if(!state.deposits?.length)list.append(el('p','등록된 보증금이 없습니다.','fund-account-empty'));
  $('deposit-new').disabled=false;
  for(const d of state.deposits||[]){
   const row=el('article','','fund-card');
-  row.append(el('strong',d.name),el('p','보증금 총액 '+won(d.total)),el('p','지급액 '+won(d.paid)+' · 미지급금 '+won(d.total-d.paid)));
+  const remaining=Math.max(0,Number(d.total)-Number(d.paid));
+  const settlement=el('p','지급액 '+won(d.paid)+' · 미지급금 ');settlement.append(el('span',won(-remaining),remaining>0?'negative':''));
+  row.append(el('strong',d.name),el('p','보증금 총액 '+won(d.total)),settlement);
   if(d.opening_paid)row.append(el('p','시작잔액 반영분 '+won(d.opening_paid)));
   if(d.paid<d.total){
    const button=el('button','추가 지급');
@@ -233,7 +235,8 @@ function updateDeposit(){
  const amount=Number($('deposit-amount').value);
  const due=deposit?deposit.total-deposit.paid:Number($('deposit-total').value);
  $('deposit-amount').max=due;
- $('deposit-remaining').textContent=won(due-amount);
+ const remaining=due-amount;
+ $('deposit-remaining').textContent=remaining<0?'초과 '+won(-remaining):won(-remaining);$('deposit-remaining').classList.toggle('negative',remaining>0);
  const withdraw=amount>0&&($('deposit-mode').value==='withdraw'||deposit!==null);
  $('deposit-account').closest('label').hidden=!withdraw;
  $('deposit-account').required=withdraw;
@@ -409,7 +412,7 @@ function renderCalendar(){
  const month=dayKey.slice(0,7),first=month+'-01',now=today();
  $('cal-month').textContent=month.replace('-','. ');
  $('cal-label').textContent=a.kind==='card'?(a.balance>0?'카드 선납금':'카드 미결제금'):'현재 잔액';
- $('cal-balance').textContent=won(a.kind==='card'?Math.abs(a.balance):a.balance);
+ $('cal-balance').textContent=won(a.balance);$('cal-balance').classList.toggle('negative',a.kind==='card'&&Number(a.balance)<0);
  $('cal-new').hidden=!!a.archived;
  monthRows=monthEntries(state.entries,ledgerId,month);
  renderSummary($('cal-summary'),monthRows,false);
@@ -487,7 +490,8 @@ function showDebt(){
  const card=state.accounts.find(a=>a.id===$('fund-destination').value);
  const box=$('card-balance');
  box.hidden=$('fund-kind').value!=='payment'||!card;
- box.textContent=box.hidden?'':'카드 미결제금 '+won(Math.max(0,-card.balance));
+ box.textContent=box.hidden?'':'카드 미결제금 '+won(Math.min(0,Number(card.balance)));
+ box.classList.toggle('negative',!box.hidden&&Number(card?.balance)<0);
 }
 function updateDestination(){
  const kind=$('fund-kind').value,select=$('fund-destination'),previous=select.value;
@@ -573,7 +577,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=pending-02');
+  const {startScan}=await import('./bank-scan.js?v=debt-display-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
@@ -583,7 +587,7 @@ $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
 $('card-pending-open').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=pending-02');
+  const {startScan}=await import('./bank-scan.js?v=debt-display-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 비용 분류 완료 · 카드 잔액 중복 반영 없음';$('scan-result').hidden=false;
