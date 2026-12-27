@@ -51,3 +51,17 @@ test('online shopping approval still recognizes existing ingredient receipt befo
  assert.equal(matches.length,1);assert.equal(matches[0].exactRef,true);assert.equal(matches[0].blocked,false);
  assert.equal(cardDuplicate(online,[{memo:cardMarker(cardApprovalKey(online))}]),true);
 });
+
+test('late confirmed card receipt links a single existing pending approval only',()=>{
+ const {pendingCardRows,pendingReceiptLink}=require('../js/restaurant-card-import.js');
+ const approval={date:row.date,amount:row.amount,last4:row.cardLast4,reference:row.cardReference,name:row.name,industry:row.sourceCategory};
+ const pending={id:'pending',account_id:'account',approval};
+ const snapshot={pending_cards:[pending]};
+ const parsed={date:row.date,total:row.amount,approval:row.cardReference,receiptSettlement:'card',receiptCardKind:'credit',documentKey:'document'};
+ assert.equal(pendingCardRows(snapshot)[0].pendingEntryId,'pending');
+ const link=pendingReceiptLink(parsed,snapshot,[expense,purchase]);assert.deepEqual(link.ids,['1','2']);assert.equal(link.id,'pending');assert.deepEqual(link.approval,approval);
+ assert.equal(pendingReceiptLink({...parsed,receiptCardKind:'debit'},snapshot,[expense,purchase]),null);
+ assert.equal(pendingReceiptLink({...parsed,documentKey:'other'},snapshot,[expense,purchase]),null);
+ assert.equal(pendingReceiptLink(parsed,{pending_cards:[pending,{...pending,id:'other',approval:{...approval,last4:'0002'}}]},[expense,purchase]),null);
+ assert.equal(pendingReceiptLink(parsed,snapshot,[expense,{...purchase,receiptFundEntryId:'already'}]),null);
+});
