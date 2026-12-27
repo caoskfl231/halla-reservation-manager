@@ -1,4 +1,4 @@
-import {isCardApprovalEntry} from './restaurant-card-import.js?v=online-purchase-01';
+import {isCardApprovalEntry} from './restaurant-card-import.js?v=pending-01';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {requireLedgerSession,sessionIdentity} from './cloud-session.js?v=app-20261018-working-mobile-02';
@@ -17,6 +17,11 @@ function draw(){
  const available=state.accounts.filter(a=>a.kind!=='card').reduce((s,a)=>s+Number(a.balance),0);
  const debt=state.accounts.filter(a=>a.kind==='card').reduce((s,a)=>s+Math.max(0,-Number(a.balance)),0);
  $('fund-available').textContent=won(available);$('fund-debt').textContent=won(debt);
+ const pending=state.pending_cards||[];
+ $('card-pending-open').hidden=!pending.length;
+ $('card-pending-open').disabled=busy||!pending.length;
+ $('card-pending-open').textContent='미분류 카드 '+pending.length+'건 · '+won(pending.reduce((n,p)=>n+Number(p.approval?.amount||0),0));
+
  $('fund-accounts').replaceChildren();
 
  const list=$('fund-accounts');
@@ -181,7 +186,7 @@ function renderRows(target,entries,accounts,ledger){
    else if(e.memo&&label!==e.memo&&label!=='입금'&&label!=='출금')name.append(el('small',label));
   }else name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+(e.to_account_id?' → '+(accounts.get(e.to_account_id)?.name||'계좌'):'')+(e.memo?' · '+e.memo:'')));
   if(e.kind==='purchase')name.append(el('small',e.linked_source==='butcher'?'정육점 수금 자동 반영':e.linked_source==='butcher-payment'?'정육점 수금 연동':e.linked_source==='supplier-payment'?'매입 미지급금 차감':'이전 지불 기록'));
-  if(isCardApprovalEntry(e))name.append(el('small','승인내역 연동 · 매입·지출 중복 등록 방지'));
+  if(isCardApprovalEntry(e))name.append(el('small',String(e.memo).startsWith('카드 미분류 · ')?'비용 분류 대기 · 카드 사용액 반영 완료':'승인내역 연동 · 매입·지출 중복 등록 방지'));
   if(e.before_opening)name.append(el('small','시작일 이전 내역 · 현재 잔액에서 제외'));
   if(e.linked_source==='butcher'&&!e.account_id)name.append(el('small','결제수단 확인 필요 · 계좌 잔액에서 제외'));
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
@@ -568,12 +573,22 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=online-purchase-01');
+  const {startScan}=await import('./bank-scan.js?v=pending-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
   });
  }catch(e){alert('거래 인식 화면을 열 수 없습니다. '+e.message)}
+};
+$('card-pending-open').onclick=async()=>{
+ if(busy)return;
+ try{
+  const {startScan}=await import('./bank-scan.js?v=pending-01');
+  $('scan-result').hidden=true;
+  await startScan(state,next=>{state=next;draw()},count=>{
+   $('scan-result').textContent=count+'건 비용 분류 완료 · 카드 잔액 중복 반영 없음';$('scan-result').hidden=false;
+  },true);
+ }catch(e){alert('미분류 화면을 열 수 없습니다. '+e.message)}
 };
 
 $('fund-kind').onchange=updateKind;

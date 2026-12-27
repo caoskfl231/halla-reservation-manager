@@ -76,3 +76,22 @@ export function cardBillWithdrawal(row){
  /카드대금(?:납부|결제|자동이체|출금)?|신용카드(?:대금|납부)/.test(memo);
 }
 export function isCardApprovalEntry(entry){return /\[카드승인:\d{4}:\d{4}-\d{2}-\d{2}:\d{1,20}:\d+\]/.test(String(entry?.memo||''))}
+
+// An already posted pending approval retains its original fund entry id/payload.
+export function pendingCardRows(snapshot){
+ return (snapshot?.pending_cards||[]).flatMap(p=>{
+  const ap=p.approval||{},row={source:'cardApproval',pendingEntryId:String(p.id),pendingApproval:ap,cardAccountId:String(p.account_id),name:ap.name,date:ap.date,time:ap.time||'',amount:Number(ap.amount),kind:'out',cardLast4:ap.last4,cardReference:ap.reference,sourceCategory:ap.industry||''};
+  return p.id&&p.account_id&&cardApprovalKey(row)?[row]:[];
+ });
+}
+// Link only a unique exact approval/date/total after user verifies the photo.
+export function pendingReceiptLink(doc,snapshot,records){
+ if(doc.receiptSettlement!=='card'||doc.receiptCardKind==='debit'||!/^\d{4,20}$/.test(String(doc.approval||'').trim()))return null;
+ const rows=pendingCardRows(snapshot).filter(r=>r.date===doc.date&&r.amount===doc.total&&refKey(r.cardReference)===refKey(doc.approval));
+ if(rows.length!==1)return null;
+ const row=rows[0],matches=cardReceiptCandidates(row,records,snapshot.allocations||[]).filter(c=>c.exactRef);
+ if(matches.length!==1||matches[0].blocked)return null;
+ const ids=matches[0].ids;
+ if(!doc.documentKey||!ids.every(id=>records.some(r=>String(r.id)===id&&r.receiptDocumentKey===doc.documentKey)))return null;
+ return {id:row.pendingEntryId,account_id:row.cardAccountId,approval:row.pendingApproval,mode:'link',ids,group:'',item:'',supplier_id:''};
+}

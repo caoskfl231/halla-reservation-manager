@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {defaultExpenseGroups,defaultExpenseItems,expenseGroupChoices,expenseItemSuggestions,bankScanMetadata}=require('../js/bank-scan-categories.js');
 const {purchaseGroupChoices,purchaseItemSuggestions}=require('../js/restaurant-bank-purchase.js');
-const {cardCategory}=require('../js/restaurant-card-import.js');
+const {cardCategory,merchantKey,pendingCardRows}=require('../js/restaurant-card-import.js');
 const choices=expenseGroupChoices([],defaultExpenseItems,[]);
 const props={groups:choices,items:defaultExpenseItems};
 test('bank and card operating expense categories and detailed items are available',()=>{
@@ -54,7 +54,7 @@ test('online card form defaults to expense, allows changes to purchase and saves
  }
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)},createTextNode:s=>({textContent:s})};
  const ctx=vm.createContext({document,el:node,Option:function(text,value){this.text=text;this.value=value},crypto:{randomUUID:()=> 'fake-id'},
-  cardApprovalKey,cardReceiptCandidates,cardDuplicate,cardCategory,normalizedParty,purchaseGroupChoices,purchaseItemSuggestions,expenseItemSuggestions,hallaSupplier:'halla-butcher',won:n=>String(n),today:()=> '2026-12-27',choices,defaultExpenseItems});
+  cardApprovalKey,cardReceiptCandidates,cardDuplicate,cardCategory,merchantKey,pendingCardRows,normalizedParty,purchaseGroupChoices,purchaseItemSuggestions,expenseItemSuggestions,hallaSupplier:'halla-butcher',won:n=>String(n),today:()=> '2026-12-27',choices,defaultExpenseItems});
  const s=fs.readFileSync('js/bank-scan.js','utf8').replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function').replace(/import\.meta\.url/g,'"file:///bank-scan.js"');
  vm.runInContext(s,ctx);
  vm.runInContext("updateCount=()=>{};db={};books=[{id:'credit',kind:'card',opening_date:'2026-12-01',name:'테스트카드'}];expenseGroups=choices;items=defaultExpenseItems;addCardRow({name:'네이버파이낸셜(주)',sourceCategory:'전자상거래오픈마켓',cardAccountId:'credit',cardLast4:'0001',cardReference:'12345678',date:'2026-12-26',kind:'out',amount:1000})",ctx);
@@ -69,6 +69,14 @@ test('online card form defaults to expense, allows changes to purchase and saves
  mode.value='purchase';mode.onchange();const pg=field('매입 세부 구분');assert.equal(pg.value,'');
  pg.value='__direct_group__';pg.onchange();field('세부 구분 직접 입력').value='새 매입 구분';field('세부 구분 직접 입력').oninput();field('매입처').value='new';field('매입처').onchange();
  field('거래명세 / 세부 항목 직접 수정').value='새 품목';check.checked=true;assert.equal(row.read().group,'새 매입 구분');assert.equal(row.read().item,'새 품목');
+ vm.runInContext("list.replaceChildren();fundState={pending_cards:[]};addCardRow({name:'테스트PG',sourceCategory:'전자상거래PG',cardAccountId:'credit',cardLast4:'0001',cardReference:'12345679',date:'2026-12-26',kind:'out',amount:1000})",ctx);
+ const pending=document.getElementById('scan-list').children[0],pfield=label=>pending.children.find(x=>x.tag==='label'&&x.firstChild?.textContent===label).children[1];
+ assert.equal(pfield('등록 방식').value,'pending');pending.children[0].children[0].checked=true;assert.equal(pending.read().mode,'pending');
+ vm.runInContext("list.replaceChildren();fundState={pending_cards:[{id:'existing-pending',account_id:'credit',approval:{name:'테스트PG',industry:'전자상거래PG',last4:'0001',reference:'12345679',date:'2026-12-26',amount:1000}}]};scanEntries=[{id:'existing-pending',account_id:'credit',date:'2026-12-26',kind:'out',amount:1000,memo:'[카드승인:0001:2026-12-26:12345679:1000]'}];pendingCardRows(fundState).forEach(addCardRow)",ctx);
+ const reviewed=document.getElementById('scan-list').children[0],rfield=label=>reviewed.children.find(x=>x.tag==='label'&&x.firstChild?.textContent===label).children[1];
+ const rm=rfield('등록 방식');assert.ok(!rm.options.some(o=>o.value==='pending'));rm.value='expense';rm.onchange();
+ const rg=rfield('지출 세부 구분');rg.value='소모품';rg.onchange();reviewed.children[0].children[0].checked=true;
+ assert.equal(reviewed.read().id,'existing-pending');assert.equal(reviewed.read().mode,'expense');assert.equal(reviewed.read().group,'소모품');
 });
 
 test('specific online marketplaces are proposed for bank and card without inventing actual products',()=>{

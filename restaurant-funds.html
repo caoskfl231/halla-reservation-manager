@@ -41,7 +41,7 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 </style><link rel="stylesheet" href="css/restaurant-funds.css?v=sales-01"><link rel="stylesheet" href="css/restaurant-save-actions.css?v=20261121-01"><link rel="stylesheet" href="css/restaurant-spacing.css?v=20261121-01"><link rel="stylesheet" href="css/restaurant-shell.css?v=compact-header-01"><script type="module" src="js/restaurant-shell.js?v=period-icons-02"></script><link rel="stylesheet" href="css/restaurant-funds-tabs.css?v=bank-scan-03"><style>#payee-label[hidden]{display:none}</style><link rel="stylesheet" href="css/bank-scan.css?v=card-approval-01"></head><body class="funds-page"><main><nav class="restaurant-tabs"><a href="restaurant-sales.html?business=restaurant&amp;v=ledger-common-05">매출내역</a><a href="restaurant-statistics.html?business=restaurant&amp;v=ledger-common-05">매출통계</a><a href="restaurant-purchases.html?business=restaurant&amp;v=ledger-common-05">매입내역</a><a href="restaurant-expenses.html?business=restaurant&amp;v=ledger-common-05">지출내역</a><a href="restaurant-funds.html?business=restaurant&amp;v=ledger-common-05" aria-current="page">자금관리</a><a href="restaurant-menu-prices.html?business=restaurant">메뉴 판매단가</a></nav>
 <div class="fund-overview" id="fund-total" aria-label="자금 합계"><div><span>보유자금</span><strong id="fund-available">—</strong></div><div><span>카드 미결제금</span><strong id="fund-debt">—</strong></div></div>
 <div class="fund-main-actions"><button id="entry-new" aria-haspopup="dialog" disabled>거래 인식</button></div>
-<p id="scan-result" role="status" hidden></p><p id="fund-error-banner" role="alert" hidden></p>
+<button id="card-pending-open" type="button" aria-haspopup="dialog" hidden disabled style="width:100%;margin:0 0 10px;background:#f6f8f3;color:#22583e;border:1px solid #b4c9bc;border-radius:10px;min-height:46px">미분류 카드</button><p id="scan-result" role="status" hidden></p><p id="fund-error-banner" role="alert" hidden></p>
 <div class="fund-section-heading"><h2 id="fund-section-title">장부목록</h2><button id="account-new" disabled>+ 등록</button></div>
 <section id="fund-accounts" class="fund-account-list" aria-labelledby="fund-section-title"></section>
 <button type="button" class="fund-panel" aria-haspopup="dialog" aria-controls="deposits-panel" disabled><span>보증금 관리</span><span class="fund-account-amount deposit-summary"><strong id="deposit-contract-sum">—</strong><small id="deposit-due-sum" hidden></small></span></button>
@@ -123,7 +123,7 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 <label>지급 계좌<select id="deposit-account"></select></label>
 <p>지급 후 미지급금 <strong id="deposit-remaining"></strong></p>
 </div><p id="deposit-error" role="alert"></p></div><div class="fund-actions save-dialog-actions"><button>저장</button><button id="deposit-close" type="button" class="secondary">닫기</button></div></form></dialog>
-<script type="module" src="js/restaurant-funds.js?v=online-purchase-01"></script><dialog id="bank-scan" class="fund-dialog" aria-labelledby="scan-title">
+<script type="module" src="js/restaurant-funds.js?v=pending-01"></script><dialog id="bank-scan" class="fund-dialog" aria-labelledby="scan-title">
 <header><h2 id="scan-title">거래 인식</h2><button id="scan-close" aria-label="닫기">×</button></header>
 <div id="scan-scroll" tabindex="0" role="region" aria-label="거래 인식 입력 및 확인"><fieldset id="scan-fields">
 <div id="scan-first">
