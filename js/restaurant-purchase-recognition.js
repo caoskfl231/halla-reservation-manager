@@ -630,6 +630,7 @@ export function purchaseDocumentKey(d){
 export function purchaseDuplicate(d,records=[]){
  const same=records.filter(r=>r.category==='purchase'&&String(r.supplierId)===String(d.supplierId)&&r.date===d.date);
  const key=purchaseDocumentKey(d),ref=compact(d.approval||'');
+ if(d.type==='card'&&ref&&records.some(r=>r.receiptFundEntryId&&r.date===d.date&&compact(r.receiptReference||'')===ref&&Number(r.receiptDocumentTotal)===d.total))return '같은 카드 승인내역이 이미 등록되었습니다.';
  if(same.some(r=>r.receiptDocumentKey===key||(r.receiptReference&&ref&&compact(r.receiptReference)===ref)))return '같은 영수증이 이미 등록되었습니다.';
  if(same.some(r=>Number(r.receiptDocumentTotal)===d.total&&(!r.receiptReference||!ref)))return '같은 날짜·합계의 인식 매입이 이미 있습니다.';
  const legacy=same.filter(r=>!r.receiptDocumentKey);

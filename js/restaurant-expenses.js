@@ -145,7 +145,7 @@ function updateDue() {
  const paid=paidAmount({expensePayments:payments,priorPaid});
  $('receipt-card-kind-label').hidden=$('receipt-settlement-label').hidden||$('receipt-settlement').value!=='card';
  $('receipt-paid-note').hidden=$('receipt-settlement-label').hidden||priorPaid<=0;
- $('receipt-paid-note').textContent='증빙 결제확인 '+money(priorPaid)+' · 자금관리 미연결 (잔액 중복 차감 방지)';
+ $('receipt-paid-note').textContent='증빙 결제확인 '+money(priorPaid)+(editing?.receiptFundEntryId?' · 카드 승인내역 연결 완료':' · 자금관리 미연결 (잔액 중복 차감 방지)');
  const due=Number($('entry-amount').value)-paid;
  $('due-summary').textContent=
   '결제 '+money(paid)+' · '+(due<0?'초과 '+money(-due):'미지급 잔액 '+money(due));
@@ -210,6 +210,7 @@ function expenseFields(r,group,memo){
  return {memoEntry:true,expenseItemCode:'',expenseItemName:groupLabel(group),itemName:name,memo};
 }
 function open(r=null) {
+ if(r?.receiptFundEntryId){alert('카드 승인내역과 연결된 지출입니다. 자금관리에서 연결을 취소한 뒤 수정해 주세요.');return}
  if(!accounts){$('status').textContent='계좌 정보를 확인한 뒤 다시 시도해 주세요.';return}
  editing=r;
  $('entry').reset();

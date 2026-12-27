@@ -135,6 +135,9 @@ export function evidenceKey(d,context){
 }
 export function evidenceDuplicate(d,context){
  const s=merchantSupplier(d,context),p=key(s?.name||d.merchant),ref=key(d.approval),doc=evidenceKey(d,context);
+ // A card approval imported before the photo may carry the provider's merchant label
+ // rather than the branch name. The approval/date/total is a stronger duplicate signal.
+ if(d.type==='card'&&ref&&context.records.some(r=>r.date===d.date&&r.receiptFundEntryId&&key(r.receiptReference)===ref&&Number(r.receiptDocumentTotal)===d.total))return '같은 카드 승인내역이 이미 등록되었습니다. 자금관리에서 연결된 내역을 확인하세요.';
  const same=context.records.filter(r=>['purchase','expense'].includes(r.category)&&r.date===d.date&&((s&&String(r.supplierId)===String(s.id))||key(r.supplierName)===p));
  if(same.some(r=>r.receiptDocumentKey===doc||(ref&&key(r.receiptReference)===ref)))return '동일 증빙이 이미 등록되어 있습니다.';
  if(context.records.some(r=>r.receiptDocumentKey===doc))return '동일 증빙이 이미 등록되어 있습니다.';
