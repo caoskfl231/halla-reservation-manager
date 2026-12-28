@@ -168,7 +168,7 @@ function installRowActions(row,e){
   close();
   if(isCardApprovalEntry(e)&&!deleting){openCardCost(e);return;}
   if(e.linked_source==='expense'){
-   location.href='restaurant-expenses.html?business=restaurant&v=fund-swipe-01&payment='+encodeURIComponent(e.id)+(deleting?'&removePayment=1':'');
+   location.href='restaurant-expenses.html?business=restaurant&v=historical-dates-01&payment='+encodeURIComponent(e.id)+(deleting?'&removePayment=1':'');
   }else if(deleting)cancelEntry(e);
   else openEntry(e);
  }
@@ -187,8 +187,13 @@ function renderRows(target,entries,accounts,ledger){
    else if(e.memo&&label!==e.memo&&label!=='입금'&&label!=='출금')name.append(el('small',label));
   }else name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+(e.to_account_id?' → '+(accounts.get(e.to_account_id)?.name||'계좌'):'')+(e.memo?' · '+e.memo:'')));
   if(e.kind==='purchase')name.append(el('small',e.linked_source==='butcher'?'정육점 수금 자동 반영':e.linked_source==='butcher-payment'?'정육점 수금 연동':e.linked_source==='supplier-payment'?'매입 미지급금 차감':'이전 지불 기록'));
-  if(isCardApprovalEntry(e))name.append(el('small',String(e.memo).startsWith('카드 미분류 · ')?'비용 분류 대기 · 카드 사용액 반영 완료':'승인내역 연동 · 매입·지출 중복 등록 방지'));
-  if(e.before_opening)name.append(el('small','시작일 이전 내역 · 현재 잔액에서 제외'));
+  if(isCardApprovalEntry(e))name.append(el('small',String(e.memo).startsWith('카드 미분류 · ')?(e.before_opening?'비용 분류 대기 · 과거 카드 사용내역':'비용 분류 대기 · 카드 사용액 반영 완료'):'승인내역 연동 · 매입·지출 중복 등록 방지'));
+  const sourceBefore=e.before_opening===true,destBefore=e.to_before_opening===true;
+  if(ledger?ledger===e.to_account_id?destBefore:sourceBefore:sourceBefore||destBefore){
+   const partial=!ledger&&e.to_account_id&&sourceBefore!==destBefore;
+   const excludedAccount=partial?accounts.get(sourceBefore?e.account_id:e.to_account_id)?.name:'';
+   name.append(el('small',partial?'시작일 이전 내역 · '+(excludedAccount||'해당 장부')+' 잔액에서만 제외':'시작일 이전 내역 · 현재 잔액에서 제외'));
+  }
   if(e.linked_source==='butcher'&&!e.account_id)name.append(el('small','결제수단 확인 필요 · 계좌 잔액에서 제외'));
   if(Number(e.discount_amount))name.append(el('small','할인 '+won(e.discount_amount)));
   const sign=historyDirection(e,ledger);
@@ -493,6 +498,11 @@ function showDebt(){
  box.hidden=$('fund-kind').value!=='payment'||!card;
  box.textContent=box.hidden?'':'카드 미결제금 '+won(Math.min(0,Number(card.balance)));
  box.classList.toggle('negative',!box.hidden&&Number(card?.balance)<0);
+ const source=state.accounts.find(a=>a.id===$('fund-source').value),date=$('fund-date').value;
+ const destination=$('fund-destination-label').hidden?null:card;
+ const before=[source,destination].filter(a=>a?.opening_date&&date&&date<a.opening_date);
+ const note=$('fund-history-note');note.hidden=!before.length;
+ note.textContent=before.length?'시작일 이전 거래 · '+before.map(a=>a.name).join(', ')+' 현재 잔액에서 제외됩니다. 거래내역은 등록됩니다.':'';
 }
 function updateDestination(){
  const kind=$('fund-kind').value,select=$('fund-destination'),previous=select.value;
@@ -507,7 +517,7 @@ function updateDestination(){
  showDebt();
 }
 $('fund-source').onchange=updateDestination;
-$('fund-destination').onchange=showDebt;
+$('fund-destination').onchange=showDebt;$('fund-date').oninput=$('fund-date').onchange=showDebt;
 function updateKind(){
  const kind=$('fund-kind').value,move=kind==='transfer'||kind==='payment';
  const [source,example,hint]=modes[kind];
@@ -578,7 +588,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=debt-display-01');
+  const {startScan}=await import('./bank-scan.js?v=historical-dates-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
@@ -658,7 +668,7 @@ $('card-cost-editor').addEventListener('cancel',event=>{if(busy)event.preventDef
 $('card-pending-open').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=debt-display-01');
+  const {startScan}=await import('./bank-scan.js?v=historical-dates-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 비용 분류 완료 · 카드 잔액 중복 반영 없음';$('scan-result').hidden=false;
