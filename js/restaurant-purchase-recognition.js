@@ -537,18 +537,75 @@ function readQuantityRetailRows(lines,total){
 // Beverage wholesalers print previous receivables, sales including container
 // deposits, returned containers and today's net sale. Never use cumulative debt.
 function liquorStatementSummary(lines){
- if(!lines.some(l=>/주\s*류\s*판\s*매\s*계\s*산\s*서|용\s*기\s*보\s*증\s*금|공\s*병\s*보\s*증\s*금/.test(l)))return null;
- const gross=amounts(lines,[/^매\s*출\s*총\s*계\s*[:：]?/]);
- const returned=amounts(lines,[/^용\s*공\s*회\s*수\s*액\s*[:：]?/,/^용\s*기\s*회\s*수\s*액\s*[:：]?/]);
- const net=amounts(lines,[/^판\s*매\s*합\s*계\s*[:：]?/]);
- const credit=amounts(lines,[/^금\s*일\s*외\s*상\s*[:：]?/]);
- const valid=gross!==null&&returned!==null&&net>0&&gross-returned===net&&(credit===null||credit<=net);
- return {total:valid?net:null,hasReturns:returned>0,valid};
+ const joined=compact(lines.join(' '));
+ const title=/주류판매계산서|주류판매계산표/.test(joined);
+ const deposits=/용기보증금|공병보증금|보증금소계/.test(joined);
+ const settlement=/용공회수액|용기공병회수액|용기회수액|금일외상/.test(joined);
+ if(!title&&!(deposits&&settlement)&&!(/매출총계/.test(joined)&&/판매합계/.test(joined)&&settlement))return null;
+ // Read only labelled, standalone money cells. Repeated printed values must
+ // agree; an OCR-conflicting duplicate is not resolved by choosing the last.
+ const money='(?:\\d{1,3}(?:[, .]\\d{3})+|\\d+)';
+ const standalone=new RegExp('^\\s*[₩￦Ww]?\\s*('+money+')\\s*원?\\s*$');
+ const value=raw=>{const m=String(raw||'').trim().match(standalone);if(!m)return null;const n=Number(m[1].replace(/[, .]/g,''));return validMoney(n)?n:null;};
+ const read=patterns=>{
+  const found=[];
+  for(let i=0;i<lines.length;i++){
+   for(const pattern of patterns){
+    const m=lines[i].match(pattern);if(!m)continue;
+    const tail=lines[i].slice(m[0].length).trim();
+    const v=value(tail||lines[i+1]);if(v!==null)found.push(v);break;
+   }
+  }
+  const values=[...new Set(found)];
+  return {value:values.length===1?values[0]:null,conflict:values.length>1};
+ };
+ const gross=read([/^매\s*출\s*총\s*계\s*[:：]?/]);
+ const returned=read([/^용\s*공\s*회\s*수\s*(?:금\s*)?액\s*[:：]?/,/^용\s*기\s*(?:[·ㆍ/]?\s*공\s*병\s*)?회\s*수\s*액\s*[:：]?/]);
+ // On some slips the footer label is lost but the returned-container subtotal
+ // is still printed under the return table. Require both component amounts.
+ const returnTotals=[];
+ for(let i=0;i<lines.length;i++){
+  if(!/^회\s*수\s*합\s*계/.test(lines[i]))continue;
+  const l=lines[i+1]||'',m=l.match(new RegExp('^\\s*('+money+')\\s+('+money+')\\s+('+money+')\\s*원?\\s*$'));
+  if(m){const nums=m.slice(1).map(value);if(nums.every(n=>n!==null)&&nums[0]+nums[1]===nums[2])returnTotals.push(nums[2]);}
+ }
+ const returns=[...new Set([returned.value,...returnTotals].filter(v=>v!==null))];
+ const net=read([/^판\s*매\s*(?:합|함)\s*계\s*[:：]?/]);
+ const credit=read([/^금\s*일\s*외\s*상\s*[:：]?/]);
+ const productSubtotal=read([/^매\s*출\s*소\s*계\s*[:：]?/]);
+ const depositSubtotal=read([/^보\s*증\s*금\s*소\s*계\s*[:：]?/]);
+ const containerDeposit=read([/^용\s*기\s*보\s*증\s*금\s*[:：]?/]);
+ const bottleDeposit=read([/^공\s*병\s*보\s*증\s*금\s*[:：]?/]);
+ const componentDeposit=!containerDeposit.conflict&&!bottleDeposit.conflict&&containerDeposit.value!==null&&bottleDeposit.value!==null?containerDeposit.value+bottleDeposit.value:null;
+ if(depositSubtotal.value===null&&componentDeposit!==null&&productSubtotal.value!==null&&gross.value===componentDeposit+productSubtotal.value)depositSubtotal.value=componentDeposit;
+ const returnAmount=returns.length===1?returns[0]:null;
+ const computed=gross.value!==null&&returnAmount!==null?gross.value-returnAmount:null;
+ const subtotalConflict=productSubtotal.conflict||depositSubtotal.conflict||(componentDeposit!==null&&depositSubtotal.value!==null&&componentDeposit!==depositSubtotal.value)||(gross.value!==null&&productSubtotal.value!==null&&depositSubtotal.value!==null&&productSubtotal.value+depositSubtotal.value!==gross.value);
+ const conflict=[gross,returned,net,credit].some(r=>r.conflict)||returns.length>1||
+  (gross.value!==null&&net.value!==null&&net.value>gross.value)||
+  (computed!==null&&net.value!==null&&computed!==net.value);
+ // Two independently labelled matching net values can be used if gross or
+ // returns is unreadable; never use a previous or cumulative receivable.
+ const independentlyMatched=net.value!==null&&net.value===credit.value;
+ const confirmedTotal=net.value!==null&&(computed===net.value||independentlyMatched)?net.value:
+  net.value===null&&computed!==null&&computed===credit.value?computed:null;
+ const valid=!conflict&&confirmedTotal>0&&(credit.value===null||credit.value<=confirmedTotal);
+ const total=valid?confirmedTotal:null;
+ const detail=valid?[
+  !subtotalConflict&&productSubtotal.value!==null?'주류 판매소계 '+won(productSubtotal.value):'',
+  !subtotalConflict&&depositSubtotal.value!==null?'용기·공병 보증금 '+won(depositSubtotal.value):'',
+  gross.value!==null?'매출총계 '+won(gross.value):'',
+  returnAmount!==null?'회수액 '+won(returnAmount):'',
+  '금일 판매합계 '+won(total),
+  credit.value!==null?'금일 외상 '+won(credit.value):''
+ ].filter(Boolean).join(' · '):'';
+ return {total,gross:gross.value,returned:returnAmount,net:net.value,credit:credit.value,productSubtotal:subtotalConflict?null:productSubtotal.value,depositSubtotal:subtotalConflict?null:depositSubtotal.value,detail,valid,complete:valid&&computed===total,netInferred:valid&&net.value===null,subtotalConflict};
 }
 export function parseReceipt(text,suppliers=[]){
  const lines=normalize(text).split(/\r?\n/).map(v=>v.trim().replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g,'$1,')).filter(Boolean).slice(0,500);
  const joined=lines.join('\n'),flat=compact(joined);
- const statement=/거래명세서|거래명세표|납품서|공급받는자|거래명세|주류판매계산서/.test(flat)||gridHeader(lines)>=0;
+ const liquor=liquorStatementSummary(lines);
+ const statement=!!liquor||/거래명세서|거래명세표|납품서|공급받는자|거래명세|주류판매계산서/.test(flat)||gridHeader(lines)>=0;
  const card=/카드매출전표|신용매출전표|신용매입전표|신용구매|신용승인|IC신용|신용카드|체크카드|카드승인|승인번호|승인금액|국민카드|신한카드|삼성카드|현대카드|롯데카드|하나카드|우리카드|비씨카드|cardapproval/.test(flat);
  const cash=/현금영수증|현금결제/.test(flat);
  const type=statement?'statement':card?'card':cash?'cash':'unknown';
@@ -558,7 +615,6 @@ export function parseReceipt(text,suppliers=[]){
  const cardPatterns=[/결\s*제\s*총\s*액\s*[:：]?/,/청\s*구\s*금\s*액\s*[:：]?/,/승\s*인\s*금\s*액\s*[:：]?/,/카\s*드\s*결\s*제\s*금\s*액\s*[:：]?/,/결\s*제\s*금\s*액\s*[:：]?/];
  const totalPatterns=[/합\s*계\s*금\s*액\s*[:：]?/,/총\s*(?:합\s*계|금\s*액|액)\s*[:：]?/,/^\s*합\s*계\s*[:：]?/,/청\s*구\s*금\s*액\s*[:：]?/];
  let readItems=readRows(lines);
- const liquor=statement?liquorStatementSummary(lines):null;
  let total=statement?(liquor?liquor.total:statementAmount(lines,readItems)):amounts(lines,[...cardPatterns,...totalPatterns]);
  const pos=!statement?readRetailPOS(lines):null;
  if(pos){
@@ -584,7 +640,13 @@ export function parseReceipt(text,suppliers=[]){
   }
  }
  if(total===null&&!statement&&!pos?.conflict&&supply!==null&&vat!==null)total=supply+vat;
- const supplier=supplierFrom(lines,suppliers,statement),date=findDate(lines);
+ let supplier=supplierFrom(lines,suppliers,statement);
+ const date=findDate(lines);
+ if(liquor&&!supplier.matched){
+  const footer=lines.flatMap((l,i)=>i>lines.length*.45&&/^(?:tel|전화)\s*[:：]?/i.test(lines[i+1]||'')?[l.replace(/^\s*[[(|]?\s*주\s*[)\]]\s*/,'')]:[]);
+  const matches=suppliers.filter(v=>!ownCompany(v.name)&&[v.name,...(v.aliases||[])].some(n=>footer.some(f=>supplierKey(f)===supplierKey(n))));
+  if(matches.length===1)supplier={supplierId:matches[0].id,supplierName:matches[0].name,matched:true,supplierSource:'liquor-footer'};
+ }
  const cardApprovals=lines.flatMap(l=>[...l.matchAll(/승\s*인\s*(?:번\s*호|N\s*O\.?)\s*[:：]?\s*(\d{4}\s+\d{4}|\d{6,12})(?!\d)/gi)].map(m=>m[1].replace(/\s/g,'')));
  const distinctApprovals=[...new Set(cardApprovals)];
  let rawApproval=type==='card'?(distinctApprovals.length===1?distinctApprovals[0]:''):labelValue(lines,/^\s*(?:승\s*인\s*번\s*호|전\s*표\s*번\s*호|문\s*서\s*번\s*호|명\s*세\s*서\s*번\s*호)\s*[:：]?\s*([A-Za-z0-9-]{3,40})/);
@@ -592,14 +654,24 @@ export function parseReceipt(text,suppliers=[]){
   const adjacent=lines.flatMap((l,i)=>/^승\s*인\s*번\s*호\s*[:：]?$/.test(l)?[lines[i-1],lines[i+1]].filter(Boolean).map(v=>v.match(/^[:：]?\s*([0-9]{6,12})$/)?.[1]).filter(Boolean):[]);
   if(new Set(adjacent).size===1)rawApproval=adjacent[0];
  }
- let rows=liquor?[]:fuelRows(lines,readItems,total,type,supplier);
+ // Current positive-line ledger cannot represent a separate return credit.
+ // Keep a single reviewed net purchase row and disclose the components;
+ // do not invent unit prices or overstate the supplier's payable.
+ let rows=liquor?(liquor.valid?[{name:'주류 매입 정산',group:'주류',unit:'건',quantity:1,unitPrice:total,amount:total,review:false,amountOnly:true,liquorDetail:liquor.detail}]:[]):fuelRows(lines,readItems,total,type,supplier);
  const rowSum=rows.reduce((s,r)=>s+r.amount,0),warnings=[];
  if(supplier.supplierSource==='supplier-cell')warnings.push('분리된 상호 칸에서 업체명을 추정했습니다. 원본 공급자 상호와 비교해 주세요.');
+ if(supplier.supplierSource==='liquor-footer')warnings.push('주류 계산서 하단의 등록 업체명을 연결했습니다. 원본 공급자 상호를 확인해 주세요.');
  if(supplier.supplierSource==='account-holder')warnings.push('공급자 상호 대신 반복된 예금주명을 후보로 사용했습니다. 원본 공급자 상호와 반드시 비교해 주세요.');
  if(!supplier.matched)warnings.push(supplier.supplierName?'등록된 매입처와 직접 연결해 주세요.':'매입처명을 확인해 주세요.');
  if(!date)warnings.push('거래일자가 인식되지 않았습니다.');
  if(total===null)warnings.push(statement&&lines.some(l=>balanceLabel.test(l))?'금일 매입합계를 확인해 주세요. 이전 미수금이나 누적 합계는 매입금액이 아닙니다.':'합계 또는 승인금액을 직접 확인해 주세요.');
- if(liquor)warnings.push(liquor.valid?'주류명세서의 금일 판매합계를 인식했습니다. 용기·공병 보증금과 회수금액, 품목을 확인해 주세요.':'주류명세서의 매출 총계와 회수액 및 판매합계가 일치하는지 확인해 주세요. 누적 채권은 등록하지 않습니다.');
+ if(liquor){
+  warnings.push(liquor.valid?'주류명세서: '+liquor.detail+' · 회수액 반영 후 금일 합계 1건으로 등록합니다. 품목별 및 보증금 별도 장부 등록은 하지 않습니다.':'주류명세서의 매출총계·회수액·판매합계를 대조해 주세요. 누적 채권은 등록하지 않습니다.');
+  if(liquor.valid&&!liquor.complete)warnings.push('매출총계 또는 회수액 일부가 읽히지 않아 금일 판매합계와 외상금액이 일치하는 것을 기준으로 표시했습니다. 원본을 확인하세요.');
+  if(liquor.subtotalConflict)warnings.push('주류 판매소계와 보증금 소계가 맞지 않아 세부 소계는 표시하지 않았습니다. 원본을 확인하세요.');
+  if(liquor.netInferred)warnings.push('금일 판매합계는 매출총계 − 회수액으로 계산하고 금일 외상과 대조했습니다.');
+  if(liquor.valid&&liquor.credit!==null&&liquor.credit!==total)warnings.push('금일 외상과 판매합계가 다릅니다. 부분결제 여부는 실제 결제내역으로 확인해 주세요.');
+ }
  if(distinctApprovals.length>1)warnings.push('서로 다른 승인번호가 인식되었습니다. 직접 확인해 주세요.');
  if(pos?.conflict)warnings.push('판매합계와 카드 승인금액이 서로 다릅니다. 실제 결제금액을 확인해 주세요.');
  if(!rows.length)warnings.push('품목 상세가 없습니다. 직접 입력하거나 합계만 등록할 수 있습니다.');
@@ -616,7 +688,7 @@ export function parseReceipt(text,suppliers=[]){
   warnings.push('품목 금액이 공급가액 기준입니다. 부가세 '+won(vat)+'을 별도 항목으로 추가할 수 있습니다.');
  }else if(rows.length&&total!==null&&rowSum!==total)warnings.push('품목 합계와 문서 합계가 다릅니다. 직접 확인해 주세요.');
  if(statement&&card)warnings.push('명세서와 카드 결제 표시가 함께 있습니다. 실제 결제 여부를 확인하세요.');
- return {type,paymentMethod,date,total,supply,vat,approval:rawApproval,rows,...supplier,warnings,text:joined};
+ return {type,paymentMethod,date,total,supply,vat,approval:rawApproval,rows,...supplier,warnings,text:joined,liquor};
 }
 
 // Multiple OCR passes can recognize complementary sections. Never replace a
@@ -627,6 +699,12 @@ export function combineStatementReads(primary,secondary,suppliers=[]){
  if(a.type!=='statement'||!a.date||!String(secondary||'').trim())return primary;
  const lines=normalize(secondary).split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,500);
  const b=parseReceipt('거래명세표\n'+lines.join('\n'),suppliers);
+ if(a.liquor||b.liquor){
+  if(a.liquor?.valid&&a.supplierName&&a.date)return primary;
+  if(a.date&&b.date&&a.date!==b.date||a.supplierName&&b.supplierName&&supplierKey(a.supplierName)!==supplierKey(b.supplierName))return primary;
+  const combined=primary+'\n'+lines.join('\n'),c=parseReceipt(combined,suppliers);
+  return c.liquor?.valid&&c.date&&c.supplierName?combined:primary;
+ }
  if(b.date&&b.date!==a.date||a.total!==null&&b.total!==null&&b.total!==a.total||a.matched&&b.matched&&a.supplierId!==b.supplierId||a.supplierName&&b.supplierName&&supplierKey(a.supplierName)!==supplierKey(b.supplierName))return primary;
  const merchant=a.supplierName||b.supplierName;
  const total=a.total!==null?a.total:(b.total>0&&lines.some(l=>currentLabel.test(l))?b.total:null);
@@ -712,7 +790,7 @@ export function buildPurchaseDocument(d,context){
  // Receipt OCR proves purchase evidence, not a matched bank entry. Payment stays zero.
  return d.rows.map((r,i)=>({date:d.date,type:'expense',category:'purchase',source:'restaurant-manual-purchase',supplierId:supplier.id,supplierName:supplier.name,
   itemGroup:r.group.trim(),itemName:r.name.trim(),unit:r.unit.trim(),quantity:r.quantity,unitPrice:r.unitPrice,amount:r.amount,payment:0,paymentDiscount:0,
-  memo:[documentTypes[d.type]+' 인식',String(d.memo||'').trim()].filter(Boolean).join(' · ').slice(0,300),
+  memo:[documentTypes[d.type]+' 인식',r.liquorDetail,String(d.memo||'').trim()].filter(Boolean).join(' · ').slice(0,300),
   receiptDocumentKey:key,receiptLine:i+1,receiptDocumentTotal:d.total,receiptDocumentType:d.type,receiptReference:String(d.approval||'').trim()}));
 }
 export function canAddReceiptVat(rows,parsed,total){
