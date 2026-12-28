@@ -91,3 +91,53 @@ test('complete liquor net amount prevents a slow unnecessary OCR fallback',async
  let fallback=0;const result=await runReceiptOCRPasses({primary:async()=>t,alternate:async()=>{fallback++;return ''},now:()=>0});
  assert.equal(result,t);assert.equal(fallback,0);
 });
+
+test('mobile recognition uses same parser, allows slower primary to finish, and avoids unnecessary fallback',async()=>{
+ const {isMobileReceiptDevice,runReceiptOCRPasses}=require('../js/restaurant-purchase-ocr.js');
+ assert.equal(isMobileReceiptDevice({userAgent:'iPhone'}),true);
+ assert.equal(isMobileReceiptDevice({userAgent:'Android'}),true);
+ assert.equal(isMobileReceiptDevice({platform:'MacIntel',maxTouchPoints:5}),true);
+ assert.equal(isMobileReceiptDevice({userAgent:'Windows',maxTouchPoints:0}),false);
+ const good='주류판매계산서\n공급자 (주)가상주류\n매출일자 2026-12-12\n매출총계 112,000\n용공회수액 20,000\n판매합계 92,000\n금일외상 92,000';
+ let clock=0,called=0;
+ const primary=async ms=>{assert.ok(ms>=65000);clock+=65000;return good;};
+ const alternate=async()=>{called++;return '';};
+ assert.equal(await runReceiptOCRPasses({mobile:true,primary,alternate,now:()=>clock}),good);
+ assert.equal(called,0);
+ clock=0;
+ assert.equal(await runReceiptOCRPasses({mobile:true,precise:true,initialText:'주류판매계산서\n공급자 (주)가상주류',primary,alternate,now:()=>clock}),good);
+ assert.equal(called,0);
+});
+test('mobile scan caps pixel budget, divides long slips into smaller consecutive tiles',()=>{
+ const {receiptImageSize,receiptTileBounds}=require('../js/restaurant-purchase-ocr.js');
+ const [w,h]=receiptImageSize(6000,8000,true);
+ assert.ok(w*h<=4810000);assert.ok(Math.abs(w/h-.75)<.001);
+ assert.deepEqual(receiptImageSize(583,2048,false),[1139,4000]);
+ const width=1100,height=3800,data=new Uint8ClampedArray(width*height*4).fill(255);
+ const mobile=receiptTileBounds({width,height,data},true),pc=receiptTileBounds({width,height,data});
+ assert.equal(pc.length,2);assert.equal(mobile.length,3);
+ assert.equal(mobile[0][0],0);assert.equal(mobile.at(-1)[1],height);
+ for(let i=1;i<mobile.length;i++)assert.equal(mobile[i][0],mobile[i-1][1]);
+ assert.ok(mobile.every(([a,b])=>b-a<=1450));
+});
+test('mobile image decoding falls back to normal image element when bitmap API rejects',async()=>{
+ const {decodeReceiptImage}=require('../js/restaurant-purchase-ocr.js');
+ const before={bitmap:globalThis.createImageBitmap,image:globalThis.Image};
+ const originalRevoke=URL.revokeObjectURL;let revoked=0;
+ try{
+  globalThis.createImageBitmap=async()=>{throw Error('not supported')};
+  globalThis.Image=class {
+   naturalWidth=583;naturalHeight=2048;
+   set src(value){queueMicrotask(()=>this.onload?.());}
+   removeAttribute(){this.removed=true;}
+  };
+  URL.revokeObjectURL=(url)=>{revoked++;originalRevoke(url);};
+  const decoded=await decodeReceiptImage(new Blob(['test'],{type:'image/jpeg'}));
+  assert.equal(decoded.width,583);assert.equal(decoded.height,2048);decoded.close();
+  assert.equal(revoked,1);assert.equal(decoded.source.removed,true);
+ }finally{
+  if(before.bitmap===undefined)delete globalThis.createImageBitmap;else globalThis.createImageBitmap=before.bitmap;
+  if(before.image===undefined)delete globalThis.Image;else globalThis.Image=before.image;
+  URL.revokeObjectURL=originalRevoke;
+ }
+});
