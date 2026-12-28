@@ -31,7 +31,7 @@ evidenceButton.disabled=!rows;
 evidenceButton.onclick=async()=>{
  evidenceButton.disabled=true;
  try{
-  const [db,{startEvidenceScan},{planEvidenceSave,evidenceTotals}]=await Promise.all([import('./db.js?v=app-20261018-working-mobile-02'),import('./restaurant-evidence-scan.js?v=liquor-long-receipt-01'),import('./restaurant-evidence-recognition.js?v=liquor-long-receipt-01')]);
+  const [db,{startEvidenceScan},{planEvidenceSave,evidenceTotals}]=await Promise.all([import('./db.js?v=app-20261018-working-mobile-02'),import('./restaurant-evidence-scan.js?v=receipt-mobile-01'),import('./restaurant-evidence-recognition.js?v=liquor-long-receipt-01')]);
   const context=await evidenceContext(db);evidenceResult.hidden=true;
   startEvidenceScan({...context,save:async d=>{
    const fresh=await evidenceContext(db);const {additions,customer}=planEvidenceSave(d,fresh);
