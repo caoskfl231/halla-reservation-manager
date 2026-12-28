@@ -27,7 +27,7 @@ test('unlabelled merchant on IC terminal slip uses immediate header and registra
 });
 test('long liquor statement uses current net sales instead of gross including returned bottles or cumulative receivable',()=>{
  const t='주류판매계산서\n공급자: (주)가상주류\n매출 일자: 2026-12-12\n공급받는자 할라정육식당\n용기보증금 11,500원\n공병보증금 14,200원\n매출 총계 : 227,700원\n[입금증]\n전일 채권 : 82,700원\n매출 총계 : 227,700원\n용공회수액 : 9,600원\n판매 합계 : 218,100원\n금일 외상 : 218,100원\n채권 잔액 : 300,800원';
- const d=parseEvidence(t,context);check(d,'(주)가상주류',218100,'statement');assert.equal(d.receiptSettlement,'unpaid');assert.equal(d.rows.length,0);assert.ok(d.warnings.some(s=>s.includes('보증금')));
+ const d=parseEvidence(t,context);check(d,'(주)가상주류',218100,'statement');assert.equal(d.receiptSettlement,'unpaid');assert.equal(d.rows.length,1);assert.equal(d.rows[0].kind,'purchase');assert.equal(d.rows[0].group,'주류');assert.equal(d.rows[0].amount,218100);assert.ok(d.warnings.some(s=>s.includes('보증금')));
  assert.equal(parseReceipt(t.replace('판매 합계 : 218,100','판매 합계 : 218,200')).total,null);
 });
 test('convenience-store quantity and amount-only row reconciles count and total; waste bags are supplies',()=>{
@@ -53,4 +53,41 @@ test('single parsed row without essential fields triggers a bounded alternate pa
  assert.equal(count,1);assert.equal(parseReceipt(result,context.suppliers).total,12000);
  const slip='상호: 가상상점\nKB국민카드 매출표\n거래일시 26/12/12\n승인번호 12345678\n합계금액 12000';
  count=0;assert.equal(await runReceiptOCRPasses({primary:async()=>slip,alternate:async()=>{count++;return ''},now:()=>0}),slip);assert.equal(count,0);
+});
+
+test('liquor slip with split values and returned-container footer can register one payable without duplicate cost',()=>{
+ const suppliers=[{id:'drinks',name:'가상주류',type:'매입처'}],ctx={...context,suppliers,parties:suppliers};
+ const t='주류판매계산서\n공 급 자 : (주)가상주류\n매출 일자 : 2026-12-12\n공급받는자 할라정육식당\n매출 소계 : 100,000원\n용기보증금 5,000원\n공병보증금 7,000원\n보증금소계 12,000원\n매출 총계 :\n112,000원\n회수합계 5 0 0\n12,000 8,000 20,000\n전일 채권 : 40,000원\n매출 총계 : 112,000원\n용공회수액 : 20,000원\n판매 합계 : 92,000원\n금일 외상 : 92,000원\n채권 잔액 : 132,000원';
+ const d=parseEvidence(t,ctx);assert.equal(d.supplierId,'drinks');assert.equal(d.type,'statement');assert.equal(d.total,92000);assert.equal(d.receiptSettlement,'unpaid');assert.deepEqual(evidenceTotals(d.rows),{total:92000,purchase:92000,expense:0,unclassified:0});
+ const additions=planEvidenceSave({...d,confirmed:true},ctx).additions;assert.equal(additions.length,1);assert.equal(additions[0].payment,0);assert.equal(additions[0].amount,92000);assert.equal(additions[0].itemGroup,'주류');assert.match(additions[0].memo,/매출총계 112,000원.*회수액 20,000원/);
+ assert.throws(()=>planEvidenceSave({...d,confirmed:true},{...ctx,records:additions}),/이미 등록|같은 업체/);
+ // A missing net label can only be calculated when the separately printed
+ // current credit agrees; a missing return is safe if printed net/credit match.
+ assert.equal(parseReceipt(t.replace('판매 합계 : 92,000원\n','')).total,92000);
+ assert.equal(parseReceipt(t.replace('용공회수액 : 20,000원\n','')).total,92000);
+ assert.equal(parseReceipt(t.replace('매출 총계 : 112,000원','매출 총계 : 122,000원')).total,null);
+ assert.equal(parseReceipt(t.replace('용공회수액 : 20,000원','용공회수액 : 25,000원')).total,null);
+ assert.equal(parseReceipt(t.replace('판매 합계 : 92,000원','판매 합계 : 91,000원')).total,null);
+ const missing=t.replace('판매 합계 : 92,000원\n','').replace('금일 외상 : 92,000원\n','');
+ assert.equal(parseReceipt(missing).total,null);
+ assert.equal(parseEvidence(missing,ctx).rows.length,0);
+ const alt=t.replace('주류판매계산서','수류판매계산서').replace('공 급 자 : (주)가상주류','공 급 자 : (주)오인주류')+'\n[주)가상주류\ntel: 02-000-0000';
+ const footer=parseEvidence(alt,ctx);assert.equal(footer.supplierId,'drinks');assert.equal(footer.total,92000);
+ assert.ok(footer.warnings.some(w=>w.includes('하단')));
+});
+test('long slips preserve all scan regions without splitting ink-heavy rows; standard receipts remain one image',()=>{
+ const {receiptTileBounds}=require('../js/restaurant-purchase-ocr.js');
+ const w=400,h=2400,data=new Uint8ClampedArray(w*h*4).fill(255);
+ for(let y=780;y<815;y++)for(let x=0;x<w;x++)data[(y*w+x)*4]=0;
+ const bounds=receiptTileBounds({width:w,height:h,data});
+ assert.equal(bounds.length,3);assert.equal(bounds[0][0],0);assert.equal(bounds.at(-1)[1],h);
+ assert.ok(bounds[0][1]<780||bounds[0][1]>814);
+ for(let i=1;i<bounds.length;i++)assert.equal(bounds[i][0],bounds[i-1][1]);
+ assert.deepEqual(receiptTileBounds({width:800,height:1300,data:null}),[[0,1300]]);
+});
+test('complete liquor net amount prevents a slow unnecessary OCR fallback',async()=>{
+ const {runReceiptOCRPasses}=require('../js/restaurant-purchase-ocr.js');
+ const t='주류판매계산서\n공급자 (주)가상주류\n매출일자 2026-12-12\n매출총계 112,000\n용공회수액 20,000\n판매합계 92,000\n금일외상 92,000';
+ let fallback=0;const result=await runReceiptOCRPasses({primary:async()=>t,alternate:async()=>{fallback++;return ''},now:()=>0});
+ assert.equal(result,t);assert.equal(fallback,0);
 });

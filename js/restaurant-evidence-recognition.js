@@ -1,5 +1,5 @@
 import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=2';
-import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=receipt-formats-01';
+import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=liquor-long-receipt-01';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=online-purchase-01';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
 const active=s=>s.status!=='inactive'&&!s.archived;
@@ -32,6 +32,7 @@ const unresolved=reason=>({kind:'',group:'',reason});
 const aggregateName=name=>/품목미확인|증빙합계|일괄매입|품목미상|합계등록/.test(key(name));
 export function classifyEvidenceItem(name,merchant,records=[],expenseGroups=defaultExpenseGroups){
  const item=key(name),party=key(merchant);
+ if(item==='주류매입정산')return {kind:'purchase',group:'주류',reason:'금일 주류 판매합계 · 공병 회수 정산'};
  if(!item||aggregateName(name)||/^(?:부가세|부가가치세|vat|할인|배송비|운송비|택배비)$/.test(item))return unresolved('직접 분류 필요');
  // A previously stored generic aggregate is never treated as a learned product.
  const history=records.filter(r=>party&&key(r.supplierName)===party&&key(r.itemName||r.expenseItemName)===item&&['purchase','expense'].includes(r.category))
@@ -90,7 +91,7 @@ export function parseEvidence(text,context){
  const supplier=matchedSupplier(merchant,context);
  const settlement=receiptSettlement(parsed);
  let rows=parsed.rows.map(r=>({...r,...classifyEvidenceItem(r.name,merchant,context.records,context.expenseGroups.map(g=>g.name))}));
- if(!rows.length)rows=simpleAmountRows(parsed,context);
+ if(!rows.length&&!parsed.liquor)rows=simpleAmountRows(parsed,context);
  if(!rows.length){const suggested=aggregateEvidenceSuggestion(parsed,context);if(suggested)rows=[suggested]}
  // Card-terminal slips often contain no item breakdown at all. Prepare a
  // review-only total, not a fabricated item or an automatic expense category.
@@ -180,7 +181,7 @@ export function buildEvidenceDocument(d,context){
  const merchant=supplier?.name||d.merchant.trim();
  const memo=[documentTypes[d.type]+' 증빙 인식',String(d.memo||'').trim()].filter(Boolean).join(' · ').slice(0,300);
  return d.rows.map((r,i)=>{
-  const common={date:d.date,type:'expense',supplierName:merchant,itemName:r.name.trim(),unit:r.unit.trim(),quantity:r.quantity,unitPrice:r.unitPrice,amount:r.amount,memo:[memo,r.fuelDetail].filter(Boolean).join(' · ').slice(0,300),receiptDocumentKey,receiptLine:i+1,receiptDocumentTotal:d.total,receiptDocumentType:d.type,receiptReference:String(d.approval||'').trim()};
+  const common={date:d.date,type:'expense',supplierName:merchant,itemName:r.name.trim(),unit:r.unit.trim(),quantity:r.quantity,unitPrice:r.unitPrice,amount:r.amount,memo:[memo,r.fuelDetail,r.liquorDetail].filter(Boolean).join(' · ').slice(0,300),receiptDocumentKey,receiptLine:i+1,receiptDocumentTotal:d.total,receiptDocumentType:d.type,receiptReference:String(d.approval||'').trim()};
   const settlement=receiptPaymentFields(method,r.amount,d.receiptCardKind);
   if(r.kind==='purchase')return {...common,category:'purchase',source:'restaurant-manual-purchase',supplierId:supplier.id,itemGroup:r.group.trim(),payment:settlement.priorPaid,paymentDiscount:0,paymentMethod:settlement.paymentMethod,receiptPaidMethod:settlement.receiptPaidMethod,receiptCardKind:settlement.receiptCardKind};
   const item=context.items?.find(v=>!v.archived&&v.group===r.group&&key(v.name)===key(r.name));
