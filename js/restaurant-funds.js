@@ -125,7 +125,7 @@ function installRowActions(row,e){
  const wrap=el('div','','tx-swipe'),actions=el('div','','tx-actions');
  const edit=el('button','수정'),remove=el('button','삭제');
  edit.type=remove.type='button';
- edit.disabled=busy||e.kind==='purchase'||isCardApprovalEntry(e);remove.disabled=busy;
+ edit.disabled=busy||e.kind==='purchase';remove.disabled=busy;
  actions.append(edit,remove);
  row.tabIndex=0;row.setAttribute('role','button');
  row.setAttribute('aria-label',row.textContent+' · 거래 관리');
@@ -166,6 +166,7 @@ function installRowActions(row,e){
  function manage(deleting){
   if(busy)return;
   close();
+  if(isCardApprovalEntry(e)&&!deleting){openCardCost(e);return;}
   if(e.linked_source==='expense'){
    location.href='restaurant-expenses.html?business=restaurant&v=fund-swipe-01&payment='+encodeURIComponent(e.id)+(deleting?'&removePayment=1':'');
   }else if(deleting)cancelEntry(e);
@@ -584,6 +585,76 @@ $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
   });
  }catch(e){alert('거래 인식 화면을 열 수 없습니다. '+e.message)}
 };
+async function openCardCost(entry){
+ if(busy)return;
+ if((state.pending_cards||[]).some(p=>String(p.id)===String(entry.id))){
+  $('card-pending-open').click();return;
+ }
+ const dialog=$('card-cost-editor'),form=$('card-cost-form'),saveButton=$('card-cost-save'),error=$('card-cost-error');
+ const mode=$('card-cost-mode'),group=$('card-cost-group'),custom=$('card-cost-custom'),supplier=$('card-cost-supplier'),item=$('card-cost-item');
+ if(dialog.open)return;
+ busy=true;form.onsubmit=e=>e.preventDefault();error.textContent='거래 분류 불러오는 중…';saveButton.disabled=true;form.querySelector('.fund-fields').hidden=true;
+ $('card-cost-info').textContent=entry.date+' · '+won(-Number(entry.amount));dialog.showModal();
+ try{
+  const details=await fundWrite('card_cost_details',{id:entry.id});
+  const [db,expense,purchase]=await Promise.all([
+   import('./db.js?v=app-20261018-working-mobile-02'),
+   import('./bank-scan-categories.js?v=online-purchase-01'),
+   import('./restaurant-bank-purchase.js?v=category-catalog-01')
+  ]);
+  const [records,customers,saved,groups]=await Promise.all([db.getTransactions(),db.getCustomers(),db.getCashflowItems(),db.getCashflowGroups()]);
+  const items=new Map(expense.defaultExpenseItems.map(v=>[v.code,v]));
+  for(const v of saved)if(v.source==='restaurant-expense-items')items.set(v.code,v);
+  const itemList=[...items.values()].filter(v=>!v.archived);
+  const expenseGroups=expense.expenseGroupChoices(groups,itemList,records);
+  const purchaseGroups=purchase.purchaseGroupChoices(records,state.entries);
+  const archivedGroups=new Set(groups.filter(g=>g.source==='restaurant-expense-groups'&&g.archived).map(g=>g.name));
+  const parties=purchase.purchaseChoices(customers,records).filter(p=>!purchase.isHallaSupplier(p.name)&&p.id!==purchase.hallaSupplier);
+  const direct='__direct_group__';
+  $('card-cost-info').textContent=details.date+' · '+details.merchant+' · '+won(-Number(details.amount));
+  supplier.replaceChildren(new Option('매입처 선택',''),...parties.map(p=>new Option(p.name,String(p.id))),new Option(details.merchant+' 신규 매입처 등록','new'));
+  if(details.supplier_id&&parties.some(p=>String(p.id)===String(details.supplier_id)))supplier.value=String(details.supplier_id);
+  else {
+   const matched=parties.filter(p=>expense.normalizedParty(p.name)===expense.normalizedParty(details.merchant));
+   supplier.value=matched.length===1?String(matched[0].id):matched.length===0?'new':'';
+  }
+  const currentGroup=()=>group.value===direct?custom.value.trim():group.value;
+  function refresh(){
+   const isPurchase=mode.value==='purchase';
+   $('card-cost-custom-label').hidden=group.value!==direct;custom.required=group.value===direct;custom.disabled=group.value!==direct;
+   $('card-cost-supplier-label').hidden=!isPurchase;supplier.required=isPurchase;supplier.disabled=!isPurchase;
+   const names=isPurchase?purchase.purchaseItemSuggestions(currentGroup(),records,state.entries,supplier.value==='new'?'':supplier.value):expense.expenseItemSuggestions(currentGroup(),itemList,records);
+   $('card-cost-suggestions').replaceChildren(...names.map(n=>new Option(n,n)));
+  }
+  function configure(initial=false){
+   const choices=mode.value==='purchase'?purchaseGroups.map(g=>({name:g,label:g})):expenseGroups;
+   group.replaceChildren(new Option('선택해 주세요',''),...choices.map(g=>new Option(g.label,g.name)),new Option('직접 입력·새 구분',direct));
+   custom.value='';
+   if(initial&&details.group){
+    if(choices.some(g=>g.name===details.group))group.value=details.group;
+    else{group.value=direct;custom.value=details.group;}
+   }
+   refresh();
+  }
+  mode.value=details.mode;item.value=details.item||'';configure(true);
+  mode.onchange=()=>configure(false);group.onchange=custom.oninput=supplier.onchange=refresh;
+  error.textContent='';form.querySelector('.fund-fields').hidden=false;saveButton.disabled=false;
+  form.onsubmit=async event=>{
+   event.preventDefault();if(busy||!form.reportValidity())return;
+   if(!currentGroup()||(mode.value==='expense'&&archivedGroups.has(currentGroup()))){error.textContent='사용할 세부 구분을 선택해 주세요.';return;}
+   if(!confirm('카드 승인금액은 그대로 두고 매입·지출 분류를 수정할까요?'))return;
+   busy=true;saveButton.disabled=true;error.textContent='저장 중…';
+   try{
+    state=await fundWrite('edit_card_cost',{id:details.id,version:details.version,mode:mode.value,group:currentGroup(),item:item.value.trim(),supplier_id:mode.value==='purchase'?supplier.value:null});
+    dialog.close();busy=false;draw();$('scan-result').textContent='카드 비용 수정 완료 · 카드 잔액 변동 없음';$('scan-result').hidden=false;
+   }catch(e){error.textContent=e.message;}
+   finally{busy=false;saveButton.disabled=false;}
+  };
+ }catch(e){error.textContent=e.message;}
+ finally{busy=false;}
+}
+$('card-cost-close').onclick=()=>{if(!busy)$('card-cost-editor').close()};
+$('card-cost-editor').addEventListener('cancel',event=>{if(busy)event.preventDefault()});
 $('card-pending-open').onclick=async()=>{
  if(busy)return;
  try{
