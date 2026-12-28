@@ -162,7 +162,7 @@ function addPayment(payment={}) {
  <label>결제수단<select class="pay-kind"><option value="bank">계좌이체</option><option value="cash">현금</option><option value="card">카드</option></select></label>
  <label>출금계좌·카드<select class="pay-account" required></select></label>
  <label>지급처<select class="restaurant-payee"><option value="">선택 안 함</option><option value="butcher">할라축산</option><option value="other">다른 거래처</option></select></label>
- <button type="button">결제 삭제</button>`;
+ <p class="fund-note pay-history-note" hidden></p><button type="button">결제 삭제</button>`;
  box.querySelector('.restaurant-payee').value=payment.restaurantPayee||'';
  const kind=box.querySelector('.pay-kind'),account=box.querySelector('.pay-account');
  const date=box.querySelector('.pay-date');
@@ -178,10 +178,13 @@ function addPayment(payment={}) {
   syncDate();
  }
  function syncDate() {
-  date.min=accounts.find(a=>a.id===account.value)?.opening_date||'';
+  const opening=accounts.find(a=>a.id===account.value)?.opening_date;
+  const note=box.querySelector('.pay-history-note');
+  note.hidden=!(opening&&date.value&&date.value<opening);
+  note.textContent=note.hidden?'':'시작일 이전 결제 · 비용 및 결제내역은 등록하고 계좌 잔액에서는 제외합니다.';
  }
  kind.onchange=fillAccounts;
- account.onchange=syncDate;
+ account.onchange=syncDate;date.addEventListener('input',syncDate);date.addEventListener('change',syncDate);
  fillAccounts();
  box.querySelector('button').onclick=()=>{box.remove();updateDue()};
  $('payments').append(box);
