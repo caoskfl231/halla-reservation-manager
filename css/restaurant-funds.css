@@ -25,3 +25,9 @@
 @media(max-width:380px){.fund-cards{grid-template-columns:1fr}}
 
 .fund-fields [hidden]{display:none!important}.fund-filter input[type=date]{appearance:none;min-width:0;max-width:100%;font-size:16px}button:disabled{opacity:.5;cursor:default}
+
+.deposit-card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fund-card .deposit-card-actions button{margin:0;width:auto}
+.fund-card .deposit-card-actions .deposit-delete{color:#b43b3b;border-color:#d5aeae}
+.deposit-delete-note{display:block;margin-top:8px;color:#6e7771;font-size:12px}
+#deposit-list-status:empty{display:none}
