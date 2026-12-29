@@ -1,4 +1,4 @@
-import {parseReceipt,receiptReadComplete,preferReceiptRead} from './restaurant-purchase-recognition.js?v=liquor-long-receipt-01';
+import {parseReceipt,receiptReadComplete,preferReceiptRead} from './restaurant-purchase-recognition.js?v=receipt-layout-recovery-02';
 import {detectStatementRulings,statementRowBands,cleanStatementBand,statementBandCells} from './restaurant-statement-grid.js?v=1';
 // WebKit on older phones can reject createImageBitmap for otherwise valid
 // photos. Decode via the normal image element when the bitmap API is missing
@@ -334,7 +334,15 @@ export async function runReceiptOCRPasses({suppliers=[],initialText='',precise=f
  }
  // Missing essential fields or a partial item table needs a bounded fallback.
  await attempt(alternate,mobile?60000:precise?40000:60000);
- if(precise&&!complete(text))await attempt(extra,90000);
+ if(!complete(text)){
+  const parsed=parseReceipt(text,suppliers);
+  const table=parsed.type==='statement'&&!parsed.liquor&&/품\s*(?:목|명)|상\s*품\s*명|규\s*격/.test(parsed.text)&&/단\s*가|금\s*액|수\s*량/.test(parsed.text);
+  // For an incomplete table, perform a bounded physical-column pass
+  // automatically if the original recognition deadline still allows it.
+  // Retain the best read and do not lengthen the quick-mode deadline.
+  if(precise)await attempt(extra,90000);
+  else if(table&&deadline-now()>=12000)await attempt(extra,mobile?35000:25000);
+ }
  if(!text.trim()){
   if(errors.some(e=>e.includes('사진을 열 수 없습니다')))throw Error('사진을 열 수 없습니다. JPG 또는 PNG 사진으로 다시 선택해 주세요.');
   if(errors.some(e=>/모델|모듈|download|network|fetch|wasm|WebAssembly/i.test(e)))throw Error('한글 인식 모델을 실행하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.');
