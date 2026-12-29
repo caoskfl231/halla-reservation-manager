@@ -152,9 +152,9 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 .cal-cell small{font-size:clamp(10px,2.8vw,12px);line-height:14px;font-weight:650;letter-spacing:-.05em}
 #ledger-calendar>header{padding:calc(8px + env(safe-area-inset-top,0px)) var(--cal-right) 8px var(--cal-left)}
 #cal-new{width:100%;height:48px;border-radius:10px;font-size:16px}
-:is(#ledger-day,#history-panel){margin:auto auto 0;position:fixed;inset:auto 0 0;width:min(100%,540px);max-height:82dvh;border:0;border-radius:22px 22px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
-:is(#ledger-day,#history-panel)>header{display:block;flex:none;border:0;padding:0 14px 4px}
-:is(#ledger-day,#history-panel)>header::before{content:"";display:block;margin:9px auto 2px;width:40px;height:4px;border-radius:5px;background:#d4dad7}
+:is(#ledger-day,#history-panel){margin:auto;position:fixed;inset:0;width:min(680px,calc(100% - 24px));max-height:calc(100dvh - 24px);border:1px solid #dce5df;border-radius:16px;padding:0;overflow:hidden}
+:is(#ledger-day,#history-panel)>header{display:block;flex:none;border:0;padding:8px 14px 4px}
+:is(#ledger-day,#history-panel)>.view-content{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 .day-toolbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:50px}
 :is(#ledger-day,#history-panel) :is(#day-back,#history-back){grid-column:1;width:auto;justify-self:start;font-size:16px;color:#124932}
 :is(#ledger-day,#history-panel) :is(#day-kind,#history-panel-title){grid-column:2;font-size:20px;margin:0;color:#143d30}
@@ -179,7 +179,7 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 
 :is(#day-details,#fund-list){font-size:14px;color:#52685b}
 #day-error:empty{display:none}
-@media(prefers-reduced-motion:no-preference){:is(#ledger-day,#history-panel)[open]{animation:day-rise .2s ease-out}@keyframes day-rise{from{transform:translateY(100%)}to{transform:translateY(0)}}}
+@media(max-width:640px){:is(#ledger-day,#history-panel){height:calc(100dvh - 16px);max-height:calc(100dvh - 16px);width:calc(100% - 12px);border-radius:12px}}
 
 .cal-cell .cal-long{font-size:clamp(8px,2.3vw,11px)}
 :is(#ledger-day,#history-panel)>header button,#ledger-calendar>header button{flex-shrink:0}
@@ -248,3 +248,10 @@ button.fund-panel[aria-controls="deposits-panel"] {height:auto;gap:10px;padding-
 #history-picker #fund-filter{padding:10px}
 #history-picker input{width:100%;min-width:0;padding:4px}
 #history-picker #fund-filter button{grid-column:1/-1}
+
+#supplier-payment-editor{width:min(660px,calc(100% - 24px))}
+#supplier-payment-editor .supplier-allocation-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,135px);gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid #dce5df}
+#supplier-payment-editor .supplier-allocation-row small{display:block;color:#687b70;margin-top:4px}
+#supplier-payment-editor .supplier-allocation-row input{width:100%;min-width:0}
+#supplier-payment-editor .fund-summary{margin:8px 0}
+#supplier-payment-editor [hidden]{display:none!important}
