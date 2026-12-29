@@ -137,7 +137,7 @@ test('bank scan separates direct details, new expense categories and existing un
  assert.match(src,/setField\(expenseGroup,isNew,true\)/);
  assert.match(src,/setField\(item,active&&!isNew,true\)/);
  assert.match(src,/db.getCashflowGroups\(\)/);
- assert.match(src,/memo:bankScanMemo\(r\)/);
+ assert.match(src,/memo:bankMemoWithClock\(r\)/);
  assert.match(src,/db.addTransaction\(newScannedExpense\(r,a,pay,expenseGroups,items\)\)/);
  assert.match(src,/기존 지출의 미결제액을 초과합니다/);
  assert.match(src,/db.updateTransaction\(updated\)/);
@@ -366,4 +366,45 @@ test('duplicate controls stay in the fixed footer and completion appears outside
  assert.match(html,/<footer><div id="scan-status"[^>]*><\/div><div id="scan-duplicate-actions" hidden>/);
  assert.match(html,/<p id="scan-result" role="status" hidden>/);
  assert.match(src,/count\+'건 거래 저장 완료'/);
+});
+
+test('same bank, date, direction and amount with distinct original seconds can be registered separately; the exact existing transfer is excluded',async()=>{
+ const existing={id:'old',account_id:'bank1',date:'2026-11-19',kind:'in',amount:10000000,memo:'기타 입금 · 항목: 투자비 · 테스트 입금자 · 15:44:02 · 모바일'};
+ const h=scanTestHarness([existing]);await h.start();
+ const old=h.makeRow('repeat',10000000,'in',true,'2026-11-19'),missing=h.makeRow('missing',10000000,'in',true,'2026-11-19');
+ old.info.time='15:44:02';missing.info.time='15:43:35';
+ h.$('scan-list').children=[old,missing];
+ vm.runInContext('updateCount()',h.c);
+ assert.equal(old.reason,'existing');assert.equal(missing.reason,'');assert.equal(missing.info.selected,true);
+ await h.$('scan-save').onclick();
+ assert.deepEqual(h.writes.map(r=>r.id),['missing']);
+ assert.equal(h.writes[0].bankParty.transactionTime,'15:43:35');
+ assert.match(h.writes[0].memo,/원본 거래시간: 15:43:35/);
+ await h.start();
+ const again=h.makeRow('again',10000000,'in',true,'2026-11-19');again.info.time='15:43:35';
+ h.$('scan-list').children=[again];vm.runInContext('updateCount()',h.c);
+ assert.equal(again.reason,'existing');assert.equal(again.info.selected,false);
+});
+
+test('same-file equal amounts at different seconds save separately, while identical and imprecise overlapping times stay excluded',async()=>{
+ const h=scanTestHarness();await h.start();
+ const first=h.makeRow('first',10000000,'in'),second=h.makeRow('second',10000000,'in'),copy=h.makeRow('copy',10000000,'in'),minute=h.makeRow('minute',10000000,'in'),unknown=h.makeRow('unknown',10000000,'in');
+ first.info.time='15:43:00';second.info.time='15:43:35';copy.info.time='15:43:35';minute.info.time='15:43:00';minute.info.timePrecision='minute';
+ h.$('scan-list').children=[first,second,copy,minute,unknown];vm.runInContext('updateCount()',h.c);
+ assert.deepEqual([first.reason,second.reason,copy.reason,minute.reason,unknown.reason],['','','file','file','file']);
+ await h.$('scan-save').onclick();
+ assert.deepEqual(h.writes.map(r=>r.id),['first','second']);
+});
+
+test('legacy minute-only or missing clocks stay conservative, different accounts and cancelled transfers are not duplicates',()=>{
+ const h=scanTestHarness();const check=vm.runInContext('duplicate',h.c);
+ const r={date:'2026-11-19',kind:'in',amount:10000000,time:'15:43:35'};
+ const e={account_id:'bank1',date:r.date,kind:'in',amount:r.amount};
+ assert.equal(check([{...e,memo:'기타 입금 · 15:43:00'}],r,'bank1'),true);
+ assert.equal(check([{...e,memo:'기타 입금 · 원본 거래시간: 15:43:00'}],r,'bank1'),false);
+ assert.equal(check([{...e,memo:'기타 입금 · 15:44:00'}],r,'bank1'),false);
+ assert.equal(check([{...e,memo:'수기 입력'}],r,'bank1'),true);
+ assert.equal(check([{...e,account_id:'bank2'}],r,'bank1'),false);
+ assert.equal(check([{...e,cancelled_at:'2026-12-29'}],r,'bank1'),false);
+ assert.equal(check([{...e,kind:'transfer',account_id:'bank2',to_account_id:'bank1',memo:'원본 거래시간: 15:43:35'}],r,'bank1'),true);
 });

@@ -63,11 +63,11 @@
   if(m){
    let hour=Number(m[5]);const period=m[4]?.toLowerCase();
    if(period&&hour>=1&&hour<=12)hour=hour%12+(['오후','pm'].includes(period)?12:0);
-   return {date:validDate(m[1],m[2],m[3]),time:m[5]?validTime(hour,m[6],m[7]||0):''};
+   return {date:validDate(m[1],m[2],m[3]),time:m[5]?validTime(hour,m[6],m[7]||0):'',...(m[5]&&!m[7]?{timePrecision:'minute'}:{})};
   }
   if(typeof value==='number'&&Number.isFinite(value)&&value>=1&&value<110000){
    const code=XLSX.SSF.parse_date_code(value,{date1904});
-   if(code)return {date:validDate(code.y,code.m,code.d),time:value%1?validTime(code.H,code.M,code.S):''};
+   if(code)return {date:validDate(code.y,code.m,code.d),time:value%1?validTime(code.H,code.M,code.S):'',...(value%1&&!code.S?{timePrecision:'minute'}:{})};
   }
   return {};
  }
@@ -81,6 +81,12 @@
   if(!m)return '';
   let h=Number(m[2]);if(m[1]&&h>=1&&h<=12)h=h%12+(['오후','pm'].includes(m[1].toLowerCase())?12:0);
   return validTime(h,m[3],m[4]||0);
+ }
+
+ function minuteOnly(value){
+  if(blank(value))return false;
+  if(typeof value==='number'&&value>=0&&value<1)return Math.round(value*86400)%60===0;
+  return /^(?:(?:오전|오후|AM|PM)\s*)?\d{1,2}:\d{2}$/i.test(String(value).trim());
  }
  function parseMoney(value){
   if(blank(value))return 0;
@@ -129,7 +135,7 @@
     if(result.rows.length>MAX_ROWS)throw Error('한 번에 최대 '+MAX_ROWS+'건을 인식할 수 있습니다. 엑셀 파일을 나누어 선택해 주세요.');
     continue;
    }
-   const {date,time}=parseDate(cell('date'),XLSX,date1904);
+   const {date,time,timePrecision}=parseDate(cell('date'),XLSX,date1904);
    const values=[cell('in'),cell('out'),cell('amount')];
    if(!date){
     // Do not treat totals, opening balances or ending balances as transactions.
@@ -160,7 +166,9 @@
    notes.unshift(...[...new Set([...nameParts,...detailParts])].filter(v=>v!==name));
    const sourceCategory=cleanText(cell('sourceCategory')).slice(0,120);
    const sourceItem=cleanText(cell('sourceItem')).slice(0,120);
-   result.rows.push({date,time:time||parseTime(cell('time')),name:name.slice(0,160),kind,amount,memo:notes.join(' · ').slice(0,300),
+   const bankTime=time||parseTime(cell('time'));
+   const minutePrecision=time?timePrecision==='minute':!!bankTime&&minuteOnly(cell('time'));
+   result.rows.push({date,time:bankTime,...(minutePrecision?{timePrecision:'minute'}:{}),name:name.slice(0,160),kind,amount,memo:notes.join(' · ').slice(0,300),
     ...(sourceCategory?{sourceCategory}:{}),...(sourceItem?{sourceItem}:{})});
    if(result.rows.length>MAX_ROWS)throw Error('한 번에 최대 '+MAX_ROWS+'건을 인식할 수 있습니다. 엑셀 파일을 나누어 선택해 주세요.');
   }

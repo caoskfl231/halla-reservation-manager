@@ -77,7 +77,7 @@ const isSpreadsheet=file=>/\.(xlsx|xls|csv)$/i.test(file.name||'');
 const isPicture=file=>file.type.startsWith('image/')||/\.(png|jpe?g|webp|bmp|gif|heic|heif|tiff?)$/i.test(file.name||'');
 function readSpreadsheet(file){
  return new Promise((resolve,reject)=>{
-  const worker=new Worker(new URL('./bank-spreadsheet-worker.js?v=card-approval-01',import.meta.url));
+  const worker=new Worker(new URL('./bank-spreadsheet-worker.js?v=bank-time-duplicate-01',import.meta.url));
   const timer=setTimeout(()=>finish(null,'엑셀 인식 시간이 초과되었습니다. 파일을 나누어 다시 시도해 주세요.'),45000);
   function finish(result,error){
    clearTimeout(timer);worker.terminate();
@@ -236,16 +236,45 @@ $('scan-run').onclick=async()=>{
  }catch(e){status.textContent=e.message}finally{lock(false);updateCount()}
 };
 $('scan-back').onclick=()=>{if(canClose()){list.replaceChildren();stage(false);if(cardSheet)showCardMappings(cardSheet.rows)}};
-// Date, amount and direction are a conservative duplicate warning, not proof.
-// A statement may contain two genuine equal-value transactions: never delete a stored entry.
+// Bank exports can have genuine repeated equal-value transfers on the same
+// date. Compare the original transaction clock when available; if either
+// side lacks a clock or only has minute precision, retain the conservative
+// duplicate warning for overlapping times. Card approval keys are unchanged.
+function bankClock(value,minuteOnly=false){
+ const m=String(value??'').trim().match(/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/);
+ if(!m)return '';
+ const minute=m[1].padStart(2,'0')+':'+m[2];
+ return minuteOnly||m[3]===undefined?minute:minute+':'+m[3];
+}
+function scanClock(r){return bankClock(r.time,r.timePrecision==='minute');}
+function storedBankClock(e){
+ const parts=String(e.memo||'').split(/\s+·\s+/).map(v=>v.trim());
+ // New imports label the original clock explicitly, retaining native
+ // precision even if editable descriptions are subsequently changed.
+ const labelled=[...new Set(parts.filter(p=>p.startsWith('원본 거래시간: ')).map(p=>bankClock(p.slice('원본 거래시간: '.length))).filter(Boolean))];
+ if(labelled.length)return labelled.length===1?labelled[0]:'';
+ const direct=bankClock(e.bankParty?.transactionTime||e.request_data?.bankParty?.transactionTime);
+ if(direct)return direct;
+ // Legacy bank imports preserved the time as its own memo component.
+ // Older spreadsheet imports padded minute-only times with :00, so an
+ // unlabelled :00 must not be treated as proof of second-level precision.
+ const legacy=[...new Set(parts.map(p=>bankClock(p,/\:00$/.test(p))).filter(Boolean))];
+ return legacy.length===1?legacy[0]:'';
+}
+function overlappingBankClocks(a,b){
+ if(!a||!b)return true;
+ return a.length===5||b.length===5?a.slice(0,5)===b.slice(0,5):a===b;
+}
 function reviewRows(){
- const seen=new Set();
+ const seen=new Map();
  return Array.from(list.children,row=>{
   const info=row.review();
   if(info.saved||info.excluded)return {row,...info};
-  const key=info.cardApprovalKey|| (info.date&&info.kind&&info.amount>0?JSON.stringify([info.date,info.kind,info.amount]):null);
-  const fileDuplicate=!!key&&seen.has(key);
-  if(key&&!info.duplicate)seen.add(key);
+  const key=info.cardApprovalKey||(info.date&&info.kind&&info.amount>0?JSON.stringify([info.date,info.kind,info.amount]):null);
+  const clock=info.cardApprovalKey?'':scanClock(info);
+  const prior=key?(seen.get(key)||[]):[];
+  const fileDuplicate=prior.some(t=>overlappingBankClocks(t,clock));
+  if(key&&!info.duplicate&&!fileDuplicate)seen.set(key,[...prior,clock]);
   const reason=info.duplicate?'existing':fileDuplicate?'file':'';
   row.setDuplicate(reason);
   return {row,...info,duplicate:!!reason,ready:info.ready&&!reason,selected:info.selected&&!reason};
@@ -541,7 +570,7 @@ function addRow(r){
  chooseKind();
  details.open=!kind.value||!amount.value||!date.value||!date.checkValidity()||!name.value;
  row.review=()=>{
-  const info={date:date.value,kind:kind.value,amount:Number(amount.value),name:name.value.trim(),
+  const info={date:date.value,kind:kind.value,amount:Number(amount.value),name:name.value.trim(),time:r.time,timePrecision:r.timePrecision,
    selected:check.checked,saved:alreadySaved,excluded,confirmCategory};
   if(alreadySaved||excluded)return {...info,ready:false,duplicate:false};
   refreshPurchase();
@@ -554,7 +583,7 @@ function addRow(r){
   row.dataset.duplicate=String(!!reason);
   check.disabled=!!reason||alreadySaved||excluded;
   if(reason)check.checked=false;
-  note.textContent=reason==='existing'?'중복 의심 · 같은 날짜·금액의 기존 거래가 있습니다.':reason==='file'?'중복 의심 · 같은 파일에 동일 날짜·금액의 거래가 있습니다.':historicalScanNote(date.value,books.find(a=>a.id===$('scan-account').value),type.value==='transfer'?books.find(a=>a.id===other.value):null);
+  note.textContent=reason==='existing'?'중복 의심 · 날짜·금액과 거래시간이 같거나 거래시간을 확인할 수 없습니다.':reason==='file'?'중복 의심 · 같은 파일의 날짜·금액과 거래시간이 같거나 거래시간을 확인할 수 없습니다.':historicalScanNote(date.value,books.find(a=>a.id===$('scan-account').value),type.value==='transfer'?books.find(a=>a.id===other.value):null);
  };
  row.select=value=>{if(!check.disabled)check.checked=value;};
  row.exclude=value=>{excluded=value;check.checked=false;check.disabled=value;row.classList.toggle('excluded',value);};
@@ -579,7 +608,7 @@ function addRow(r){
    }else if(Number(amount.value)>purchaseDue(fundState,transactions,String(p.id),date.value))throw Error('기존 매입 미지급금을 확인하거나 신규 매입·지불 동시 등록을 선택해 주세요.');
   }
   const oldExpense=isExpense&&!newExpense?transactions[Number(item.value.split(':')[1])]:null;
-  return {row,id,kind:kind.value,code:type.value,amount:Number(amount.value),date:date.value,name:name.value.trim(),partyId:p?.id||null,butcherAccount:butcherAccount.value,memo:memo.value.trim(),item:isExpense&&expenseMode.value!=='new'?item.value:'',detailItem:recordedItem,purchaseGroup:type.value==='purchase'?chosenPurchaseGroup():'',purchaseRegistration:type.value==='purchase'?purchaseRegistration.value:'',detailMemo:detailMemo.value.trim(),expenseMode:isExpense?expenseMode.value:'',expenseGroup:newExpense?chosenGroup():oldExpense?.expenseGroup||'',expenseItem:newExpense?expenseItem.value.trim():oldExpense?.itemName||oldExpense?.expenseItemName||'',sourceCategory:r.sourceCategory||'',other:other.value,confirmCategory};
+  return {row,id,kind:kind.value,code:type.value,amount:Number(amount.value),date:date.value,time:r.time,timePrecision:r.timePrecision,name:name.value.trim(),partyId:p?.id||null,butcherAccount:butcherAccount.value,memo:memo.value.trim(),item:isExpense&&expenseMode.value!=='new'?item.value:'',detailItem:recordedItem,purchaseGroup:type.value==='purchase'?chosenPurchaseGroup():'',purchaseRegistration:type.value==='purchase'?purchaseRegistration.value:'',detailMemo:detailMemo.value.trim(),expenseMode:isExpense?expenseMode.value:'',expenseGroup:newExpense?chosenGroup():oldExpense?.expenseGroup||'',expenseItem:newExpense?expenseItem.value.trim():oldExpense?.itemName||oldExpense?.expenseItemName||'',sourceCategory:r.sourceCategory||'',other:other.value,confirmCategory};
  };
  row.done=()=>{alreadySaved=true;check.checked=false;for(const field of row.querySelectorAll('input,select,textarea,button'))field.disabled=true;note.textContent='저장 완료';row.classList.add('saved');updateCount()};
  list.append(row);
@@ -697,14 +726,27 @@ function payload(r,account){
  const move=r.code==='transfer',reverse=move&&r.kind==='in';
  return {id:r.id,kind:move?'transfer':r.kind,account_id:reverse?r.other:account,to_account_id:move?(reverse?account:r.other):null,
  date:r.date,amount:r.amount,restaurantPayee:isHallaSupplier(r.name)||r.partyId===hallaSupplier?'butcher':'',
- memo:bankScanMemo(r),
- bankParty:{category:r.code,id:r.partyId,name:r.name,...(bankScanItem(r)||r.expenseItem?{item:bankScanItem(r)||r.expenseItem}:{}),...(r.expenseGroup?{expenseGroup:r.expenseGroup}:{}),...(r.code==='purchase'&&r.purchaseGroup?{purchaseGroup:r.purchaseGroup}:{}),...(r.detailMemo?{detailMemo:r.detailMemo}:{}),...(r.sourceCategory?{sourceCategory:r.sourceCategory}:{})}};
+ memo:bankMemoWithClock(r),
+ bankParty:{category:r.code,id:r.partyId,name:r.name,...(scanClock(r)?{transactionTime:scanClock(r)}:{}),...(bankScanItem(r)||r.expenseItem?{item:bankScanItem(r)||r.expenseItem}:{}),...(r.expenseGroup?{expenseGroup:r.expenseGroup}:{}),...(r.code==='purchase'&&r.purchaseGroup?{purchaseGroup:r.purchaseGroup}:{}),...(r.detailMemo?{detailMemo:r.detailMemo}:{}),...(r.sourceCategory?{sourceCategory:r.sourceCategory}:{})}};
+}
+function bankMemoWithClock(r){
+ const base=bankScanMemo(r),clock=scanClock(r);
+ if(!clock)return base;
+ const raw=bankClock(r.time),label='원본 거래시간: '+clock;
+ const parts=base.split(/\s+·\s+/).filter(p=>!p.startsWith('원본 거래시간: ')&&bankClock(p)!==raw);
+ const detail=parts.join(' · ').slice(0,1000-label.length-3);
+ return [detail,label].filter(Boolean).join(' · ');
 }
 function duplicate(entries,r,account){
- return entries.some(e=>!e.cancelled_at&&e.date===r.date&&Number(e.amount)===r.amount&&(
-  (e.account_id===account&&(e.kind==='in'?'in':'out')===r.kind)||
-  (e.to_account_id===account&&r.kind==='in')||
-  (['butcher','butcher-payment'].includes(e.linked_source)&&r.kind==='out'&&(isHallaSupplier(r.name)||r.partyId===hallaSupplier))));
+ const clock=scanClock(r);
+ return entries.some(e=>{
+  if(e.cancelled_at||e.date!==r.date||Number(e.amount)!==r.amount)return false;
+  const sameAccount=(e.account_id===account&&(e.kind==='in'?'in':'out')===r.kind)||(e.to_account_id===account&&r.kind==='in');
+  if(sameAccount)return overlappingBankClocks(clock,storedBankClock(e));
+  // Retain the established cross-ledger warning for Halla meat payments
+  // when the matching record is not on the selected bank account.
+  return ['butcher','butcher-payment'].includes(e.linked_source)&&r.kind==='out'&&(isHallaSupplier(r.name)||r.partyId===hallaSupplier);
+ });
 }
 async function expense(r,a,data){
  const index=r.item.split(':')[1];
