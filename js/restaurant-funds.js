@@ -176,6 +176,7 @@ function installRowActions(row,e){
  edit.onclick=()=>manage(false);remove.onclick=()=>manage(true);
  return wrap;
 }
+const allocationPending=e=>e.linked_source==='supplier-payment'&&!(state.allocations||[]).some(a=>a.entry_id===e.id&&Number(a.amount)>0);
 function renderRows(target,entries,accounts,ledger){
  target.replaceChildren();
  for(const e of entries){
@@ -187,7 +188,7 @@ function renderRows(target,entries,accounts,ledger){
    if(e.to_account_id)name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+' → '+(accounts.get(e.to_account_id)?.name||'계좌')));
    else if(e.memo&&label!==e.memo&&label!=='입금'&&label!=='출금')name.append(el('small',label));
   }else name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+(e.to_account_id?' → '+(accounts.get(e.to_account_id)?.name||'계좌'):'')+(e.memo?' · '+e.memo:'')));
-  if(e.kind==='purchase')name.append(el('small',e.linked_source==='butcher'?'정육점 수금 자동 반영':e.linked_source==='butcher-payment'?'정육점 수금 연동':e.linked_source==='supplier-payment'?'매입 미지급금 차감':'이전 지불 기록'));
+  if(e.kind==='purchase')name.append(el('small',e.linked_source==='butcher'?'정육점 수금 자동 반영':e.linked_source==='butcher-payment'?'정육점 수금 연동':e.linked_source==='supplier-payment'?(allocationPending(e)?'실제 지불 · 매입 연결 확인 필요':'매입 미지급금 차감'):'이전 지불 기록'));
   if(isCardApprovalEntry(e))name.append(el('small',String(e.memo).startsWith('카드 미분류 · ')?(e.before_opening?'비용 분류 대기 · 과거 카드 사용내역':'비용 분류 대기 · 카드 사용액 반영 완료'):'승인내역 연동 · 매입·지출 중복 등록 방지'));
   const sourceBefore=e.before_opening===true,destBefore=e.to_before_opening===true;
   if(ledger?ledger===e.to_account_id?destBefore:sourceBefore:sourceBefore||destBefore){
@@ -650,7 +651,7 @@ async function openSupplierPayment(entry){
  try{
   const details=await fundWrite('supplier_payment_details',{id:entry.id});
   const requestId=crypto.randomUUID(),old=details.expected;
-  $('supplier-payment-info').textContent=details.supplier_name+' · '+old.date+' · '+won(-Number(old.amount));
+  $('supplier-payment-info').textContent=details.supplier_name+' · '+old.date+' · '+won(-Number(old.amount))+(old.allocations.length?'':' · 매입 연결 확인 필요');
   const date=$('supplier-payment-date'),account=$('supplier-payment-account'),amount=$('supplier-payment-amount'),memo=$('supplier-payment-memo');
   date.value=old.date;date.max=today();amount.value=old.amount;memo.value=old.memo;
   const accounts=state.accounts.filter(a=>a.kind==='bank'||a.kind==='cash');
@@ -660,6 +661,7 @@ async function openSupplierPayment(entry){
   }
   account.value=old.account_id;
   const rows=$('supplier-payment-allocations');rows.replaceChildren();
+  if(!details.rows.length)rows.append(el('p','연결할 미지급 매입이 없습니다. 해당 거래명세를 매입장부에 등록한 뒤 다시 연결해 주세요.','fund-note'));
   const inputs=[];
   for(const item of details.rows){
    const row=el('label','','supplier-allocation-row'),label=el('span',item.item||'매입 품목');
