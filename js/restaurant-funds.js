@@ -210,7 +210,8 @@ function renderRows(target,entries,accounts,ledger){
   target.append(row);
  }
 }
-let deposit=null,depositRequest=null;
+let deposit=null,depositRequest=null,editingDeposit=null,depositEditRequest=null;
+const depositExpected=d=>({name:d.name,contract_date:d.contract_date,total:Number(d.total),paid:Number(d.paid)});
 function drawDeposits(){
  let total=0, due=0;
  for(const d of state.deposits||[]){
@@ -223,19 +224,62 @@ function drawDeposits(){
  const list=$('deposits');
  list.replaceChildren();
  if(!state.deposits?.length)list.append(el('p','등록된 보증금이 없습니다.','fund-account-empty'));
- $('deposit-new').disabled=false;
+ $('deposit-new').disabled=busy;
  for(const d of state.deposits||[]){
   const row=el('article','','fund-card');
   const remaining=Math.max(0,Number(d.total)-Number(d.paid));
   const settlement=el('p','지급액 '+won(d.paid)+' · 미지급금 ');settlement.append(el('span',won(-remaining),remaining>0?'negative':''));
-  row.append(el('strong',d.name),el('p','보증금 총액 '+won(d.total)),settlement);
+  row.append(el('strong',d.name),el('p','계약일 '+d.contract_date),el('p','보증금 총액 '+won(d.total)),settlement);
   if(d.opening_paid)row.append(el('p','시작잔액 반영분 '+won(d.opening_paid)));
-  if(d.paid<d.total){
+  const actions=el('div','','deposit-card-actions');
+  if(Number(d.paid)<Number(d.total)){
    const button=el('button','추가 지급');
-   button.type='button';button.onclick=()=>openDeposit(d);row.append(button);
+   button.type='button';button.disabled=busy;button.onclick=()=>openDeposit(d);actions.append(button);
   }
+  const edit=el('button','수정'),remove=el('button','삭제','deposit-delete');
+  edit.type=remove.type='button';edit.disabled=busy;remove.disabled=busy||Number(d.paid)!==0;
+  edit.onclick=()=>openDepositEdit(d);remove.onclick=()=>deleteDeposit(d);
+  actions.append(edit,remove);row.append(actions);
+  if(Number(d.paid)!==0)row.append(el('small','지급액이 있는 보증금은 삭제할 수 없습니다.','deposit-delete-note'));
   list.append(row);
  }
+}
+function updateDepositEdit(){
+ const remaining=Number($('deposit-edit-total').value)-Number(editingDeposit?.paid||0);
+ $('deposit-edit-due').textContent=remaining<0?'지급액보다 적음':won(-remaining);
+ $('deposit-edit-due').classList.toggle('negative',remaining!==0);
+}
+function openDepositEdit(d){
+ if(busy)return;
+ editingDeposit=d;depositEditRequest=crypto.randomUUID();
+ $('deposit-edit-error').textContent='';
+ $('deposit-edit-name').value=d.name;
+ $('deposit-edit-date').value=d.contract_date;$('deposit-edit-date').max=today();
+ $('deposit-edit-total').value=d.total;$('deposit-edit-total').min=Math.max(1,Number(d.paid));
+ $('deposit-edit-paid').textContent=won(d.paid);
+ updateDepositEdit();$('deposit-edit-editor').showModal();
+}
+$('deposit-edit-form').oninput=updateDepositEdit;
+$('deposit-edit-close').onclick=()=>{if(!busy)$('deposit-edit-editor').close()};
+$('deposit-edit-editor').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+$('deposit-edit-form').onsubmit=e=>{
+ e.preventDefault();if(!editingDeposit||busy)return;
+ const name=$('deposit-edit-name').value.trim();
+ if(!name){$('deposit-edit-error').textContent='보증금명을 입력해 주세요.';return}
+ save($('deposit-edit-form'),'deposit-edit-error','deposit_edit',{
+  id:depositEditRequest,deposit_id:editingDeposit.id,expected:depositExpected(editingDeposit),
+  name,date:$('deposit-edit-date').value,total:Number($('deposit-edit-total').value)
+ },$('deposit-edit-editor'));
+};
+async function deleteDeposit(d){
+ if(busy||Number(d.paid)!==0)return;
+ if(!confirm(d.name+' · '+won(d.total)+' 보증금을 삭제할까요? 지급액이 없는 계약만 삭제되며 통장·현금 잔액은 변경되지 않습니다.'))return;
+ busy=true;$('deposit-list-status').textContent='삭제 중…';drawDeposits();
+ try{
+  state=await fundWrite('deposit_delete',{id:crypto.randomUUID(),deposit_id:d.id,expected:depositExpected(d)});
+  $('deposit-list-status').textContent='보증금이 삭제되었습니다.';
+ }catch(e){$('deposit-list-status').textContent=e.message+' 장부를 새로고침해 확인해 주세요.'}
+ finally{busy=false;draw()}
 }
 function updateDeposit(){
  const amount=Number($('deposit-amount').value);
