@@ -25,7 +25,7 @@ for(const format of ['xlsx','xls'])test(format+' bank export: finds headers afte
  const result=readBankSpreadsheet(XLSX,workbook(rows,format),'거래내역.'+format);
  assert.deepEqual(result.rows,[
   {date:'2026-12-20',time:'13:02:03',name:'할라축산',kind:'out',amount:100000,memo:'인터넷뱅킹'},
-  {date:'2026-12-21',time:'09:06:00',name:'코페이',kind:'in',amount:41200,memo:'카드대금'}
+  {date:'2026-12-21',time:'09:06:00',timePrecision:'minute',name:'코페이',kind:'in',amount:41200,memo:'카드대금'}
  ]);
  assert.equal(result.skipped,0);
 });
@@ -141,4 +141,15 @@ test('card approval export uses distinct headers, only card last four, skips uns
   ['cardApproval','0001','out',20000],['cardApproval','0002','out',90000],['cardApproval','0002','',90000],['cardApproval','0002','',30000],['cardApproval','0002','',30000]]);
  assert.equal(result.rows[0].cardReference,'12345678');
  assert.ok(!JSON.stringify(result).includes('1234-56'));assert.ok(!Object.hasOwn(result.rows[0],'이용자명'));
+});
+
+test('equal-value incoming transfers retain distinct source seconds and minute-only timestamps are marked',()=>{
+ const table=[['거래일자','거래시간','적요','출금(원)','입금(원)','내용','잔액(원)','거래점'],
+ ['2026-11-19','15:44:02','모바일',0,10000000,'테스트 입금자',20000000,'가상'],
+ ['2026-11-19','15:43:35','모바일',0,10000000,'테스트 입금자',10000000,'가상'],
+ ['2026-11-19','15:43','모바일',0,10000000,'테스트 입금자',0,'가상'],
+ ['2026-11-19','15:43:00','모바일',0,10000000,'테스트 입금자',0,'가상']];
+ const {rows}=readBankSpreadsheet(XLSX,workbook(table,'xls'),'bank.xls');
+ assert.deepEqual(rows.map(r=>[r.time,r.timePrecision,r.kind,r.amount]),[
+ ['15:44:02',undefined,'in',10000000],['15:43:35',undefined,'in',10000000],['15:43:00','minute','in',10000000],['15:43:00',undefined,'in',10000000]]);
 });

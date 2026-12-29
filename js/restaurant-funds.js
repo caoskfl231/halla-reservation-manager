@@ -588,7 +588,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=historical-dates-01');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
@@ -668,7 +668,7 @@ $('card-cost-editor').addEventListener('cancel',event=>{if(busy)event.preventDef
 $('card-pending-open').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=historical-dates-01');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 비용 분류 완료 · 카드 잔액 중복 반영 없음';$('scan-result').hidden=false;
