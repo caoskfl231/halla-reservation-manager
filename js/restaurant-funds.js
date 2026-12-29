@@ -125,7 +125,7 @@ function installRowActions(row,e){
  const wrap=el('div','','tx-swipe'),actions=el('div','','tx-actions');
  const edit=el('button','수정'),remove=el('button','삭제');
  edit.type=remove.type='button';
- edit.disabled=busy||e.kind==='purchase';remove.disabled=busy;
+ edit.disabled=busy||(e.kind==='purchase'&&e.linked_source!=='supplier-payment');remove.disabled=busy;
  actions.append(edit,remove);
  row.tabIndex=0;row.setAttribute('role','button');
  row.setAttribute('aria-label',row.textContent+' · 거래 관리');
@@ -167,6 +167,7 @@ function installRowActions(row,e){
   if(busy)return;
   close();
   if(isCardApprovalEntry(e)&&!deleting){openCardCost(e);return;}
+  if(e.linked_source==='supplier-payment'&&!deleting){openSupplierPayment(e);return;}
   if(e.linked_source==='expense'){
    location.href='restaurant-expenses.html?business=restaurant&v=historical-dates-01&payment='+encodeURIComponent(e.id)+(deleting?'&removePayment=1':'');
   }else if(deleting)cancelEntry(e);
@@ -639,6 +640,58 @@ $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
   });
  }catch(e){alert('거래 인식 화면을 열 수 없습니다. '+e.message)}
 };
+async function openSupplierPayment(entry){
+ if(busy)return;
+ const dialog=$('supplier-payment-editor'),form=$('supplier-payment-form'),saveButton=$('supplier-payment-save'),error=$('supplier-payment-error'),fields=$('supplier-payment-fields');
+ if(dialog.open)return;
+ form.reset();form.onsubmit=e=>e.preventDefault();fields.hidden=true;saveButton.disabled=true;error.textContent='지불 내역 불러오는 중…';
+ $('supplier-payment-info').textContent=entry.date+' · '+won(-Number(entry.amount));
+ busy=true;dialog.showModal();
+ try{
+  const details=await fundWrite('supplier_payment_details',{id:entry.id});
+  const requestId=crypto.randomUUID(),old=details.expected;
+  $('supplier-payment-info').textContent=details.supplier_name+' · '+old.date+' · '+won(-Number(old.amount));
+  const date=$('supplier-payment-date'),account=$('supplier-payment-account'),amount=$('supplier-payment-amount'),memo=$('supplier-payment-memo');
+  date.value=old.date;date.max=today();amount.value=old.amount;memo.value=old.memo;
+  const accounts=state.accounts.filter(a=>a.kind==='bank'||a.kind==='cash');
+  fillAccountSelect(account,accounts);
+  if(![...account.options].some(o=>o.value===old.account_id)){
+   const original=accounts.find(a=>a.id===old.account_id);if(original)account.add(new Option(original.name+' (기존 계좌)',original.id));
+  }
+  account.value=old.account_id;
+  const rows=$('supplier-payment-allocations');rows.replaceChildren();
+  const inputs=[];
+  for(const item of details.rows){
+   const row=el('label','','supplier-allocation-row'),label=el('span',item.item||'매입 품목');
+   label.append(el('small',item.date+' · 매입 '+won(item.total)+' · 배분 가능 '+won(item.available)));
+   const input=el('input');input.type='number';input.min='0';input.max=Number(item.available);input.step='1';input.inputMode='numeric';input.value=Number(item.allocated||0);input.required=true;input.setAttribute('aria-label',(item.item||'매입 품목')+' 지불액');
+   inputs.push({item,input});row.append(label,input);rows.append(row);
+  }
+  const refresh=()=>{
+   const sum=inputs.reduce((n,x)=>n+Number(x.input.value||0),0),remaining=Number(amount.value)-sum;
+   $('supplier-payment-total').textContent='품목별 지불 합계 '+won(sum)+(remaining?' · 차이 '+won(remaining):' · 금액 일치');
+   $('supplier-payment-total').classList.toggle('negative',remaining!==0);
+   return remaining===0;
+  };
+  form.oninput=refresh;fields.hidden=false;error.textContent='';refresh();saveButton.disabled=false;
+  form.onsubmit=async event=>{
+   event.preventDefault();if(busy||!form.reportValidity())return;
+   if(!refresh()){error.textContent='품목별 지불액 합계와 실제 출금액을 맞춰 주세요.';return;}
+   const allocations=inputs.filter(x=>Number(x.input.value)>0).map(x=>({purchase_id:Number(x.item.id),amount:Number(x.input.value)}));
+   if(inputs.some(x=>Number(x.input.value)>0&&x.item.date>date.value)){error.textContent='지불일 이후의 매입품목에는 지불액을 입력할 수 없습니다.';return;}
+   const data={id:requestId,original:details.id,expected:old,date:date.value,account_id:account.value,amount:Number(amount.value),memo:memo.value,allocations};
+   const moneyChanged=data.date!==old.date||data.account_id!==old.account_id||data.amount!==Number(old.amount);
+   if(!confirm(moneyChanged?'출금 날짜·계좌 또는 금액이 변경됩니다. 실제 통장 내역과 일치하는지 확인하셨나요?':'기존 출금액을 유지하고 품목별 지불내역을 수정할까요?'))return;
+   busy=true;saveButton.disabled=true;error.textContent='저장 중…';
+   try{state=await fundWrite('supplier_payment_edit',data);dialog.close();busy=false;draw();$('scan-result').textContent='매입대금 지불 수정 완료';$('scan-result').hidden=false;}
+   catch(e){error.textContent=e.message;}
+   finally{busy=false;saveButton.disabled=false;}
+  };
+ }catch(e){error.textContent=e.message;}
+ finally{busy=false;}
+}
+$('supplier-payment-close').onclick=()=>{if(!busy)$('supplier-payment-editor').close()};
+$('supplier-payment-editor').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 async function openCardCost(entry){
  if(busy)return;
  if((state.pending_cards||[]).some(p=>String(p.id)===String(entry.id))){

@@ -7,6 +7,8 @@ let records=[],items=new Map(),ready=false,funds=null,db,suppliers=[],editing=nu
 const manual=r=>r.source==='restaurant-manual-purchase'&&Number(r.id)>0;
 const paid=r=>(r.source==='butcher-sales'?0:Number(r.payment||0)+Number(r.paymentDiscount||0))+(funds?paidFor(funds,r.id):0);
 const due=r=>Math.max(0,Number(r.amount||0)-paid(r));
+const linkedPurchase=r=>Boolean(r&&funds&&paidFor(funds,r.id)>0);
+const editableLinkedPurchase=r=>linkedPurchase(r)&&!r.receiptFundEntryId&&(funds.allocations||[]).filter(a=>String(a.purchase_id)===String(r.id)).every(a=>a.entry_id&&funds.entries.some(e=>e.id===a.entry_id&&!e.cancelled_at&&e.linked_source==='supplier-payment'));
 const reserved=name=>/^할라(?:축산|정육점|정육식당|정육|주식회사)/.test(String(name||'').replace(/\s|\(주\)|㈜|주식회사/g,''));
 const today=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(today);
 $('from').value=date.slice(0,7)+'-01';$('to').value=date;
@@ -71,7 +73,7 @@ function render(){
    row.append(el('small',groupOf(r)+' · '+Number(r.quantity||0).toLocaleString('ko-KR')+' '+(r.unit||'')+' × '+money(r.unitPrice)));
    const bottom=el('div','','line');bottom.append(el('small','지불 '+(funds?money(paid(r)):'—')),el('small','미지급 '+(funds?money(-due(r)):'—'),funds&&due(r)>0?'negative':''));row.append(bottom);
    if(r.receiptFundEntryId)row.append(el('small','카드 승인내역 연결 완료'));
-   if(manual(r)){const linked=Boolean(r.receiptFundEntryId||funds&&paidFor(funds,r.id)>0);const b=el('button',linked?'자금관리에서 지불 취소 후 수정':'수정·지불','manual-edit');b.type='button';b.disabled=!funds||linked;b.onclick=()=>openPurchase(r);row.append(b)}
+   if(manual(r)){const linked=linkedPurchase(r),allowed=editableLinkedPurchase(r),blocked=Boolean(r.receiptFundEntryId||linked&&!allowed);const b=el('button',blocked?'연결된 결제에서 수정':linked?'매입 수정':'수정·지불','manual-edit');b.type='button';b.disabled=!funds||blocked;b.onclick=()=>openPurchase(r);row.append(b)}
    wrap.append(row);
   }
   details.append(wrap);$('rows').append(details);
@@ -140,15 +142,19 @@ function calculate(){
 }
 function openPurchase(r=null){
  if(busy)return;
- if(r&&(!funds||r.receiptFundEntryId||paidFor(funds,r.id)>0)){alert('자금관리에서 연결한 지불을 취소한 뒤 수정해 주세요.');return}
+ if(r&&(!funds||r.receiptFundEntryId||(linkedPurchase(r)&&!editableLinkedPurchase(r)))){alert('연결된 결제내역에서 수정해 주세요.');return}
  editing=r;$('purchase-form').reset();$('purchase-error').textContent='';
  if(!suppliers.length&&!r){$('supplier-add').click();return}
  const select=$('purchase-supplier');select.replaceChildren(new Option('선택',''));
  for(const supplier of suppliers)select.add(new Option(supplier.name,supplier.id));
  if(r&&!suppliers.some(s=>String(s.id)===String(r.supplierId)))select.add(new Option(r.supplierName,r.supplierId));
- $('purchase-title').textContent=r?'거래 수정·지불':'거래등록';
- select.value=r?.supplierId||activeSupplier||'';select.disabled=Boolean(activeSupplier);$('purchase-date').value=r?.date||date;$('purchase-date').max=date;
+ const linked=editableLinkedPurchase(r);
+ $('purchase-title').textContent=linked?'매입 수정':r?'거래 수정·지불':'거래등록';
+ select.value=r?.supplierId||activeSupplier||'';select.disabled=Boolean(activeSupplier)||linked;$('purchase-date').value=r?.date||date;$('purchase-date').max=date;
  for(const [id,value] of [['group',r?.itemGroup],['item',r?.itemName],['unit',r?.unit||'개'],['quantity',r?.quantity],['price',r?.unitPrice],['paid',r?.payment||0],['memo',r?.memo]])$('purchase-'+id).value=value??'';
+ $('purchase-paid').readOnly=linked;
+ if(linked)$('purchase-paid').value=paid(r);
+ $('purchase-note').textContent=linked?'이미 연결된 지불액은 유지됩니다. 매입금액은 기존 지불액 이상으로 수정할 수 있습니다. 지불액·배분 변경은 자금관리에서 수정해 주세요.':'이미 지급하고 장부에 반영한 금액만 누적 지불액에 입력하세요. 통장 거래 인식으로 등록할 지불은 여기서 중복 입력하지 마세요.';
  $('manual-purchase-groups').replaceChildren(...purchaseGroupChoices(records,funds?.entries||[]).map(g=>new Option(g,g)));
  updateManualPurchaseItems();calculate();$('purchase-dialog').showModal();
 }
@@ -163,7 +169,11 @@ $('purchase-form').onsubmit=async e=>{
  const supplier=suppliers.find(s=>String(s.id)===$('purchase-supplier').value);
  const amount=calculate(),payment=Number($('purchase-paid').value),quantity=Number($('purchase-quantity').value),unitPrice=Number($('purchase-price').value);
  if(!supplier||(activeSupplier&&String(supplier.id)!==activeSupplier)||reserved(supplier.name)||!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(payment)||payment<0||payment>amount||!Number.isFinite(quantity)||quantity<=0||!Number.isSafeInteger(unitPrice)||unitPrice<=0||!$('purchase-group').value.trim()||!$('purchase-item').value.trim()||!$('purchase-unit').value.trim()||(editing&&!manual(editing))){$('purchase-error').textContent='매입처, 품목, 수량, 금액 및 지불액을 확인하세요.';return}
- const row={...editing,date:$('purchase-date').value,category:'purchase',type:'expense',source:'restaurant-manual-purchase',supplierId:supplier.id,supplierName:supplier.name,itemGroup:$('purchase-group').value.trim(),itemName:$('purchase-item').value.trim(),unit:$('purchase-unit').value.trim(),quantity,unitPrice,amount,payment,memo:$('purchase-memo').value.trim()};
+ let row={...editing,date:$('purchase-date').value,category:'purchase',type:'expense',source:'restaurant-manual-purchase',supplierId:supplier.id,supplierName:supplier.name,itemGroup:$('purchase-group').value.trim(),itemName:$('purchase-item').value.trim(),unit:$('purchase-unit').value.trim(),quantity,unitPrice,amount,payment,memo:$('purchase-memo').value.trim()};
+ if(editableLinkedPurchase(editing)){
+  if(amount<paid(editing)){$('purchase-error').textContent='매입금액을 기존 지불액보다 적게 변경할 수 없습니다.';return}
+  row={...editing,date:row.date,itemGroup:row.itemGroup,itemName:row.itemName,unit:row.unit,quantity:row.quantity,unitPrice:row.unitPrice,amount:row.amount,memo:row.memo};
+ }
  setBusy(true);try{
  if(editing)await db.updateTransaction(row);else await db.addTransaction(row);
  records=(await db.getTransactions()).filter(r=>r&&r.category==='purchase');
