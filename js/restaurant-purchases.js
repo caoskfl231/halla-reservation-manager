@@ -90,7 +90,8 @@ function render(){
   const account=accounts.get(e.account_id)?.name||'결제수단 확인 필요';
   const cardLinked=cardAmounts.has(String(e.id));
   const name=el('div',account+' · '+(cardLinked||e.payment_method==='card'?'카드결제':e.payment_method==='cash'?'현금지불':'통장지불'));
-  name.append(el('small',(selected.linked?'정육점 '+(e.butcher_account||'수금'):'자금관리에서 연결한 매입처 지불')+(e.memo?' · '+e.memo:'')));
+  const unallocated=e.linked_source==='supplier-payment'&&!(funds.allocations||[]).some(a=>a.entry_id===e.id&&Number(a.amount)>0);
+  name.append(el('small',(unallocated?'실제 지불 · 매입 연결 확인 필요':selected.linked?'정육점 '+(e.butcher_account||'수금'):'자금관리에서 연결한 매입처 지불')+(e.memo?' · '+e.memo:''),unallocated?'negative':''));
   const amount=el('strong',money(cardLinked?cardAmounts.get(String(e.id)):e.amount));
   if(Number(e.discount_amount))amount.append(el('small','할인 '+money(e.discount_amount)));
   row.append(el('time',e.date),name,amount);history.append(row);
