@@ -390,3 +390,78 @@ test('headerless POS receipt reads price-first SKU rows and reconciles sale, car
  assert.equal(parseReceipt(headerlessPosText.replace("[1000002]",""),parties).rows.length,0);
  assert.equal(parseReceipt(headerlessPosText.replace("2922  판매 '합계  20,000  -8698","").replace("Y  카드/간편결제  20,000  H0",""),parties).total,20000);
 });
+
+const separatedFooterTable=`거래명세표 부가세 포함
+일자 2026년 12월 05일 토 0304-02
+상호 (주)가상유통 SAMPLE 상호 성
+급 할라 정육식당 가상대표
+품 목 (규격) 단위 수 량 단 가 금 액
+세 액
+01다데기*고향*냉면비빙장*2K*6통 통
+02 (혜혜)냉면육수*310m|*30봉 14,000 14,000 L
+BOX 25,000 25,000
+03 냉면육수*오장동*330m|*30봉
+04 연길냉면*메밀(10인분)*2K*10봉 ] 14,500 14,500
+05 연길냉면*옥국시(10인분)*2K*10봉 4,400 8,800
+이하여백 4,400 8,800
+**단가 고지없이 변동 될수 있습니다.***
+가
+W 71,100 전미수 미수금
+은행 000-000000-00000 예금주:(주)가상유통 W0 W 71,100
+은행 000-000000-00-000 예금주:(주)가상유통`;
+test('split footer, missing quantity column and final amount on blank-row marker reconcile without vendor rules',()=>{
+ const parties=[{id:'vendor',name:'(주)가상유통'}];
+ const d=parseReceipt(separatedFooterTable,parties);
+ assert.equal(d.supplierId,'vendor');assert.equal(d.date,'2026-12-05');assert.equal(d.total,71100);
+ assert.deepEqual(d.rows.map(x=>[x.quantity,x.unitPrice,x.amount,x.group]),[[1,14000,14000,'식자재'],[1,25000,25000,'식자재'],[1,14500,14500,'식자재'],[2,4400,8800,'식자재'],[2,4400,8800,'식자재']]);
+ assert.deepEqual(d.rows.map(x=>x.name),['다데기*고향*냉면비빙장*2K*6통','(혜혜)냉면육수*310ml*30봉','냉면육수*오장동*330ml*30봉','연길냉면*메밀(10인분)*2K*10봉','연길냉면*옥국시(10인분)*2K*10봉']);
+ assert.ok(d.rows.every(x=>x.fragmentedRecovery&&x.inferredQuantity));
+ assert.ok(d.rows.slice(1).every(x=>x.unitUnrecognized));
+ assert.ok(d.warnings.some(x=>x.includes('수량이 흐릿한')));
+ assert.equal(require('../js/restaurant-purchase-recognition.js').receiptReadComplete(separatedFooterTable,parties),true);
+ const other=separatedFooterTable.replaceAll('가상유통','새로운식품').replace('W0 W 71,100','W 30,000 W 101,100');
+ const o=parseReceipt(other,[]);assert.equal(o.supplierName,'(주)새로운식품');assert.equal(o.total,71100);assert.equal(o.rows.length,5);
+});
+test('split-footer recovery refuses missing rows, conflicting debt balances, incorrect prices, or contradictory OCR quantities',()=>{
+ for(const bad of [
+  separatedFooterTable.replace('W0 W 71,100','W 30,000 W 71,100'),
+  separatedFooterTable.replace('W 71,100 전미수 미수금','전미수 미수금'),
+  separatedFooterTable.replace('이하여백 4,400 8,800','이하여백 4,400 9,000'),
+  separatedFooterTable.replace('03 냉면육수*오장동*330m|*30봉\n',''),
+  separatedFooterTable.replace('05 연길냉면','07 연길냉면'),
+  separatedFooterTable.replace('4,400 8,800\n이하여백','3 4,400 8,800\n이하여백'),
+  separatedFooterTable.replace('이하여백','공지사항'),
+ ])assert.ok(!parseReceipt(bad,[]).rows.some(r=>r.fragmentedRecovery));
+});
+
+test('a separate OCR pass can supply a complete compact table when only the first pass read the total',()=>{
+ const {preferReceiptRead,receiptReadComplete}=require('../js/restaurant-purchase-recognition.js');
+ const head='거래명세서\n상호 (주)가상유통\n거래일자 2026-12-05\n금일합계 71,100';
+ const cropped='품 목'+separatedFooterTable.split('품 목')[1].split('**단가')[0];
+ const parties=[{id:'vendor',name:'(주)가상유통'}];
+ const t=preferReceiptRead(head,cropped,parties),d=parseReceipt(t,parties);
+ assert.equal(d.total,71100);assert.equal(d.rows.length,5);assert.ok(receiptReadComplete(t,parties));
+ assert.ok(d.warnings.some(x=>x.includes('수량이 흐릿한')));
+ assert.ok(!receiptReadComplete(preferReceiptRead(head.replace('71,100','71,200'),cropped,parties),parties));
+});
+test('generic retail totals and OCR currency prefixes work without a registered merchant or POS-specific template',()=>{
+ const t='상호: 새로운상점\n거래일시 2026-12-05\n품명 수량 단가 금액\n냉면 2 5,000 10,000\n판매 합계 W10,000';
+ const d=parseReceipt(t,[]);assert.equal(d.total,10000);assert.equal(d.rows.length,1);assert.equal(d.supplierName,'새로운상점');
+ assert.equal(parseReceipt(t.replace('판매 합계 W10,000','실결제금액\n￦10,000')).total,10000);
+});
+
+test('incomplete tables automatically try physical-column OCR within the original deadline and retain good results',async()=>{
+ const {runReceiptOCRPasses}=require('../js/restaurant-purchase-ocr.js');
+ const parties=[{id:'vendor',name:'(주)가상유통'}];
+ const partial='거래명세표\n상호 (주)가상유통\n거래일자 2026-12-05\n품목 단위 수량 단가 금액\n금일합계 71100';
+ let clock=0,calls=[];
+ const primary=async ms=>{clock+=10000;calls.push('primary');return partial};
+ const alternate=async ms=>{clock+=20000;calls.push('alternate');return ''};
+ const extra=async ms=>{calls.push('extra');assert.ok(ms<=25000);return separatedFooterTable};
+ const result=await runReceiptOCRPasses({suppliers:parties,primary,alternate,extra,now:()=>clock});
+ assert.equal(parseReceipt(result,parties).rows.length,5);assert.deepEqual(calls,['primary','alternate','extra']);
+ clock=0;calls=[];
+ const slow=async ms=>{clock+=ms;calls.push('alternate');return ''};
+ assert.equal(await runReceiptOCRPasses({suppliers:parties,primary,alternate:slow,extra,now:()=>clock}),partial);
+ assert.deepEqual(calls,['primary','alternate']);
+});

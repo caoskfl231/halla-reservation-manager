@@ -1,5 +1,5 @@
 import {receiptSettlement,receiptPaymentFields} from './restaurant-receipt-payment.js?v=2';
-import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=liquor-long-receipt-01';
+import {parseReceipt, documentTypes, purchaseDocumentKey} from './restaurant-purchase-recognition.js?v=receipt-layout-recovery-02';
 import {defaultExpenseGroups} from './bank-scan-categories.js?v=online-purchase-01';
 const key=v=>String(v??'').normalize('NFKC').toLowerCase().replace(/주식회사|㈜|\(주\)|[\s()·._-]/g,'');
 const active=s=>s.status!=='inactive'&&!s.archived;
