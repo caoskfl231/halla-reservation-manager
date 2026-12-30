@@ -55,3 +55,18 @@ test('deposit outstanding display keeps the committed and paid amounts unchanged
  assert.equal(nodes.get('deposit-amount').max,30000000);
  assert.equal(nodes.get('deposit-amount').value,15000000);
 });
+
+test('purchase overview shows only the period purchase total and keeps settlement detail in supplier view',()=>{
+ const html=read('restaurant-purchases.html'),js=read('js/restaurant-purchases.js');
+ const overview=html.slice(html.indexOf('<div id="purchase-overview">'),html.indexOf('<section id="supplier-detail"'));
+ assert.match(overview,/조회기간 매입 합계/);
+ assert.doesNotMatch(overview,/overview-paid|overview-due|지불·할인 합계/);
+ assert.doesNotMatch(js,/overview-paid|overview-due/);
+ assert.match(html,/id="detail-paid"/);assert.match(html,/id="detail-due"/);
+ assert.match(js,/owed>0\?' negative':''/);
+ const code=snippet('js/restaurant-purchases.js',' const periodDue=funds?',' const openDates=');
+ for(const [funds,amount,expected,red] of [[{},24800,'-24,800원',true],[{},0,'0원',false],[null,0,'—',false]]){
+  const node=el('strong');run(code,{funds,shown:[],sum:()=>amount,due:()=>0,displayAmount:n=>n===null?'—':won(-n),$:()=>node});
+  assert.equal(node.textContent,expected);assert.equal(node.classList.contains('negative'),red);
+ }
+});
