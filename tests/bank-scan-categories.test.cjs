@@ -408,3 +408,29 @@ test('legacy minute-only or missing clocks stay conservative, different accounts
  assert.equal(check([{...e,cancelled_at:'2026-12-29'}],r,'bank1'),false);
  assert.equal(check([{...e,kind:'transfer',account_id:'bank2',to_account_id:'bank1',memo:'원본 거래시간: 15:43:35'}],r,'bank1'),true);
 });
+
+test('Yellow Umbrella contributions are ordinary fund withdrawals, not new expenses',()=>{
+ const {bankScanMetadata,bankScanMemo,contributionMemo,isContributionMemo,stripContributionMemo,manualFundKind,defaultExpenseGroups}=require('../js/bank-scan-categories.js');
+ for(const name of ['노란001','노란우산','노란우산공제','노란우산 공제부금']){
+  const row={kind:'out',name,memo:'FBS 출금'};
+  const meta=bankScanMetadata(row);
+  assert.equal(meta.code,'contribution');
+  assert.equal(meta.detailItem,'노란우산 공제부금');
+  assert.equal(meta.expenseGroup,'');
+  assert.match(bankScanMemo({...row,...meta}),/^공제·적립금 · 항목: 노란우산 공제부금/);
+  assert.equal(code({...row,kind:'in'}),'in');
+ }
+ for(const name of ['노란002','삼성화재입금','노란색 상점'])assert.equal(code({kind:'out',name}),'out');
+ assert.ok(codesForKind('out').includes('contribution'));
+ assert.ok(!codesForKind('in').includes('contribution'));
+ assert.ok(!defaultExpenseGroups.includes('공제·적립금'));
+ assert.equal(manualFundKind('contribution'),'out');
+ const memo=contributionMemo('노란우산 공제부금');
+ assert.equal(contributionMemo(memo),memo);
+ assert.ok(isContributionMemo(memo));
+ assert.equal(stripContributionMemo(memo),'노란우산 공제부금');
+ const html=fs.readFileSync('restaurant-funds.html','utf8'),src=fs.readFileSync('js/restaurant-funds.js','utf8');
+ assert.match(html,/<option value="contribution">공제·적립금<\/option>/);
+ assert.match(src,/const kind=manualFundKind\(mode\)/);
+ assert.match(src,/mode==='contribution'\?contributionMemo/);
+});

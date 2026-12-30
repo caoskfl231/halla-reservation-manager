@@ -2,7 +2,7 @@ import {mappedAccount,routeCardRows} from './restaurant-card-mapping.js?v=1';
 import {cardApprovalKey,cardGroups,cardDuplicate,cardReceiptCandidates,cardCategory,cardBillWithdrawal,pendingCardRows,merchantKey,cardPossibleGenericReceipt} from './restaurant-card-import.js?v=pending-02';
 import {paidUnlinked,receiptLinkable,linkPaidReceipt} from './restaurant-receipt-payment.js?v=1';
 import {won,today,el,fillAccountSelect,loadFunds,fundWrite} from './restaurant-fund-api.js?v=card-mapping-01';
-import {bankScanTypes as types,bankScanCategories as categories,codesForKind,bankScanMetadata,bankScanDescription,normalizedParty,summarizeBankRows,bankScanItem,bankScanMemo,expenseGroupChoices,expenseItemSuggestions,newScannedExpense,defaultExpenseItems} from './bank-scan-categories.js?v=online-purchase-01';
+import {bankScanTypes as types,bankScanCategories as categories,codesForKind,bankScanMetadata,bankScanDescription,normalizedParty,summarizeBankRows,bankScanItem,bankScanMemo,expenseGroupChoices,expenseItemSuggestions,newScannedExpense,defaultExpenseItems} from './bank-scan-categories.js?v=online-purchase-01-contribution-01';
 import {hallaSupplier,isHallaSupplier,purchaseChoices,purchaseDue,purchasePayload,validatePurchaseBatch,purchaseGroupChoices,purchaseItemSuggestions,purchaseScanMetadata} from './restaurant-bank-purchase.js?v=category-catalog-01';
 const $=id=>document.getElementById(id);
 const dialog=$('bank-scan'), list=$('scan-list'), status=$('scan-status');

@@ -1,3 +1,4 @@
+import {isContributionMemo,stripContributionMemo,contributionMemo,manualFundKind} from './bank-scan-categories.js?v=online-purchase-01-contribution-01';
 import {isCardApprovalEntry} from './restaurant-card-import.js?v=pending-02';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
@@ -182,7 +183,7 @@ function renderRows(target,entries,accounts,ledger){
  for(const e of entries){
   const row=el('article','','fund-row');
   const label=e.kind==='transfer'?(accounts.get(e.to_account_id)?.kind==='card'?'카드대금 납부':'계좌이체'):
-   e.kind==='out'?(accounts.get(e.account_id)?.kind==='card'?'카드사용':'출금'):kinds[e.kind];
+   e.kind==='out'?(accounts.get(e.account_id)?.kind==='card'?'카드사용':isContributionMemo(e.memo)?'공제·적립금':'출금'):kinds[e.kind];
   const name=el('div',ledger&&e.memo?e.memo:label);
   if(ledger){
    if(e.to_account_id)name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+' → '+(accounts.get(e.to_account_id)?.name||'계좌')));
@@ -534,6 +535,7 @@ for(const button of document.querySelectorAll('[data-close]')){
 const modes={
  in:['입금 계좌·현금 또는 환불 카드','운영자금 입금','입금받은 통장이나 현금을 선택하세요. 카드 환불은 해당 카드를 선택하세요.'],
  out:['출금 통장·현금','운영자금 인출','지출내역에 이미 결제를 등록했다면 다시 출금하지 마세요.'],
+ contribution:['출금 통장·현금','노란우산 공제부금','식당 자금에서 납입한 경우에만 기록하세요. 통장 잔액만 차감하고 식당 영업 지출에는 반영하지 않습니다.'],
  card:['사용한 카드','비품 구입','지출내역에서 카드로 결제한 건은 다시 등록하지 마세요.'],
  transfer:['보내는 통장·현금','매장현금을 통장에 입금','식당 통장·현금 사이에서 옮긴 금액을 기록합니다.'],
  payment:['출금 통장','이번 달 카드대금 납부','납부한 금액만큼 카드 미결제금이 줄어듭니다.']
@@ -571,6 +573,8 @@ function updateKind(){
  $('fund-source-label').textContent=source;
  $('fund-entry-hint').textContent=hint;
  $('fund-memo').placeholder='예: '+example;
+ $('fund-memo').required=kind==='contribution';
+ $('fund-memo').maxLength=kind==='contribution'?990:1000;
  $('payee-label').hidden=kind!=='out'&&kind!=='card';
  $('fund-payee').value='';
  $('fund-destination-label').hidden=!move;
@@ -594,7 +598,7 @@ function openEntry(e=null){
  $('fund-kind').disabled=!!e?.depositPayment;
  if(e){
   const isCard=id=>state.accounts.some(a=>a.id===id&&a.kind==='card');
-  $('fund-kind').value=e.kind==='transfer'&&isCard(e.to_account_id)?'payment':e.kind==='out'&&isCard(e.account_id)?'card':e.kind;
+  $('fund-kind').value=e.kind==='transfer'&&isCard(e.to_account_id)?'payment':e.kind==='out'&&isCard(e.account_id)?'card':e.kind==='out'&&!e.depositPayment&&isContributionMemo(e.memo)?'contribution':e.kind;
  }
  updateKind();
  if(e){
@@ -604,8 +608,8 @@ function openEntry(e=null){
   $('fund-destination').value=e.to_account_id||'';
   showDebt();
   $('fund-amount').value=e.amount;
-  $('fund-memo').value=e.memo||'';
-  $('fund-payee').value=e.restaurantPayee||'';
+  $('fund-memo').value=$('fund-kind').value==='contribution'?stripContributionMemo(e.memo):e.memo||'';
+  $('fund-payee').value=$('fund-kind').value==='contribution'?'':e.restaurantPayee||'';
   if(e.depositPayment){
    $('payee-label').hidden=true;
    $('fund-entry-hint').textContent='보증금 지급액과 미지급금이 함께 변경됩니다.';
@@ -634,7 +638,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
@@ -767,7 +771,7 @@ $('card-cost-editor').addEventListener('cancel',event=>{if(busy)event.preventDef
 $('card-pending-open').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 비용 분류 완료 · 카드 잔액 중복 반영 없음';$('scan-result').hidden=false;
@@ -779,7 +783,7 @@ $('fund-kind').onchange=updateKind;
 $('account-close').onclick=()=>{if(!busy)$('account-editor').close()};$('fund-close').onclick=()=>{if(!busy)$('fund-editor').close()};
 for(const id of ['account-editor','fund-editor'])$(id).addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 $('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name:$('account-name').value.trim(),kind:baseKind(),opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
-$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const mode=$('fund-kind').value;const kind=mode==='card'?'out':mode==='payment'?'transfer':mode;save($('fund-form'),'fund-error',editingEntry?'edit_entry':'post',{id:entryId,...(editingEntry?{original:editingEntry.id}:{}),kind,...(kind==='out'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:$('fund-memo').value.trim()},$('fund-editor'))};
+$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const mode=$('fund-kind').value;const kind=manualFundKind(mode);save($('fund-form'),'fund-error',editingEntry?'edit_entry':'post',{id:entryId,...(editingEntry?{original:editingEntry.id}:{}),kind,...(kind==='out'&&mode!=='contribution'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:mode==='contribution'?contributionMemo($('fund-memo').value):$('fund-memo').value.trim()},$('fund-editor'))};
 $('fund-filter').onsubmit=e=>{
  e.preventDefault();
  const from=$('fund-from').value,to=$('fund-to').value;
