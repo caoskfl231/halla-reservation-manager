@@ -1,18 +1,76 @@
 import {summarizeRestaurant,salesRatio} from './restaurant-statistics-calc.js?v=statistics-01';
+import {capitalSummary,operatingSummary} from './restaurant-capital-calc.js?v=capital-01';
+import {rpc,friendlyError} from './cloud-session.js?v=app-20261018-working-mobile-02';
 const $=id=>document.getElementById(id);
 const from=$('from'),to=$('to');const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());from.value=today.slice(0,7)+'-01';to.value=today;
-let rows=null;
+let rows=null,funds=null,capital=null,financeBusy=false,capitalBusy=false;
+const money=n=>n==null?'—':n.toLocaleString('ko-KR')+'원';
+const signed=n=>n==null?'—':(n>0?'+':'')+money(n);
+function display(id,n,{change=false,ratio=null}={}){
+ const el=$(id);el.textContent=(change?signed(n):money(n))+(n!==null&&ratio!==null?' · '+ratio.toLocaleString('ko-KR',{maximumFractionDigits:1})+'%':'');
+ el.classList.toggle('negative',n!==null&&n<0);
+}
+function renderFinance(){
+ const x=capitalSummary(funds,capital,rows,today);
+ display('home-cash',x.cash);display('home-card-debt',x.cardDebt===null?null:-x.cardDebt);
+ display('home-cash-after-card',x.cashAfterCard);display('home-purchase-due',x.purchaseDue===null?null:-x.purchaseDue);
+ display('home-expense-due',x.expenseDue===null?null:-x.expenseDue);
+ display('home-capital-total',capital?.total==null?null:Number(capital.total));
+ display('home-capital-initial-deposit',capital?.initial_deposit==null?null:Number(capital.initial_deposit));
+ display('home-initial-operating',x.initialOperating);display('home-deposit-paid',x.depositPaid);
+ display('home-deposit-due',x.depositDue===null?null:-x.depositDue);
+ display('home-cash-change',x.cashChange,{change:true});display('home-after-card-change',x.afterCardChange,{change:true});
+ $('home-capital-edit').hidden=!capital?.can_edit;$('home-capital-edit').disabled=financeBusy||capitalBusy;
+ $('home-funds-status').textContent=financeBusy?'자금장부를 불러오는 중입니다.':!funds?'자금장부 조회 실패 · 새로고침해 주세요.':(rows?'장부 잔액 기준 · '+(x.expensePending?'결제 확인 필요 지출 '+x.expensePending+'건은 미지급금에서 제외됩니다.':'미지급금은 별도이며 보유자금에 차감되지 않습니다.'):'장부 잔액 기준 · 매입·지출 결제정보 조회 필요');
+ $('home-capital-status').textContent=!capital?(financeBusy?'투자금 기준을 불러오는 중입니다.':'투자금 기준 조회 실패 · 새로고침해 주세요.'):capital.total==null?'기준금액을 등록해 주세요. 실제 잔액에는 반영하지 않습니다.':'초기 운영자금과 현재 장부 잔액의 차이입니다. 추가 입출금·보증금 지급도 영향을 주며, 영업손익은 아닙니다.';
+}
+async function refreshFinance(){
+ if(financeBusy||capitalBusy)return;
+ financeBusy=true;funds=null;capital=null;
+ $('home-funds-refresh').disabled=true;renderFinance();
+ try{
+  // Read-only RPC: do not replay a pending fund write from the home page.
+  const [f,c]=await Promise.allSettled([rpc('halla_restaurant_funds'),rpc('halla_restaurant_capital')]);
+  if(f.status==='fulfilled'&&Array.isArray(f.value?.accounts)&&Array.isArray(f.value?.deposits))funds=f.value;
+  if(c.status==='fulfilled'&&c.value&&typeof c.value.revision==='number')capital=c.value;
+ }finally{financeBusy=false;$('home-funds-refresh').disabled=false;renderFinance()}
+}
+$('home-funds-refresh').onclick=()=>location.reload();
+$('home-capital-edit').onclick=()=>{
+ if(!capital?.can_edit||capitalBusy||financeBusy)return;
+ $('home-capital-input').value=capital.total??'';$('home-capital-deposit-input').value=capital.initial_deposit??'';
+ $('home-capital-error').textContent='';$('home-capital-dialog').showModal();
+};
+$('home-capital-cancel').onclick=()=>{if(!capitalBusy)$('home-capital-dialog').close()};
+$('home-capital-dialog').addEventListener('cancel',e=>{if(capitalBusy)e.preventDefault()});
+$('home-capital-form').onsubmit=async e=>{
+ e.preventDefault();if(capitalBusy||financeBusy||!capital?.can_edit)return;
+ const total=$('home-capital-input').valueAsNumber,initial_deposit=$('home-capital-deposit-input').valueAsNumber;
+ if(!Number.isSafeInteger(total)||!Number.isSafeInteger(initial_deposit)||initial_deposit<0||total<initial_deposit||total>999999999999){
+  $('home-capital-error').textContent='총투자금과 초기 보증금 지급액을 확인해 주세요.';return;
+ }
+ capitalBusy=true;$('home-capital-save').disabled=true;$('home-capital-cancel').disabled=true;
+ try{
+  capital=await rpc('halla_restaurant_capital',{p_action:'set',p_data:{total,initial_deposit,revision:capital.revision}});
+  $('home-capital-dialog').close();
+ }catch(error){$('home-capital-error').textContent=friendlyError(error)}
+ finally{capitalBusy=false;$('home-capital-save').disabled=false;$('home-capital-cancel').disabled=false;renderFinance()}
+};
 function render(){
  if(!rows||!from.value||!to.value||from.value>to.value)return;
  const s=summarizeRestaurant(rows,[],[],from.value,to.value);
- const money=n=>n.toLocaleString('ko-KR')+'원';
+
  for(const k of ['gross','purchase','expense'])$('home-'+k).textContent=money(s[k]);
- const ratio=salesRatio(s.remaining,s.gross);
- $('home-remaining').textContent=money(s.remaining)+' · '+(ratio===null?'—':ratio.toLocaleString('ko-KR',{maximumFractionDigits:1})+'%');
- $('home-remaining').classList.toggle('negative',s.remaining<0);
+ const operating=operatingSummary(s,rows,from.value,to.value);
+ display('home-startup',operating.startup);
+ display('home-operating-expense',operating.operatingExpense);
+ display('home-operating-result',operating.operatingResult,{ratio:operating.operatingRatio});
+ display('home-remaining',s.remaining,{ratio:salesRatio(s.remaining,s.gross)});
+ renderFinance();
  $('home-status').textContent='';$('home-status').hidden=true;
 }
 $('filters').onsubmit=e=>{e.preventDefault();render()};$('refresh').onclick=()=>{if(!rows)return;const dates=rows.map(r=>r.date).filter(Boolean).sort();from.value=dates[0]||today;to.value=dates.at(-1)||today;render()};
+void refreshFinance();
 try{const db=await import('./db.js?v=app-20261018-working-mobile-02');rows=await db.getTransactions();$('refresh').disabled=false;render();}
 catch(error){$('home-status').textContent='자료를 불러오지 못했습니다. 전체메뉴에서 최신 자료를 불러와 주세요.';}
 
@@ -48,7 +106,7 @@ evidenceButton.onclick=async()=>{
      }catch{message+=' · 카드 자동 연결을 확인하지 못했습니다. 자금관리 미분류 카드에서 확인해 주세요.'}
     }
    }catch{message+=' · 최신 자료를 다시 불러와 합계를 확인해 주세요.'}
-   evidenceResult.textContent=message;evidenceResult.hidden=false;
+   evidenceResult.textContent=message;evidenceResult.hidden=false;void refreshFinance();
   }});
  }catch(e){evidenceResult.textContent='증빙 인식 화면을 열지 못했습니다. '+e.message;evidenceResult.hidden=false}
  finally{evidenceButton.disabled=false}

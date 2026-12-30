@@ -14,3 +14,32 @@
 .home-compact .home-shortcuts{gap:8px}
 .home-compact .home-shortcuts a{padding:10px 12px;min-height:48px}
 .home-compact .home-statistics{padding:10px;margin-top:10px;min-height:44px}
+
+/* Current funds are not affected by the operating-period selector. */
+.home-finance{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
+.home-finance-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.home-finance-header h2,.restaurant-app .home-operating-heading h1{font-size:18px;margin:0}
+.home-finance-header button{background:#edf5ef;color:var(--green);border:0;border-radius:8px;padding:8px 10px;font-size:13px;min-height:36px;white-space:nowrap}
+.home-cash-hero{display:block;text-decoration:none;color:white!important;position:relative}
+.home-cash-hero small{display:block;margin-top:6px;color:#e4f1e7;text-align:right}
+.home-finance-rows{margin:6px 0 0;padding:0}
+.home-finance-rows>div{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.home-finance-rows>div:last-child{border-bottom:0}
+.home-finance-rows dt{font-size:14px;color:var(--ink);min-width:0}
+.home-finance-rows dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.home-finance-emphasis{color:var(--green)}
+.home-operation-breakdown{background:white;border:1px solid var(--line);padding:5px 14px;border-radius:12px;margin-top:8px}
+.home-operating-heading{margin:16px 0 8px}
+.home-all-costs{background:#f0f3f1}
+.home-capital-dialog{width:min(440px,calc(100% - 28px));max-height:calc(100dvh - 24px);overflow:auto;padding:18px;border:1px solid var(--line);border-radius:16px;box-sizing:border-box;margin:auto}
+.home-capital-dialog::backdrop{background:#10251d77}
+.home-capital-dialog form{display:grid;gap:12px}
+.home-capital-dialog h2,.home-capital-dialog p{margin:0}
+.home-capital-dialog p{font-size:14px;line-height:1.45}
+.home-capital-dialog label{display:grid;gap:6px}
+.home-capital-dialog input{width:100%;min-width:0;box-sizing:border-box}
+.home-capital-actions{display:flex;gap:8px}
+.home-capital-actions button{flex:1;min-height:44px}
+#home-capital-error{color:#ae3333}
+#home-capital-edit[hidden]{display:none}
+.home-cash-hero strong.negative{color:#ffd3d3!important}
