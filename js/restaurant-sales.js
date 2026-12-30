@@ -1,3 +1,4 @@
+import {ledgerRange} from './restaurant-home-range.js?v=home-clean-01';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
 import {calculateSale} from './restaurant-sales-calc.js?v=sales-01';
@@ -5,7 +6,7 @@ const $=id=>document.getElementById(id),money=n=>Number(n||0).toLocaleString('ko
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 let db,records=[],editing=null,busy=false;
 const element=(tag,text='',cls='')=>{const e=document.createElement(tag);e.textContent=text;e.className=cls;return e};
-$('from').value=today().slice(0,7)+'-01';$('to').value=today();
+[$('from').value,$('to').value]=ledgerRange(location.search,today());
 let selectedMethod='';
 const main=document.querySelector('main');
 $('sale-methods').addEventListener('click',event=>{

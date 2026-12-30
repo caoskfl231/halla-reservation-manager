@@ -1,36 +1,50 @@
-/* Compact spacing for the restaurant home only. */
+/* Dashboard: compact, current balances separate from the selected operating period. */
 .restaurant-app.home-compact .app-header{padding:6px 16px;gap:6px;min-height:52px}
 .restaurant-app.home-compact #business-switch.app-switch{padding-bottom:8px!important}
 .restaurant-app.home-compact #business-switch.app-switch a{padding:8px!important;min-height:44px}
 .restaurant-app.home-compact .home-main{margin:8px auto;padding:4px 6px}
-.home-compact .home-heading{margin-bottom:10px}
-.home-compact .home-hero{padding:12px 16px;border-radius:12px}
-.home-compact .home-hero strong{margin-top:2px}
-.home-compact .home-totals{gap:8px;margin-top:8px}
-.home-compact .home-totals a{padding:10px 14px;gap:2px}
-.home-compact .home-remaining{padding:9px 14px;margin-top:8px;gap:6px}
-.home-compact .home-note,.home-compact #home-status{margin:6px 0;line-height:1.4}
-.restaurant-app.home-compact .home-main>h2{margin:12px 0 8px}
-.home-compact .home-shortcuts{gap:8px}
-.home-compact .home-shortcuts a{padding:10px 12px;min-height:48px}
-.home-compact .home-statistics{padding:10px;margin-top:10px;min-height:44px}
-
-/* Current funds are not affected by the operating-period selector. */
-.home-finance{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px}
-.home-finance-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-.home-finance-header h2,.restaurant-app .home-operating-heading h1{font-size:18px;margin:0}
-.home-finance-header button{background:#edf5ef;color:var(--green);border:0;border-radius:8px;padding:8px 10px;font-size:13px;min-height:36px;white-space:nowrap}
-.home-cash-hero{display:block;text-decoration:none;color:white!important;position:relative}
-.home-cash-hero small{display:block;margin-top:6px;color:#e4f1e7;text-align:right}
-.home-finance-rows{margin:6px 0 0;padding:0}
-.home-finance-rows>div{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.home-compact .home-hero{padding:14px 16px;border-radius:14px}
+.home-cash-hero{display:block;text-decoration:none;color:white!important}
+.home-cash-hero strong{margin-top:4px;line-height:1.25;font-variant-numeric:tabular-nums}
+.home-cash-foot{display:flex!important;justify-content:space-between;gap:8px;margin-top:8px;color:#e4f1e7}
+.home-cash-foot small{font-size:13px}
+.home-finance{background:#fff;border:1px solid var(--line);border-radius:13px;padding:10px 14px;margin:8px 0}
+.home-finance-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 6px}
+.home-finance-header h2,.home-detail-heading{font-size:16px;margin:0}
+.home-finance-header button,.home-refresh{background:#edf5ef;color:var(--green);border:0;border-radius:8px;padding:8px 10px;font-size:13px;min-height:36px;white-space:nowrap}
+.home-finance-rows{margin:4px 0 0;padding:0}
+.home-finance-rows>div{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .home-finance-rows>div:last-child{border-bottom:0}
 .home-finance-rows dt{font-size:14px;color:var(--ink);min-width:0}
 .home-finance-rows dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.home-finance-emphasis{color:var(--green)}
-.home-operation-breakdown{background:white;border:1px solid var(--line);padding:5px 14px;border-radius:12px;margin-top:8px}
-.home-operating-heading{margin:16px 0 8px}
-.home-all-costs{background:#f0f3f1}
+.home-compact .home-note,.home-compact #home-status{margin:5px 0;font-size:12px;line-height:1.4}
+.home-compact [hidden]{display:none!important}
+.home-compact .home-heading{margin:0}
+.home-business-section{padding:12px 14px}
+.home-business-rows>a{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) 10px;align-items:center;gap:10px;min-height:54px;padding:10px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.home-business-rows>a>span{font-size:16px;font-weight:600}
+.home-business-rows>a>strong{font-size:clamp(19px,5vw,24px);text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.home-business-rows>a:first-child>strong{color:var(--green)}
+.home-business-rows>a::after{content:"";width:8px;height:8px;border:solid #456454;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+.home-business-rows>a:focus-visible,.home-detail-link:focus-visible,.home-cash-hero:focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:6px}
+.home-finance-details>summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) 12px;align-items:center;gap:10px;cursor:pointer;list-style:none;min-height:40px;padding:2px 0;color:var(--ink)}
+.home-finance-details>summary::-webkit-details-marker{display:none}
+.home-finance-details>summary::marker{content:""}
+.home-finance-details>summary::after{content:"";width:8px;height:8px;justify-self:center;border:solid #456454;border-width:0 2px 2px 0;transform:rotate(45deg);margin-top:-4px}
+.home-finance-details[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+.home-finance-details>summary:focus-visible{outline:2px solid var(--green);outline-offset:4px;border-radius:6px}
+.home-finance-details[open]>summary{border-bottom:1px solid var(--line);padding-bottom:8px}
+.home-fold-title{font-weight:650;font-size:16px;overflow-wrap:anywhere}
+.home-fold-amount{display:grid;gap:3px;text-align:right;min-width:0}
+.home-fold-amount small{font-size:12px;line-height:1.3;color:#607568}
+.home-fold-amount strong{font-size:clamp(18px,4.6vw,22px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--ink)}
+.home-more-fold{margin-top:8px}
+.home-more-fold>summary{min-height:32px}
+.home-detail-heading{margin-top:12px}
+.home-detail-link{display:block;text-align:right;padding:8px 0;color:var(--green);font-size:13px;font-weight:600;text-decoration:none}
+.home-compact #evidence-scan-open{width:100%;min-height:48px;border-radius:10px;margin:0}
+.home-compact .negative{color:#af3c42!important}
+@media(max-width:360px){.home-finance-details>summary,.home-business-rows>a{gap:6px}.home-fold-title{font-size:14px}.home-fold-amount small{font-size:11px}.home-finance{padding:8px 12px}}
 .home-capital-dialog{width:min(440px,calc(100% - 28px));max-height:calc(100dvh - 24px);overflow:auto;padding:18px;border:1px solid var(--line);border-radius:16px;box-sizing:border-box;margin:auto}
 .home-capital-dialog::backdrop{background:#10251d77}
 .home-capital-dialog form{display:grid;gap:12px}
@@ -43,21 +57,3 @@
 #home-capital-error{color:#ae3333}
 #home-capital-edit[hidden]{display:none}
 .home-cash-hero strong.negative{color:#ffd3d3!important}
-
-/* Native disclosures keep the key figures visible while the full ledger detail is folded. */
-.home-finance-details>summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) 12px;align-items:center;gap:10px;cursor:pointer;list-style:none;min-height:46px;padding:4px 0;color:var(--ink)}
-.home-finance-details>summary::-webkit-details-marker{display:none}
-.home-finance-details>summary::marker{content:""}
-.home-finance-details>summary::after{content:"";width:8px;height:8px;justify-self:center;border:solid #456454;border-width:0 2px 2px 0;transform:rotate(45deg);margin-top:-4px}
-.home-finance-details[open]>summary::after{transform:rotate(225deg);margin-top:4px}
-.home-finance-details>summary:focus-visible{outline:2px solid var(--green);outline-offset:4px;border-radius:6px}
-.home-fold-title{font-weight:650;font-size:15px;overflow-wrap:anywhere}
-.home-capital-fold .home-fold-title{font-size:18px}
-.home-fold-amount{display:grid;gap:3px;text-align:right;min-width:0}
-.home-fold-amount small{font-size:12px;line-height:1.3;color:#607568}
-.home-fold-amount strong{font-size:clamp(16px,4.4vw,20px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--green)}
-.home-funds-fold{margin-top:8px}
-.home-finance-details[open]>summary{border-bottom:1px solid var(--line);padding-bottom:10px}
-.home-capital-edit-row{justify-content:flex-end;margin:8px 0 0}
-.home-capital-edit-row:has(>button[hidden]){display:none}
-@media(max-width:360px){.home-finance-details>summary{gap:6px}.home-fold-title{font-size:14px}.home-capital-fold .home-fold-title{font-size:17px}.home-fold-amount small{font-size:11px}}

@@ -1,10 +1,11 @@
+import {ledgerRange,ledgerHref,monthHeading} from './restaurant-home-range.js?v=home-clean-01';
 import {summarizeRestaurant,salesRatio} from './restaurant-statistics-calc.js?v=statistics-01';
 import {capitalSummary,operatingSummary} from './restaurant-capital-calc.js?v=capital-01';
 import {rpc,friendlyError} from './cloud-session.js?v=app-20261018-working-mobile-02';
 const $=id=>document.getElementById(id);
-const from=$('from'),to=$('to');const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());from.value=today.slice(0,7)+'-01';to.value=today;
+const from=$('from'),to=$('to');const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());[from.value,to.value]=ledgerRange(location.search,today);
 let rows=null,funds=null,capital=null,financeBusy=false,capitalBusy=false;
-const money=n=>n==null?'—':n.toLocaleString('ko-KR')+'원';
+const money=n=>n==null?'—':(n===0?0:n).toLocaleString('ko-KR')+'원';
 const signed=n=>n==null?'—':(n>0?'+':'')+money(n);
 function display(id,n,{change=false,ratio=null}={}){
  const el=$(id);el.textContent=(change?signed(n):money(n))+(n!==null&&ratio!==null?' · '+ratio.toLocaleString('ko-KR',{maximumFractionDigits:1})+'%':'');
@@ -13,6 +14,9 @@ function display(id,n,{change=false,ratio=null}={}){
 function renderFinance(){
  const x=capitalSummary(funds,capital,rows,today);
  display('home-cash',x.cash);display('home-card-debt',x.cardDebt===null?null:-x.cardDebt);
+ const knownDebt=[x.cardDebt,x.purchaseDue,x.expenseDue];
+ display('home-total-due',knownDebt.every(n=>n!==null)?-knownDebt.reduce((a,b)=>a+b,0):null);
+ display('home-deposit-total',funds?funds.deposits.reduce((n,d)=>n+Number(d.total||0),0):null);
  display('home-cash-after-card',x.cashAfterCard);display('home-purchase-due',x.purchaseDue===null?null:-x.purchaseDue);
  display('home-expense-due',x.expenseDue===null?null:-x.expenseDue);
  display('home-capital-total',capital?.total==null?null:Number(capital.total));
@@ -21,7 +25,9 @@ function renderFinance(){
  display('home-deposit-due',x.depositDue===null?null:-x.depositDue);
  display('home-cash-change',x.cashChange,{change:true});display('home-after-card-change',x.afterCardChange,{change:true});
  $('home-capital-edit').hidden=!capital?.can_edit;$('home-capital-edit').disabled=financeBusy||capitalBusy;
- $('home-funds-status').textContent=financeBusy?'자금장부를 불러오는 중입니다.':!funds?'자금장부 조회 실패 · 새로고침해 주세요.':(rows?'장부 잔액 기준 · '+(x.expensePending?'결제 확인 필요 지출 '+x.expensePending+'건은 미지급금에서 제외됩니다.':'미지급금은 별도이며 보유자금에 차감되지 않습니다.'):'장부 잔액 기준 · 매입·지출 결제정보 조회 필요');
+ const fundsStatus=$('home-funds-status');
+ fundsStatus.textContent=financeBusy?'자금장부를 불러오는 중입니다.':!funds?'자금장부 조회 실패 · 손익·투자금 상세에서 새로고침해 주세요.':!rows?'매입·지출 결제정보 조회 중':x.expensePending?'결제 확인 필요 지출 '+x.expensePending+'건은 미지급금에서 제외됩니다.':'';
+ fundsStatus.hidden=!fundsStatus.textContent;
  $('home-capital-status').textContent=!capital?(financeBusy?'투자금 기준을 불러오는 중입니다.':'투자금 기준 조회 실패 · 새로고침해 주세요.'):capital.total==null?'기준금액을 등록해 주세요. 실제 잔액에는 반영하지 않습니다.':'초기 운영자금과 현재 장부 잔액의 차이입니다. 추가 입출금·보증금 지급도 영향을 주며, 영업손익은 아닙니다.';
 }
 async function refreshFinance(){
@@ -56,7 +62,15 @@ $('home-capital-form').onsubmit=async e=>{
  }catch(error){$('home-capital-error').textContent=friendlyError(error)}
  finally{capitalBusy=false;$('home-capital-save').disabled=false;$('home-capital-cancel').disabled=false;renderFinance()}
 };
+function syncLedgerLinks(){
+ if(!from.value||!to.value||from.value>to.value)return;
+ for(const link of document.querySelectorAll('[data-home-ledger]'))link.href=ledgerHref(link.dataset.homeLedger,from.value,to.value);
+ $('home-period-title').textContent=monthHeading(from.value,to.value,today);
+ const url=new URL(location.href);url.searchParams.set('from',from.value);url.searchParams.set('to',to.value);history.replaceState(null,'',url);
+}
+syncLedgerLinks();
 function render(){
+ syncLedgerLinks();
  if(!rows||!from.value||!to.value||from.value>to.value)return;
  const s=summarizeRestaurant(rows,[],[],from.value,to.value);
 

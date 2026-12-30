@@ -1,3 +1,4 @@
+import {ledgerRange} from './restaurant-home-range.js?v=home-clean-01';
 import {receiptPaymentLabels,receiptPaymentFields,paidUnlinked} from './restaurant-receipt-payment.js?v=1';
 import {rpc} from './cloud-session.js?v=app-20261018-working-mobile-02';
 import {business} from './business-context.js';
@@ -84,7 +85,7 @@ function installCategorySwipe(summary,name){
  edit.onclick=e=>{e.preventDefault();e.stopPropagation();groupEditing=name;$('group-form').reset();$('group-form').querySelector('h2').textContent='지출 구분 수정';$('group-name').value=groupLabel(name);$('group-error').textContent='';reveal(false);$('group-dialog').showModal()};
  remove.onclick=e=>{e.preventDefault();e.stopPropagation();deleteExpenseGroup(name)};
 }
-$('from').value=today.slice(0,7)+'-01';$('to').value=today;
+[$('from').value,$('to').value]=ledgerRange(location.search,today);
 function element(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
 async function reload(){records=(await db.getTransactions()).filter(r=>r.category==='expense');render()}
 function render(){

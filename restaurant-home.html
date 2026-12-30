@@ -1,37 +1,61 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>식당장부 홈</title><script type="importmap">{"imports":{"./js/cloud-session.js?v=app-20261018-working-mobile-02":"./js/cloud-session.js?v=business-01","./js/cloud-session.js":"./js/cloud-session.js?v=business-01","./js/ledger-read-cache.js?v=app-20261018-working-mobile-02":"./js/ledger-read-cache.js?v=business-01","./js/ledger-read-cache.js":"./js/ledger-read-cache.js?v=business-01","./js/db-cloud-cache.js?v=app-20261018-working-mobile-02":"./js/db-cloud-cache.js?v=evidence-supplier-01","./js/db-cloud-cache.js":"./js/db-cloud-cache.js?v=evidence-supplier-01","./js/common/app-events.js?v=app-20261018-working-mobile-02":"./js/common/app-events.js?v=business-01","./js/common/app-events.js":"./js/common/app-events.js?v=business-01","./js/db-cloud.js?v=app-20261018-working-mobile-02":"./js/db-cloud.js?v=evidence-supplier-01","./js/db-cloud.js":"./js/db-cloud.js?v=evidence-supplier-01","./js/indexeddb-adapter.js?v=app-20261018-working-mobile-02":"./js/indexeddb-adapter.js?v=evidence-supplier-01","./js/indexeddb-adapter.js":"./js/indexeddb-adapter.js?v=evidence-supplier-01","./js/business-context.js":"./js/business-context.js?v=layout-20261122-01"}}</script><script type="module">import {installBusinessSwitch} from './js/business-context.js';installBusinessSwitch();</script>
-<link rel="stylesheet" href="css/restaurant-shell.css?v=compact-header-01"><script type="module" src="js/restaurant-shell.js?v=period-icons-02"></script><link rel="stylesheet" href="css/restaurant-home-compact.css?v=capital-fold-01"><link rel="stylesheet" href="css/restaurant-purchase-scan.css?v=2"><link rel="stylesheet" href="css/restaurant-evidence-scan.css?v=1"></head><body class="home-compact"><main class="home-main">
-<section class="home-finance" aria-labelledby="cash-title">
- <div class="home-finance-header"><h2 id="cash-title">현재 보유자금</h2><button id="home-funds-refresh" type="button">새로고침</button></div>
- <a class="home-hero home-cash-hero" href="restaurant-funds.html?business=restaurant"><span>통장 + 매장현금</span><strong id="home-cash">—</strong><small>자금관리 ›</small></a>
- <details class="home-finance-details home-funds-fold">
-  <summary><span class="home-fold-title">미결제·미지급 상세</span><span class="home-fold-amount"><small>카드대금 차감 후</small><strong id="home-cash-after-card">—</strong></span></summary>
+<link rel="stylesheet" href="css/restaurant-shell.css?v=compact-header-01"><script type="module" src="js/restaurant-shell.js?v=period-icons-02"></script><link rel="stylesheet" href="css/restaurant-home-compact.css?v=home-clean-01"><link rel="stylesheet" href="css/restaurant-purchase-scan.css?v=2"><link rel="stylesheet" href="css/restaurant-evidence-scan.css?v=1"></head><body class="home-compact"><main class="home-main">
+<section class="home-cash-section" aria-labelledby="cash-title">
+ <a class="home-hero home-cash-hero" href="restaurant-funds.html?business=restaurant">
+  <span id="cash-title">현재 보유자금</span><strong id="home-cash">—</strong>
+  <span class="home-cash-foot"><small>통장 + 매장현금</small><small>자금관리 ›</small></span>
+ </a>
+ <details class="home-finance-details home-finance home-funds-fold">
+  <summary><span class="home-fold-title">미지급금</span><span class="home-fold-amount"><strong id="home-total-due">—</strong></span></summary>
   <dl class="home-finance-rows">
    <div><dt>카드 미결제금</dt><dd id="home-card-debt">—</dd></div>
    <div><dt>매입 미지급금</dt><dd id="home-purchase-due">—</dd></div>
    <div><dt>지출 미지급금 (확인분)</dt><dd id="home-expense-due">—</dd></div>
+   <div><dt>카드대금 차감 후 보유자금</dt><dd id="home-cash-after-card">—</dd></div>
   </dl>
+  <p class="home-note">임대보증금은 별도이며 보유자금에서 미지급금을 차감하지 않습니다.</p>
+ </details>
+ <details class="home-finance-details home-finance home-deposit-fold">
+  <summary><span class="home-fold-title">임대보증금</span><span class="home-fold-amount"><strong id="home-deposit-total">—</strong><small>미지급 <b id="home-deposit-due">—</b></small></span></summary>
+  <dl class="home-finance-rows"><div><dt>지급 완료</dt><dd id="home-deposit-paid">—</dd></div></dl>
+  <a class="home-detail-link" href="restaurant-funds.html?business=restaurant">자금관리에서 보증금 관리 ›</a>
  </details>
  <p class="home-note" id="home-funds-status" role="status">자금장부를 불러오는 중입니다.</p>
 </section>
-<details class="home-finance home-finance-details home-capital-fold">
- <summary><span class="home-fold-title" id="capital-title">투자금 관리</span><span class="home-fold-amount"><small>초기 운영자금 대비 증감</small><strong id="home-cash-change">—</strong></span></summary>
- <div class="home-finance-header home-capital-edit-row"><button id="home-capital-edit" type="button" hidden>기준금액 수정</button></div>
+<section class="home-finance home-business-section">
+ <div class="home-heading home-operating-heading"><h1 id="home-period-title">월별 영업현황</h1></div>
+ <form id="filters"><label>시작일<input id="from" type="date" required></label><label>종료일<input id="to" type="date" required></label><button type="submit">조회</button><button id="refresh" type="button" disabled>전체보기</button></form>
+ <div class="home-business-rows">
+  <a data-home-ledger="restaurant-sales.html" href="restaurant-sales.html?business=restaurant&amp;v=home-clean-01"><span>매출</span><strong id="home-gross">—</strong></a>
+  <a data-home-ledger="restaurant-purchases.html" href="restaurant-purchases.html?business=restaurant&amp;v=home-clean-01"><span>매입</span><strong id="home-purchase">—</strong></a>
+  <a data-home-ledger="restaurant-expenses.html" href="restaurant-expenses.html?business=restaurant&amp;v=home-clean-01"><span>지출</span><strong id="home-expense">—</strong></a>
+ </div>
+ <p id="home-status" role="status">이번 달 자료를 불러오는 중입니다.</p>
+</section>
+<button id="evidence-scan-open" type="button" disabled>영수증·거래명세서 인식</button><p id="evidence-scan-result" role="status" hidden></p>
+<details class="home-finance home-finance-details home-more-fold">
+ <summary><span class="home-fold-title">손익·투자금 상세</span><span></span></summary>
+ <h2 class="home-detail-heading">영업손익</h2>
+ <dl class="home-finance-rows home-operation-breakdown">
+  <div><dt>초기투자·시설비 (분류된 금액)</dt><dd id="home-startup">—</dd></div>
+  <div><dt>운영 지출</dt><dd id="home-operating-expense">—</dd></div>
+  <div><dt>영업손익 추정</dt><dd id="home-operating-result">—</dd></div>
+  <div><dt>전체 지출 포함 단순 손익</dt><dd id="home-remaining">—</dd></div>
+ </dl>
+ <p class="home-note">가게투자비·시설인수비만 별도 분리됩니다. 재고 변동, 미입력 비용, 부가세·수수료 별도 차감은 반영하지 않은 장부상 계산입니다.</p>
+ <a class="home-detail-link" href="restaurant-statistics.html?business=restaurant&amp;v=ledger-common-06">매출통계 보기 ›</a>
+ <div class="home-finance-header home-capital-edit-row"><h2 id="capital-title">투자금 관리</h2><button id="home-capital-edit" type="button" hidden>기준금액 수정</button></div>
  <dl class="home-finance-rows">
   <div><dt>등록된 총투자금</dt><dd id="home-capital-total">—</dd></div>
   <div><dt>초기 보증금 지급액</dt><dd id="home-capital-initial-deposit">—</dd></div>
-  <div class="home-finance-emphasis"><dt>초기 운영자금</dt><dd id="home-initial-operating">—</dd></div>
-  <div><dt>현재 보증금 지급액</dt><dd id="home-deposit-paid">—</dd></div>
-  <div><dt>보증금 미지급금</dt><dd id="home-deposit-due">—</dd></div>
+  <div><dt>초기 운영자금</dt><dd id="home-initial-operating">—</dd></div>
+  <div><dt>초기 운영자금 대비 증감</dt><dd id="home-cash-change">—</dd></div>
   <div><dt>카드대금까지 차감한 증감</dt><dd id="home-after-card-change">—</dd></div>
  </dl>
  <p class="home-note" id="home-capital-status">초기 운영자금과 현재 장부 잔액의 차이이며 영업손익이 아닙니다.</p>
+ <button id="home-funds-refresh" type="button" class="home-refresh">자금 새로고침</button>
 </details>
-<div class="home-heading home-operating-heading"><h1>기간별 영업현황</h1></div><form id="filters"><label>시작일<input id="from" type="date" required></label><label>종료일<input id="to" type="date" required></label><button type="submit">조회</button><button id="refresh" type="button" disabled>전체보기</button></form><section class="home-hero"><span>총매출</span><strong id="home-gross">—</strong></section><section class="home-totals"><a href="restaurant-purchases.html?business=restaurant&amp;v=ledger-common-06"><span>매입</span><strong id="home-purchase">—</strong></a><a href="restaurant-expenses.html?business=restaurant&amp;v=ledger-common-06"><span>지출</span><strong id="home-expense">—</strong></a></section><dl class="home-finance-rows home-operation-breakdown">
- <div><dt>초기투자·시설비 (분류된 금액)</dt><dd id="home-startup">—</dd></div>
- <div><dt>운영 지출</dt><dd id="home-operating-expense">—</dd></div>
-</dl><div class="home-remaining"><span>영업손익 추정</span><strong id="home-operating-result">—</strong></div>
-<div class="home-remaining home-all-costs"><span>전체 지출 포함 단순 손익</span><strong id="home-remaining">—</strong></div>
-<p class="home-note">가게투자비·시설인수비만 별도 분리됩니다. 재고 변동, 미입력 비용, 부가세·수수료 별도 차감은 반영하지 않은 장부상 계산입니다.</p><p id="home-status" role="status">이번 달 자료를 불러오는 중입니다.</p><button id="evidence-scan-open" type="button" disabled>증빙 인식 (매입·지출)</button><p id="evidence-scan-result" role="status" hidden></p><h2>바로가기</h2><div id="home-shortcuts" class="home-shortcuts"></div><a class="home-statistics" href="restaurant-statistics.html?business=restaurant&amp;v=ledger-common-06">매출통계 보기</a></main><dialog id="purchase-scan-dialog" aria-labelledby="evidence-title">
+</main><dialog id="purchase-scan-dialog" aria-labelledby="evidence-title">
 <header><h2 id="evidence-title">증빙 인식</h2><button id="purchase-scan-close" type="button" aria-label="닫기">×</button></header>
 <div id="purchase-scan-scroll"><fieldset id="purchase-scan-fields">
 <label class="purchase-scan-upload">+ 영수증·거래명세서 사진 선택<small>사진 1장 · 최대 15MB</small><input id="purchase-scan-file" type="file" accept="image/*"></label>
@@ -62,4 +86,4 @@
  <p id="home-capital-error" role="alert"></p>
  <div class="home-capital-actions"><button id="home-capital-cancel" type="button">취소</button><button id="home-capital-save" type="submit">저장</button></div>
  </form>
-</dialog><script type="module" src="js/restaurant-home.js?v=capital-01"></script></body></html>
+</dialog><script type="module" src="js/restaurant-home.js?v=home-clean-01"></script></body></html>
