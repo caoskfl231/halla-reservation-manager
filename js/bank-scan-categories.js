@@ -3,11 +3,11 @@
 export const bankScanTypes={
  sales:'매출처 수금',purchase:'매입처 지불',expense:'지출처 · 지출 등록',
  transfer:'계좌이체·카드 납부',cardReceipt:'카드매출 입금',interest:'이자 입금',fee:'수수료 출금',
- in:'기타 입금',out:'기타 출금'
+ contribution:'공제·적립금',in:'기타 입금',out:'기타 출금'
 };
 export const bankScanCategories={sales:'매출처',purchase:'매입처',expense:'지출처'};
 export function codesForKind(kind){
- return kind==='in'?['cardReceipt','sales','interest','transfer','in']:kind==='out'?['purchase','expense','fee','transfer','out']:[];
+ return kind==='in'?['cardReceipt','sales','interest','transfer','in']:kind==='out'?['purchase','expense','fee','contribution','transfer','out']:[];
 }
 export const normalizedParty=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 const splitDetail=value=>String(value??'').split(/\s+·\s+/).map(v=>v.trim()).filter(Boolean);
@@ -17,6 +17,20 @@ export function bankScanDescription(row){
  return uniqueDetails([row.name,row.memo]).join(' · ').slice(0,300);
 }
 const compact=value=>normalizedParty(value).replace(/[·._-]/g,'');
+// Exact known Yellow Umbrella bank labels only; avoid guessing other insurance or transfers.
+const isYellowUmbrella=name=>/^(?:노란001|노란우산|노란우산공제|노란우산공제부금)$/.test(normalizedParty(name));
+export const isContributionMemo=memo=>/^공제·적립금(?: · |$)/.test(String(memo??''));
+export function stripContributionMemo(memo){
+ return String(memo??'').replace(/^공제·적립금(?: · |$)/,'');
+}
+export function contributionMemo(memo){
+ const detail=stripContributionMemo(memo).trim();
+ return [bankScanTypes.contribution,detail].filter(Boolean).join(' · ').slice(0,1000);
+}
+export function manualFundKind(mode){
+ return mode==='card'||mode==='contribution'?'out':mode==='payment'?'transfer':mode;
+}
+
 // Only named marketplaces qualify; a generic payment processor is not a shop.
 const onlineMarketplaces=new Map([
  ['네이버파이낸셜','네이버쇼핑'],['네이버페이','네이버쇼핑'],['네이버','네이버쇼핑'],['네이버쇼핑','네이버쇼핑'],['네이버스마트스토어','네이버쇼핑'],['스마트스토어','네이버쇼핑'],
@@ -43,6 +57,7 @@ export function classifyBankRow(row,parties=[]){
    return {code:'cardReceipt',reason:'은행 적요·카드사/PG명으로 정산금 제안'};
   }
  }
+ if(kind==='out'&&isYellowUmbrella(row.name))return {code:'contribution',reason:'노란우산 공제부금 제안 · 영업 지출 제외'};
  if(kind==='out'&&/^(?:주식회사|\(주\))?할라(?:축산|정육점|정육)(?:발산점)?$/.test(name))return {code:'purchase',reason:'할라축산 매입처 지불 제안'};
  const allowed=kind==='in'?['sales']:['purchase','expense'];
  const exact=parties.filter(p=>p.name&&normalizedParty(p.name)===name&&allowed.includes(p.category));
@@ -131,7 +146,7 @@ export function bankScanMetadata(row,{parties=[],groups=[],items=[],records=[],e
  const historicalItem=only(saved.filter(e=>splitDetail(e.memo)[0]===bankScanTypes[code]).map(e=>splitDetail(e.memo).find(v=>v.startsWith('항목: '))?.slice(4)));
  const expenseItem=row.sourceItem||(suggestedGroup?only(matched.filter(i=>i.group===suggestedGroup).map(i=>i.name))||only(matchingHistory.map(r=>r.itemName||r.expenseItemName))||(purposeGroup===suggestedGroup?purpose?.item:''):'');
  return {code,reason,expenseGroup:code==='expense'?suggestedGroup||'':'',expenseItem:code==='expense'?expenseItem||'':'',
-  detailItem:code!=='expense'?(row.sourceItem||historicalItem||''):'',description:bankScanDescription(row)};
+  detailItem:code!=='expense'?(row.sourceItem||historicalItem||(code==='contribution'&&isYellowUmbrella(row.name)?'노란우산 공제부금':'')):'',description:bankScanDescription(row)};
 }
 export function bankScanMemo(row){
  const item=bankScanItem(row);
