@@ -59,11 +59,11 @@ test('deposit outstanding display keeps the committed and paid amounts unchanged
 test('purchase overview shows period purchase and dated payment history while retaining supplier balance detail',()=>{
  const html=read('restaurant-purchases.html'),js=read('js/restaurant-purchases.js');
  const overview=html.slice(html.indexOf('<div id="purchase-overview">'),html.indexOf('<section id="supplier-detail"'));
- assert.match(overview,/조회기간 매입 합계/);assert.match(overview,/id="period-payment-total"/);assert.match(overview,/id="purchase-month-breakdown"/);
+ assert.match(overview,/조회기간 매입 합계/);assert.match(overview,/id="period-payment-total"/);assert.match(overview,/id="purchase-month-breakdown"/);assert.match(overview,/id="inactive-suppliers"/);assert.match(overview,/조회기간 거래처/);assert.doesNotMatch(overview,/전체 거래기간 기준 · 매입처별 미지급금/);
  assert.doesNotMatch(overview,/overview-paid|overview-due|지불·할인 합계/);
  assert.doesNotMatch(js,/overview-paid|overview-due/);
  assert.match(html,/id="detail-paid"/);assert.match(html,/id="detail-due"/);
- assert.match(js,/owed>0\?' negative':''/);
+ assert.match(js,/period.due>0\?' negative':''/);
  const code=snippet('js/restaurant-purchases.js',' const periodDue=funds?',' const openDates=');
  for(const [funds,amount,expected,red] of [[{},24800,'-24,800원',true],[{},0,'0원',false],[null,0,'—',false]]){
   const node=el('strong');run(code,{funds,shown:[],sum:()=>amount,due:()=>0,displayAmount:n=>n===null?'—':won(-n),$:()=>node});

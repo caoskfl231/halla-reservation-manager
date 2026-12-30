@@ -71,6 +71,27 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 .monthly-purchase-row b{white-space:nowrap}
 .monthly-purchase-row button{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:32px;padding:3px 0;background:white;color:#234e80;font-size:13px;text-align:left;border:0;border-radius:4px}
 @media(max-width:420px){.purchase-month-nav{grid-template-columns:34px minmax(0,1fr) 34px;gap:4px}.purchase-month-nav button{width:34px}.purchase-payment-history>summary{padding:10px;gap:6px}.monthly-purchase-row{gap:4px 8px}.monthly-purchase-row span,.monthly-purchase-row button{gap:6px}}
+
+/* The shared header already shows the selected month and has navigation. */
+body:has(.app-header .period-navigation) .purchase-month-nav{display:none}
+.supplier-period-amounts{display:grid;grid-template-columns:repeat(3,minmax(100px,1fr));gap:8px;flex:0 1 58%;text-align:right;min-width:0}
+.supplier-period-amounts>span{display:grid;justify-items:end;gap:3px;min-width:0}
+.supplier-period-amounts strong{font-size:clamp(14px,2.1vw,19px);font-variant-numeric:tabular-nums;white-space:nowrap}
+.supplier-period-amounts small{color:#65756b;font-size:12px}
+.supplier-period-amounts .supplier-period-due{color:#20382d}
+.supplier-period-amounts .supplier-period-due.negative{color:#af3c42!important}
+.inactive-suppliers{margin-top:10px;border-top:1px solid #e0e7e2}
+.inactive-suppliers[hidden]{display:none!important}
+.inactive-suppliers summary{cursor:pointer;color:#456655;font-size:14px;padding:13px 0;list-style:none}
+.inactive-suppliers summary::after{content:"⌄";float:right}
+.inactive-suppliers[open] summary::after{content:"⌃"}
+.inactive-suppliers summary::-webkit-details-marker{display:none}
+.inactive-suppliers .supplier-row{min-height:49px;padding:8px 2px}
+.inactive-suppliers .supplier-row .supplier-icon{flex-basis:32px;height:32px}
+.inactive-suppliers .supplier-icon svg{width:19px;height:19px}
+.supplier-row .supplier-open-hint{color:#65756b;font-size:13px;white-space:nowrap}
+@media(max-width:600px){.supplier-period-amounts{grid-template-columns:1fr;gap:4px;flex:0 1 49%;min-width:0}.supplier-period-amounts>span{display:flex;justify-content:space-between;gap:5px;align-items:baseline}.supplier-period-amounts strong{font-size:14px}.supplier-row{gap:8px}.supplier-row .supplier-icon{flex-basis:30px;height:30px}.supplier-row .supplier-icon svg{width:19px;height:19px}}
+@media(max-width:360px){.supplier-period-amounts{flex-basis:54%}.supplier-period-amounts strong{font-size:13px}.supplier-row .supplier-icon{display:none}}
 </style><link rel="stylesheet" href="css/restaurant-funds.css?v=sales-01"><link rel="stylesheet" href="css/restaurant-spacing.css?v=20261121-01"><link rel="stylesheet" href="css/restaurant-shell.css?v=compact-header-01"><script type="module" src="js/restaurant-shell.js?v=purchase-recognition-01"></script><link rel="stylesheet" href="css/restaurant-purchase-scan.css?v=2"></head><body><main><nav class="restaurant-tabs"><a href="restaurant-sales.html?business=restaurant&amp;v=ledger-common-06">매출내역</a><a href="restaurant-statistics.html?business=restaurant&amp;v=ledger-common-06">매출통계</a><a href="restaurant-purchases.html?business=restaurant&amp;v=ledger-common-06" aria-current="page">매입내역</a><a href="restaurant-expenses.html?business=restaurant&amp;v=ledger-common-06" >지출내역</a><a href="restaurant-funds.html?business=restaurant&amp;v=ledger-common-06">자금관리</a><a href="restaurant-menu-prices.html?business=restaurant">메뉴 판매단가</a></nav><header class="page-heading"><h1 id="page-title">식당 매입내역</h1></header>
 <div id="purchase-overview">
 <div class="purchase-month-nav" aria-label="월별 매입·지불 조회">
@@ -84,11 +105,12 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 <section id="purchase-month-breakdown" aria-label="월별 매입 및 지불 내역" hidden></section>
 <p id="period-undated-note" class="fund-note" hidden></p>
 <div class="supplier-heading"><h2>매입처</h2><div class="purchase-overview-actions"><button id="purchase-scan-all" disabled type="button">매입 인식</button><button id="supplier-add" disabled type="button">＋ 등록</button></div></div>
-<p class="fund-note">전체 거래기간 기준 · 매입처별 미지급금</p><div id="supplier-list"></div>
+<p class="fund-note">조회기간 거래처 · 미지급금은 해당 기간 매입분의 현재 잔액</p><div id="supplier-list"></div>
+<details id="inactive-suppliers" class="inactive-suppliers" hidden><summary id="inactive-suppliers-label">조회기간 거래 없는 매입처</summary><div id="inactive-supplier-list"></div></details>
 <p id="purchase-scan-overview-result" role="status" hidden></p><p id="overview-status" role="status">식당 매입내역을 불러오는 중입니다.</p></div>
 <section id="supplier-detail" hidden>
 <button type="button" id="supplier-back" class="supplier-back">‹ 매입처 목록</button><h2 id="supplier-title"></h2>
-<div class="purchase-sums"><div><span>조회기간 매입 합계</span><strong id="detail-total">—</strong></div><div><span>지불·할인 합계</span><strong id="detail-paid">—</strong></div><div><span>조회기간 매입 미지급금</span><strong id="detail-due">—</strong></div></div><p class="fund-note"><span id="detail-balance-label">전체 거래기간 미지급금 </span><strong id="detail-balance">—</strong></p>
+<div class="purchase-sums"><div><span>조회기간 매입 합계</span><strong id="detail-total">—</strong></div><div><span>조회기간 지불 합계</span><strong id="detail-paid">—</strong></div><div><span>조회기간 매입분 미지급금 (현재)</span><strong id="detail-due">—</strong></div></div><p class="fund-note"><span id="detail-balance-label">전체 거래기간 미지급금 </span><strong id="detail-balance">—</strong></p>
 <section class="filter-panel"><form id="filters" class="filters"><label>시작일<input id="from" type="date" required></label><label>종료일<input id="to" type="date" required></label><label hidden style="display:none!important">분류<select id="group"><option value="">전체</option></select></label><label hidden style="display:none!important">품명 검색<input id="search" type="search" placeholder="검색어 입력"></label><button type="submit">조회</button><button id="refresh" type="button" disabled>전체보기</button></form></section>
 <p id="purchase-scan-result" role="status" hidden></p><div class="list-meta"><span>조회 건수 <strong id="count">—</strong></span><p id="status" role="status"></p></div>
 <section class="purchase-list"><div id="rows"></div><p id="empty" hidden>조회 기간에 등록된 매입내역이 없습니다.</p></section>
@@ -123,4 +145,4 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 </div></fieldset></div>
 <footer><div id="purchase-scan-save-summary" hidden aria-live="polite"></div><div id="purchase-scan-status" role="status" aria-live="polite"></div><button type="button" id="purchase-scan-save" disabled>확인한 매입 저장</button></footer>
 </dialog>
-<script type="module" src="js/restaurant-purchases.js?v=home-clean-01-payment-history-01"></script></body></html>
+<script type="module" src="js/restaurant-purchases.js?v=home-clean-01-supplier-period-01"></script></body></html>

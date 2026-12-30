@@ -1,4 +1,4 @@
-import {purchaseHistory,purchaseMonthRange,shiftPurchaseMonth} from './restaurant-purchase-history.js?v=payment-history-01';
+import {purchaseHistory,purchaseMonthRange,shiftPurchaseMonth,purchasePeriodSuppliers,paymentSupplierId} from './restaurant-purchase-history.js?v=supplier-period-01';
 import {ledgerRange} from './restaurant-home-range.js?v=home-clean-01';
 import {purchaseGroupChoices,purchaseItemSuggestions} from './restaurant-bank-purchase.js?v=category-catalog-01';
 import {enableAllDates} from './restaurant-all-dates.js';
@@ -21,6 +21,7 @@ function supplierGroups(){
  const groups=new Map([['halla-butcher',{id:'halla-butcher',name:'할라축산',rows:[],linked:true}]]);
  for(const s of suppliers)groups.set(String(s.id),{id:String(s.id),name:s.name,rows:[],linked:false});
  for(const r of records){const id=keyOf(r);if(!groups.has(id))groups.set(id,{id,name:r.supplierName||'미등록 매입처',rows:[],linked:false});groups.get(id).rows.push(r)}
+ for(const e of funds?.entries||[])if(!e.cancelled_at&&e.linked_source==='supplier-payment'){const id=paymentSupplierId(e);if(!groups.has(id))groups.set(id,{id,name:e.supplier_name||'매입처 확인 필요',rows:[],linked:false})}
  return [...groups.values()];
 }
 function balance(g){return !funds?null:g.linked?Number(funds.butcher_receivable||0):sum(g.rows,due)}
@@ -67,6 +68,7 @@ function renderPaymentOverview(){
   paidButton.onclick=()=>{ $('period-payment-history').open=true;const block=[...list.querySelectorAll('[data-payment-month]')].find(el=>el.dataset.paymentMonth===m.month);(block||$('period-payment-history')).scrollIntoView({block:'start',behavior:'smooth'}) };
   row.append(el('h3',fmt(m.month)),purchase,paidButton);monthly.append(row);
  }
+ return history;
 }
 function selectPurchaseMonth(delta){
  const first=$('from').value||date,month=shiftPurchaseMonth(first,delta);
@@ -77,20 +79,37 @@ function selectPurchaseMonth(delta){
 $('purchase-prev-month').onclick=()=>selectPurchaseMonth(-1);
 $('purchase-next-month').onclick=()=>selectPurchaseMonth(1);
 function displayAmount(n){return n===null?'—':money(-n)}
-function renderOverview(){
- const groups=supplierGroups();
- const shown=records.filter(r=>r.date>=$('from').value&&r.date<=$('to').value);
- const total=sum(shown,r=>Number(r.amount||0));
- $('total').textContent=money(total);renderPaymentOverview();
- $('overview-status').textContent=funds?'':'매입 지불정보 확인 중 또는 조회 실패';
- const list=$('supplier-list');list.replaceChildren();
- for(const g of groups){
+function supplierRow(g,period){
  const b=el('button','','supplier-row');b.type='button';
  const i=el('span','','supplier-icon');i.setAttribute('aria-hidden','true');const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','24');svg.setAttribute('height','24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M3 9l9-5 9 5v2H3z M5 11v9m14-9v9M9 11v9m6-9v9M3 20h18');svg.append(path);i.append(svg);
  const name=el('span',g.name,'supplier-name');if(g.linked)name.append(el('small','자동연동'));
- const owed=balance(g),amt=el('strong',displayAmount(owed),'supplier-balance'+(owed>0?' negative':''));amt.append(el('small',owed<0?'선납금':'미지급금'));
- b.append(i,name,amt);b.onclick=()=>openSupplier(g.id);list.append(b);
+ b.append(i,name);
+ if(period){
+  const amounts=el('span','','supplier-period-amounts');
+  for(const [label,value,style] of [['매입',money(period.purchase),''],['지불',period.paid===null?'—':money(period.paid),''],['미지급',displayAmount(period.due),'supplier-period-due'+(period.due>0?' negative':'')]]){
+   const cell=el('span');cell.append(el('small',label),el('strong',value,style));amounts.append(cell);
+  }
+  b.append(amounts);
+ }else b.append(el('span','상세 ›','supplier-open-hint'));
+ b.onclick=()=>openSupplier(g.id);return b;
+}
+function renderOverview(){
+ const groups=supplierGroups(),from=$('from').value,to=$('to').value;
+ const shown=records.filter(r=>r.date>=from&&r.date<=to);
+ const total=sum(shown,r=>Number(r.amount||0));
+ $('total').textContent=money(total);const history=renderPaymentOverview();
+ const period=purchasePeriodSuppliers({records,funds,history,from,to});
+ $('overview-status').textContent=funds?'':'매입 지불정보 확인 중 또는 조회 실패';
+ const list=$('supplier-list'),inactive=$('inactive-supplier-list');list.replaceChildren();inactive.replaceChildren();
+ let visible=0,other=0;
+ for(const g of groups){
+  const stats=period.get(g.id);
+  if(stats){list.append(supplierRow(g,stats));visible++}
+  else{inactive.append(supplierRow(g,null));other++}
  }
+ if(!visible)list.append(el('p','조회기간에 매입 또는 지불 거래가 없습니다.','fund-note'));
+ $('inactive-suppliers').hidden=!other;$('inactive-suppliers-label').textContent='조회기간 거래 없는 매입처 ('+other+')';
+ return period;
 }
 function openSupplier(id){
  activeSupplier=String(id);$('purchase-overview').hidden=true;$('supplier-detail').hidden=false;
@@ -98,7 +117,7 @@ function openSupplier(id){
  render();globalThis.scrollTo?.(0,0);
 }
 function render(){
- if(!ready)return;renderOverview();if(!activeSupplier)return;
+ if(!ready)return;const period=renderOverview();if(!activeSupplier)return;
  const selected=supplierGroups().find(g=>g.id===activeSupplier);if(!selected)return;
  $('supplier-title').textContent=selected.name;const title=$('supplier-view-title');if(title)title.textContent=selected.name;
  $('purchase-add').hidden=selected.linked||!suppliers.some(s=>String(s.id)===selected.id);$('purchase-scan').hidden=$('purchase-add').hidden;$('linked-note').hidden=!selected.linked;$('receipt-section').hidden=false;
@@ -107,7 +126,8 @@ function render(){
  const query=$('search').value.trim().toLowerCase(),group=$('group').value;
  const shown=selected.rows.filter(r=>r.date>=$('from').value&&r.date<=$('to').value&&(!group||groupOf(r)===group)&&(!query||[r.supplierName,r.source==='butcher-sales'?'할라축산':'',r.itemName].join(' ').toLowerCase().includes(query))).sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.id)-Number(a.id));
 
- $('detail-total').textContent=money(sum(shown,r=>Number(r.amount||0)));$('detail-paid').textContent=!funds?'—':money(sum(shown,paid));
+ const selectedPeriod=period.get(selected.id);
+ $('detail-total').textContent=money(sum(shown,r=>Number(r.amount||0)));$('detail-paid').textContent=!funds?'—':money(selectedPeriod?.paid||0);
  const periodDue=funds?sum(shown,due):null;
  $('detail-due').textContent=displayAmount(periodDue);$('detail-due').classList.toggle('negative',periodDue>0);
  const openDates=new Set([...$('rows').querySelectorAll('details[open]')].map(el=>el.dataset.date));
@@ -136,22 +156,21 @@ function render(){
 
  const history=$('purchase-receipts');history.replaceChildren();
  if(funds){
- const accounts=new Map(funds.accounts.map(a=>[a.id,a]));
- const cardAmounts=new Map();
- for(const r of selected.rows)if(r.receiptFundEntryId)cardAmounts.set(String(r.receiptFundEntryId),(cardAmounts.get(String(r.receiptFundEntryId))||0)+Number(r.payment||0));
- const receipts=funds.entries.filter(e=>!e.cancelled_at&&(selected.linked?['butcher','butcher-payment'].includes(e.linked_source):(e.linked_source==='supplier-payment'&&String(e.supplier_id)===selected.id||cardAmounts.has(String(e.id))))&&e.date>=$('from').value&&e.date<=$('to').value);
- for(const e of receipts){
-  const row=el('article','','fund-row');
-  const account=accounts.get(e.account_id)?.name||'결제수단 확인 필요';
-  const cardLinked=cardAmounts.has(String(e.id));
-  const name=el('div',account+' · '+(cardLinked||e.payment_method==='card'?'카드결제':e.payment_method==='cash'?'현금지불':'통장지불'));
-  const unallocated=e.linked_source==='supplier-payment'&&!(funds.allocations||[]).some(a=>a.entry_id===e.id&&Number(a.amount)>0);
-  name.append(el('small',(unallocated?'실제 지불 · 매입 연결 확인 필요':selected.linked?'정육점 '+(e.butcher_account||'수금'):'자금관리에서 연결한 매입처 지불')+(e.memo?' · '+e.memo:''),unallocated?'negative':''));
-  const amount=el('strong',money(cardLinked?cardAmounts.get(String(e.id)):e.amount));
-  if(Number(e.discount_amount))amount.append(el('small','할인 '+money(e.discount_amount)));
-  row.append(el('time',e.date),name,amount);history.append(row);
- }
- if(!receipts.length)history.append(el('p','조회 기간에 자금관리와 연결된 지불내역이 없습니다.','fund-note'));
+  const receipts=selectedPeriod?.payments||[];
+  const allocatedEntries=new Set((funds.allocations||[]).filter(a=>Number(a.amount)>0).map(a=>String(a.entry_id)));
+  for(const p of receipts){
+   const row=el('article','','fund-row');
+   const name=el('div',p.account+' · '+p.method);
+   const unallocated=p.linkedSource==='supplier-payment'&&!allocatedEntries.has(p.entryId);
+   name.append(el('small',(unallocated?'실제 지불 · 매입 연결 확인 필요':selected.linked?'정육점 '+(p.butcherAccount||'수금'):'자금관리에서 연결한 매입처 지불')+(p.memo?' · '+p.memo:''),unallocated?'negative':''));
+   const amount=el('strong',money(p.amount));if(p.discount)amount.append(el('small','할인 '+money(p.discount)));
+   row.append(el('time',p.date),name,amount);history.append(row);
+  }
+  if(!receipts.length)history.append(el('p','조회 기간에 자금관리와 연결된 지불내역이 없습니다.','fund-note'));
+  if(selectedPeriod?.undated.length){
+   history.append(el('h3','지불일 미확인·자금 미연결','undated-payment-title'));
+   for(const p of selectedPeriod.undated){const row=el('article','','payment-history-row'),label=el('div','매입일 '+p.date);label.append(el('small',p.method));row.append(label,el('strong',money(p.amount)));history.append(row)}
+  }
  }else history.append(el('p','지불내역을 불러오는 중이거나 조회에 실패했습니다.','fund-note'));
  $('count').textContent=shown.length+'건';$('empty').hidden=shown.length>0;$('status').textContent='날짜별 매입내역입니다. 날짜를 누르면 상세가 펼쳐집니다.';
 }
@@ -167,7 +186,7 @@ try{
  for(const group of [...new Set(records.map(groupOf))].sort())$('group').add(new Option(group,group));
  await loadSuppliers();ready=true;render();
  try{funds=await loadFunds();render()}catch(error){$('status').textContent='지불정보를 불러오지 못했습니다. '+error.message};
- enableAllDates($('refresh'), $('from'), $('to'), () => records.filter(r=>!activeSupplier||keyOf(r)===activeSupplier).concat((funds?.entries.filter(e=>!e.cancelled_at&&(!activeSupplier?['butcher','butcher-payment','supplier-payment'].includes(e.linked_source)||records.some(r=>r.receiptFundEntryId&&String(r.receiptFundEntryId)===String(e.id)):activeSupplier==='halla-butcher'?['butcher','butcher-payment'].includes(e.linked_source):e.linked_source==='supplier-payment'&&String(e.supplier_id)===activeSupplier||records.some(r=>keyOf(r)===activeSupplier&&r.receiptFundEntryId&&String(r.receiptFundEntryId)===String(e.id))))||[])), render, [$('group'), $('search')]);
+ enableAllDates($('refresh'), $('from'), $('to'), () => records.filter(r=>!activeSupplier||keyOf(r)===activeSupplier).concat((funds?.entries.filter(e=>!e.cancelled_at&&(!activeSupplier?['butcher','butcher-payment','supplier-payment'].includes(e.linked_source)||records.some(r=>r.receiptFundEntryId&&String(r.receiptFundEntryId)===String(e.id)):activeSupplier==='halla-butcher'?['butcher','butcher-payment'].includes(e.linked_source):e.linked_source==='supplier-payment'&&paymentSupplierId(e)===activeSupplier||records.some(r=>keyOf(r)===activeSupplier&&r.receiptFundEntryId&&String(r.receiptFundEntryId)===String(e.id))))||[])), render, [$('group'), $('search')]);
 
 }catch{$('overview-status').textContent='식당 매입내역을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.'}
 
