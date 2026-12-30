@@ -56,10 +56,10 @@ test('deposit outstanding display keeps the committed and paid amounts unchanged
  assert.equal(nodes.get('deposit-amount').value,15000000);
 });
 
-test('purchase overview shows only the period purchase total and keeps settlement detail in supplier view',()=>{
+test('purchase overview shows period purchase and dated payment history while retaining supplier balance detail',()=>{
  const html=read('restaurant-purchases.html'),js=read('js/restaurant-purchases.js');
  const overview=html.slice(html.indexOf('<div id="purchase-overview">'),html.indexOf('<section id="supplier-detail"'));
- assert.match(overview,/조회기간 매입 합계/);
+ assert.match(overview,/조회기간 매입 합계/);assert.match(overview,/id="period-payment-total"/);assert.match(overview,/id="purchase-month-breakdown"/);
  assert.doesNotMatch(overview,/overview-paid|overview-due|지불·할인 합계/);
  assert.doesNotMatch(js,/overview-paid|overview-due/);
  assert.match(html,/id="detail-paid"/);assert.match(html,/id="detail-due"/);
