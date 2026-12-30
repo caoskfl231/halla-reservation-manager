@@ -70,3 +70,20 @@ test('purchase overview shows only the period purchase total and keeps settlemen
   assert.equal(node.textContent,expected);assert.equal(node.classList.contains('negative'),red);
  }
 });
+
+test('expense overview shows only spending when paid and red negative outstanding when owed',()=>{
+ const html=read('restaurant-expenses.html'),js=read('js/restaurant-expenses.js');
+ assert.doesNotMatch(html,/id="paid-total"/);assert.doesNotMatch(js,/\$\('paid-total'\)/);
+ assert.match(html,/id="expense-due-row" hidden/);assert.match(html,/#expense-due-row\[hidden\]\{display:none!important\}/);
+ const code=snippet('js/restaurant-expenses.js','function paidAmount(row)','function amountCell(row)');
+ const paid={amount:100000,expensePayments:[{amount:100000}]};
+ const unpaid={amount:50000,expensePayments:[]},priorPaid={amount:50000,priorPaid:50000,expensePayments:[]};
+ const excess={amount:1000,expensePayments:[{amount:51000}]},unknown={amount:5000};
+ for(const [rows,amount,visible,pending] of [[[paid,priorPaid],'0원',false,false],[[paid,unpaid],'-50,000원',true,false],[[unpaid,excess],'-50,000원',true,false],[[paid,unknown],'0원',false,true]]){
+  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,el('strong'));return nodes.get(id)};
+  run(code+'\nrenderPaymentSummary(rows)',{rows,$,money:won});
+  assert.equal($('expense-due-row').hidden,!visible);
+  assert.equal($('due-total').textContent,amount);assert.equal($('due-total').classList.contains('negative'),visible);
+  assert.equal($('unconfirmed').hidden,!pending);
+ }
+});
