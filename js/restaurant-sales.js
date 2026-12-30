@@ -1,3 +1,4 @@
+import {renderLedgerCalendar,selectedLedgerDate} from './restaurant-calendar.js';
 import {ledgerRange} from './restaurant-home-range.js?v=home-clean-01';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
@@ -44,6 +45,7 @@ function render(){
    row.append(title,breakdown);if(r.memo)row.append(element('p',r.memo));d.append(row);
   }$('rows').append(d);
  }
+ if(selectedMethod!=null&&selectedMethod!=='')renderLedgerCalendar(transactions,selectedMethod,'매출');
  $('count').textContent=transactions.length+'건';$('empty').hidden=transactions.length>0;$('status').textContent='날짜를 누르면 상세내역이 펼쳐집니다.';
 }
 function preview(){
@@ -52,7 +54,7 @@ function preview(){
  for(const [id,key] of [['vat','vat'],['fee','cardFee'],['net','netSales']])$('preview-'+id).textContent=money(c[key]);$('entry-error').textContent='';
  }catch(e){for(const id of ['vat','fee','net'])$('preview-'+id).textContent='—';$('entry-error').textContent=e.message}
 }
-function open(r=null){editing=r;$('entry').reset();$('entry-date').value=r?.date||today();$('entry-payment').value=r?.paymentMethod||selectedMethod||'카드';$('entry-amount').value=r?.amount??'';$('entry-rate').value=r?.paymentMethod==='카드'?r.feeRate:3;$('entry-memo').value=r?.memo||'';$('remove').hidden=!r;$('editor-title').textContent=r?'매출 수정':'매출 등록';preview();$('editor').showModal();$('editor-title').focus()}
+function open(r=null){editing=r;$('entry').reset();$('entry-date').value=r?.date||selectedLedgerDate()||today();$('entry-payment').value=r?.paymentMethod||selectedMethod||'카드';$('entry-amount').value=r?.amount??'';$('entry-rate').value=r?.paymentMethod==='카드'?r.feeRate:3;$('entry-memo').value=r?.memo||'';$('remove').hidden=!r;$('editor-title').textContent=r?'매출 수정':'매출 등록';preview();$('editor').showModal();$('editor-title').focus()}
 async function mutate(fn){
  if(busy)return;busy=true;for(const b of $('entry').querySelectorAll('button,input,select,textarea'))b.disabled=true;
  let saved=false;

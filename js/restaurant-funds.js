@@ -1,3 +1,4 @@
+import {drawMonthGrid} from './restaurant-calendar.js';
 import {fundAccountTotals,isPersonalFundAccount,fundAccountName,personalTransferLabel,personalTransferCounterpart} from './restaurant-capital-calc.js?v=capital-01-personal-01';
 import {isContributionMemo,stripContributionMemo,contributionMemo,manualFundKind} from './bank-scan-categories.js?v=online-purchase-01-contribution-01';
 import {isCardApprovalEntry} from './restaurant-card-import.js?v=pending-02';
@@ -412,11 +413,6 @@ function summarize(rows,id){
 function monthEntries(entries,id,month){
  return entries.filter(e=>!e.cancelled_at&&e.date?.startsWith(month+'-')&&(e.account_id===id||e.to_account_id===id));
 }
-const shortWon=new Intl.NumberFormat('ko-KR',{notation:'compact',maximumFractionDigits:1});
-function compact(n){
- if(Math.abs(n)<10000)return String(n);
- return shortWon.format(n);
-}
 function renderSummary(container,entries,daily){
  container.replaceChildren();
  summarize(entries,ledgerId).forEach(({amount,count,label,color},i)=>{
@@ -476,23 +472,8 @@ function renderCalendar(){
  $('cal-new').hidden=!!a.archived;
  monthRows=monthEntries(state.entries,ledgerId,month);
  renderSummary($('cal-summary'),monthRows,false);
- const grid=$('cal-grid');
- grid.replaceChildren();
- for(const w of weekdays)grid.append(el('span',w));
- const offset=utcDate(first).getUTCDay(),days=utcDate(shift(shift(first,1,true),-1)).getUTCDate();
- for(let i=0;i<Math.ceil((offset+days)/7)*7;i++){
-  const key=shift(first,i-offset),num=String(Number(key.slice(-2)));
-  if(!key.startsWith(month)){grid.append(el('span',num,'outside'));continue}
-  const cell=el('button','','cal-cell');
-  const [income,expense]=summarize(monthRows.filter(e=>e.date===key),ledgerId);
-  cell.setAttribute('aria-label',key+' 입금 '+won(income.amount)+' 출금 '+won(expense.amount));
-  cell.setAttribute('aria-pressed',String(dayKey===key));
-  if(key===now)cell.setAttribute('aria-current','date');
-  cell.append(el('span',num));
-  for(const item of [income,expense])if(item.count){const value=compact(item.amount);cell.append(el('small',value,item.color+(value.length>5?' cal-long':'')))}
-  cell.onclick=()=>selectDay(key);
-  grid.append(cell);
- }
+ drawMonthGrid($('cal-grid'),{month,selected:dayKey,now,
+  values:key=>summarize(monthRows.filter(e=>e.date===key),ledgerId).slice(0,2),onDay:selectDay});
  if($('ledger-day').open)renderDay();
 }
 function openCalendar(id){

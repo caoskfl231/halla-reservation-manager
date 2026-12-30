@@ -1,3 +1,4 @@
+import {renderLedgerCalendar,selectedLedgerDate} from './restaurant-calendar.js';
 import {purchaseHistory,purchaseMonthRange,shiftPurchaseMonth,purchasePeriodSuppliers,paymentSupplierId} from './restaurant-purchase-history.js?v=supplier-period-01';
 import {ledgerRange} from './restaurant-home-range.js?v=home-clean-01';
 import {purchaseGroupChoices,purchaseItemSuggestions} from './restaurant-bank-purchase.js?v=category-catalog-01';
@@ -154,6 +155,7 @@ function render(){
   details.append(wrap);$('rows').append(details);
  }
 
+ if(activeSupplier!=null&&activeSupplier!=='')renderLedgerCalendar(shown,activeSupplier,'매입');
  const history=$('purchase-receipts');history.replaceChildren();
  if(funds){
   const receipts=selectedPeriod?.payments||[];
@@ -225,7 +227,7 @@ function openPurchase(r=null){
  if(r&&!suppliers.some(s=>String(s.id)===String(r.supplierId)))select.add(new Option(r.supplierName,r.supplierId));
  const linked=editableLinkedPurchase(r);
  $('purchase-title').textContent=linked?'매입 수정':r?'거래 수정·지불':'거래등록';
- select.value=r?.supplierId||activeSupplier||'';select.disabled=Boolean(activeSupplier)||linked;$('purchase-date').value=r?.date||date;$('purchase-date').max=date;
+ select.value=r?.supplierId||activeSupplier||'';select.disabled=Boolean(activeSupplier)||linked;$('purchase-date').value=r?.date||selectedLedgerDate()||date;$('purchase-date').max=date;
  for(const [id,value] of [['group',r?.itemGroup],['item',r?.itemName],['unit',r?.unit||'개'],['quantity',r?.quantity],['price',r?.unitPrice],['paid',r?.payment||0],['memo',r?.memo]])$('purchase-'+id).value=value??'';
  $('purchase-paid').readOnly=linked;
  if(linked)$('purchase-paid').value=paid(r);

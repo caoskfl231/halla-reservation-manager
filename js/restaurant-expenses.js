@@ -1,3 +1,4 @@
+import {renderLedgerCalendar,selectedLedgerDate} from './restaurant-calendar.js';
 import {ledgerRange} from './restaurant-home-range.js?v=home-clean-01';
 import {receiptPaymentLabels,receiptPaymentFields,paidUnlinked} from './restaurant-receipt-payment.js?v=1';
 import {rpc} from './cloud-session.js?v=app-20261018-working-mobile-02';
@@ -96,6 +97,7 @@ function render(){
  const days=new Map();for(const r of rows){if(!days.has(r.date))days.set(r.date,[]);days.get(r.date).push(r)}
  for(const [date,list] of days){const d=element('details','','purchase-day');d.dataset.date=date;d.open=opened.has(date);const s=element('summary','');s.append(element('span',date,'day-date'),element('span',list.length+'건','day-count'),element('span',money(list.reduce((n,r)=>n+Number(r.amount),0)),'day-total'));d.append(s);
  for(const r of list){const row=element('div','','expense-row'),name=element('div',r.itemName||r.expenseItemName||r.memo||r.supplierName||groupLabel(groupOf(r)));name.append(element('small',groupLabel(r.expenseGroup||'기타')+' · ' +(r.paymentMethod||'기타')+(r.memo&&r.memo!==r.itemName?' · '+r.memo:'')));const edit=element('button','수정·결제');edit.type='button';edit.onclick=()=>open(r);row.append(element('div',groupLabel(r.expenseGroup||'기타'),'classification'),name,element('div',r.paymentMethod||'기타','payment'),amountCell(r),edit);d.append(row)}$('rows').append(d)}
+ if(activeGroup!=null&&activeGroup!=='')renderLedgerCalendar(rows,activeGroup,'지출');
  renderPaymentSummary(rows);
  $('total').textContent=money(rows.reduce((n,r)=>n+Number(r.amount),0));$('count').textContent=rows.length+'건';$('empty').hidden=!!rows.length;$('status').textContent='날짜를 누르면 상세내역이 펼쳐집니다.';
 }
@@ -225,7 +227,7 @@ function open(r=null) {
  editing=r;
  $('entry').reset();
  fillGroups($('entry-group'),r?groupOf(r):activeGroup===archive?'':activeGroup,'구분 선택');
- $('entry-date').value=r?.date||today;
+ $('entry-date').value=r?.date||selectedLedgerDate()||today;
 
  $('entry-amount').value=r?.amount||'';
  $('entry-memo').value=memoFor(r);
