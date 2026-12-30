@@ -1,6 +1,6 @@
 import {ledgerRange,ledgerHref,monthHeading} from './restaurant-home-range.js?v=home-clean-01';
 import {summarizeRestaurant,salesRatio} from './restaurant-statistics-calc.js?v=statistics-01';
-import {capitalSummary,operatingSummary} from './restaurant-capital-calc.js?v=capital-01';
+import {capitalSummary,operatingSummary} from './restaurant-capital-calc.js?v=capital-01-personal-01';
 import {rpc,friendlyError} from './cloud-session.js?v=app-20261018-working-mobile-02';
 const $=id=>document.getElementById(id);
 const from=$('from'),to=$('to');const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());[from.value,to.value]=ledgerRange(location.search,today);
@@ -13,6 +13,7 @@ function display(id,n,{change=false,ratio=null}={}){
 }
 function renderFinance(){
  const x=capitalSummary(funds,capital,rows,today);
+ $('home-personal-row').hidden=!x.personalCount;display('home-personal-balance',x.personalBalance);
  display('home-cash',x.cash);display('home-card-debt',x.cardDebt===null?null:-x.cardDebt);
  const knownDebt=[x.cardDebt,x.purchaseDue,x.expenseDue];
  display('home-total-due',knownDebt.every(n=>n!==null)?-knownDebt.reduce((a,b)=>a+b,0):null);

@@ -48,3 +48,47 @@ test('all new dashboard element IDs exist, no balance-changing API used for base
  assert.ok(sql.includes('OWNER_REQUIRED'));assert.ok(sql.includes('enable row level security'));assert.ok(sql.includes('where id and revision=expected'));
  assert.doesNotMatch(sql,/(insert into|update|delete from)\s+halla_restaurant_private\.(fund_entries|fund_accounts|records)\b/i);
 });
+
+test('personal ledgers are excluded from current restaurant cash while signed balance remains visible',async()=>{
+ const {capitalSummary,fundAccountTotals,isPersonalFundAccount,fundAccountName,personalFundingSuggestion,personalTransferLabel,personalTransferCounterpart}=await moduleOf('js/restaurant-capital-calc.js');
+ const bank={id:'b',kind:'bank',name:'식당통장',balance:3_000_000},personal={id:'p',kind:'bank',name:'국민은행(개인)',balance:-1_100_000},
+  cash={id:'c',kind:'cash',name:'매장현금',balance:1_500_000},other={id:'s',kind:'bank',name:'신한은행',balance:2_000_000},card={id:'cc',kind:'card',name:'국민카드',balance:-1_800_000};
+ const accounts=[bank,personal,cash,other,card];
+ assert.equal(isPersonalFundAccount(personal),true);
+ assert.equal(isPersonalFundAccount({...personal,name:'국민은행 （ 개인 ）'}),true);
+ assert.equal(isPersonalFundAccount({...personal,name:'개인사업자 사업통장'}),false);
+ assert.equal(isPersonalFundAccount({...personal,kind:'card'}),false);
+ assert.equal(isPersonalFundAccount({...personal,receipt_method:'bank'}),false);
+ assert.equal(fundAccountName('국민은행',true),'국민은행(개인)');
+ assert.equal(fundAccountName('국민은행(개인)',true),'국민은행(개인)');
+ assert.equal(fundAccountName('국민은행(개인)',false),'국민은행');
+ assert.equal(personalFundingSuggestion(personal,{kind:'out',name:'거래처(할라정육식당'}),true);
+ assert.equal(personalFundingSuggestion(personal,{kind:'in',name:'할라정육식당'}),false);
+ assert.equal(personalFundingSuggestion(bank,{kind:'out',name:'할라정육식당'}),false);
+ assert.equal(personalFundingSuggestion(personal,{kind:'out',name:'할라축산'}),false);
+ const {cash:available,personalBalance,personalCount}=fundAccountTotals(accounts);
+ assert.equal(available,6_500_000);assert.equal(personalBalance,-1_100_000);assert.equal(personalCount,1);
+ assert.equal(fundAccountTotals([...accounts,{...personal,id:'p2',balance:900000}]).cash,available);
+ const transactions=[{category:'expense',date:today,amount:100_000,expensePayments:[{amount:100_000}]}];
+ const x=capitalSummary({accounts,deposits:[]},null,transactions,today);
+ assert.equal(x.cash,available);assert.equal(x.expenseDue,0);assert.equal(x.cashAfterCard,available-1_800_000);
+ assert.equal(personalTransferLabel(bank,personal),'개인자금 반환');
+ assert.equal(personalTransferLabel(personal,bank),'개인자금 투입');
+ assert.equal(personalTransferLabel(bank,other),'');
+ assert.equal(personalTransferLabel(personal,card),'');
+ const amount=100_000,move={kind:'transfer',account_id:'b',to_account_id:'p',amount,date:today};
+ const returnedAccounts=accounts.map(a=>a.id==='b'?{...a,balance:a.balance-amount}:a.id==='p'?{...a,balance:a.balance+amount}:a);
+ const after=capitalSummary({accounts:returnedAccounts,deposits:[]},null,transactions,today);
+ assert.equal(after.cash,available-amount);assert.equal(after.personalBalance,-1_000_000);assert.equal(after.expenseDue,0);
+ assert.equal(personalTransferCounterpart([],accounts,move,'b').length,0);
+ const deposit={id:'d',kind:'in',account_id:'p',date:today,amount},existing={...move,id:'t'},wrongDate={...deposit,id:'old',date:'2026-12-28'},cancelled={...deposit,id:'x',cancelled_at:today};
+ assert.deepEqual(personalTransferCounterpart([deposit,existing,wrongDate,cancelled],accounts,move,'b').map(e=>e.id),['d','t']);
+ assert.deepEqual(personalTransferCounterpart([existing],accounts,move,'p','t'),[]);
+ assert.equal(personalTransferCounterpart([deposit],accounts,{...move,to_account_id:'s'},'b').length,0);
+ const html=read('restaurant-funds.html'),fund=read('js/restaurant-funds.js'),scan=read('js/bank-scan.js');
+ assert.match(html,/<option value="personal" data-base="bank">/);
+ assert.match(fund,/fundAccountTotals\(state.accounts\)/);
+ assert.match(fund,/personalTransferCounterpart\(state.entries,state.accounts/);
+ assert.match(scan,/personalTransferCounterpart\(current.entries/);
+ assert.match(scan,/개인자금 이체.*다른 거래임을 확인/);
+});
