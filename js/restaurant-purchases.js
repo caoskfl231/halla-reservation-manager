@@ -24,11 +24,10 @@ function supplierGroups(){
 function balance(g){return !funds?null:g.linked?Number(funds.butcher_receivable||0):sum(g.rows,due)}
 function displayAmount(n){return n===null?'—':money(-n)}
 function renderOverview(){
- const groups=supplierGroups(),linked=groups[0];
+ const groups=supplierGroups();
  const shown=records.filter(r=>r.date>=$('from').value&&r.date<=$('to').value);
  const total=sum(shown,r=>Number(r.amount||0));
- $('total').textContent=money(total);$('overview-paid').textContent=funds?money(sum(shown,paid)):'—';
- $('overview-due').textContent=funds?money(-sum(shown,due)):'—';
+ $('total').textContent=money(total);
  $('overview-status').textContent=funds?'':'매입 지불정보 확인 중 또는 조회 실패';
  const list=$('supplier-list');list.replaceChildren();
  for(const g of groups){
@@ -54,7 +53,9 @@ function render(){
  const query=$('search').value.trim().toLowerCase(),group=$('group').value;
  const shown=selected.rows.filter(r=>r.date>=$('from').value&&r.date<=$('to').value&&(!group||groupOf(r)===group)&&(!query||[r.supplierName,r.source==='butcher-sales'?'할라축산':'',r.itemName].join(' ').toLowerCase().includes(query))).sort((a,b)=>String(b.date).localeCompare(String(a.date))||Number(b.id)-Number(a.id));
 
- $('detail-total').textContent=money(sum(shown,r=>Number(r.amount||0)));$('detail-paid').textContent=!funds?'—':money(sum(shown,paid));$('detail-due').textContent=!funds?'—':money(-sum(shown,due));
+ $('detail-total').textContent=money(sum(shown,r=>Number(r.amount||0)));$('detail-paid').textContent=!funds?'—':money(sum(shown,paid));
+ const periodDue=funds?sum(shown,due):null;
+ $('detail-due').textContent=displayAmount(periodDue);$('detail-due').classList.toggle('negative',periodDue>0);
  const openDates=new Set([...$('rows').querySelectorAll('details[open]')].map(el=>el.dataset.date));
  $('rows').replaceChildren();let total=0;
  const days=new Map();
