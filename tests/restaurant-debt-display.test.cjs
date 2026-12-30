@@ -2,6 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
+const {isPersonalFundAccount,fundAccountTotals}=require('../js/restaurant-capital-calc.js');
 const read=path=>fs.readFileSync(require('node:path').join(__dirname,'..',path),'utf8');
 const won=n=>Number(n||0).toLocaleString('ko-KR')+'원';
 function el(tag,text='',cls=''){
@@ -18,13 +19,13 @@ test('card list and total display actual signed balances without changing source
  const render=snippet('js/restaurant-funds.js',"const amount=el('span','','fund-account-amount');","  front.append(icon,name,amount);");
  const expected=[['1,533,351원',false,undefined],['-1,654,920원',true,'미결제금'],['0원',false,'미결제금'],['12,345원',false,'선납금']];
  for(let i=0;i<accounts.length;i++){
-  const a=accounts[i];const amount=run(render+'\namount',{a,won,el,Number});
+  const a=accounts[i];const amount=run(render+'\namount',{a,won,el,Number,isPersonalFundAccount});
   assert.equal(amount.children[0].textContent,expected[i][0]);
   assert.equal(amount.children[0].classList.contains('negative'),expected[i][1]);
   assert.equal(amount.children[1]?.textContent,expected[i][2]);
  }
  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,el('strong'));return nodes.get(id)};
- run(snippet('js/restaurant-funds.js','const available=state.accounts',' const pending=state.pending_cards'),{state:{accounts},won,$});
+ run(snippet('js/restaurant-funds.js','const {cash:available,cardDebt:debt}=fundAccountTotals',' const pending=state.pending_cards'),{state:{accounts},won,$,fundAccountTotals});
  assert.equal($('fund-available').textContent,'1,533,351원');
  assert.equal($('fund-debt').textContent,'-1,654,920원');
  assert.equal($('fund-debt').classList.contains('negative'),true);

@@ -1,3 +1,4 @@
+import {isPersonalFundAccount,personalFundingSuggestion,personalTransferLabel,personalTransferCounterpart} from './restaurant-capital-calc.js?v=capital-01-personal-01';
 import {mappedAccount,routeCardRows} from './restaurant-card-mapping.js?v=1';
 import {cardApprovalKey,cardGroups,cardDuplicate,cardReceiptCandidates,cardCategory,cardBillWithdrawal,pendingCardRows,merchantKey,cardPossibleGenericReceipt} from './restaurant-card-import.js?v=pending-02';
 import {paidUnlinked,receiptLinkable,linkPaidReceipt} from './restaurant-receipt-payment.js?v=1';
@@ -221,6 +222,7 @@ $('scan-run').onclick=async()=>{
   $('scan-card-info').hidden=!cardReview||!reviewNotice;$('scan-card-info').textContent=reviewNotice;
   stage(true);
   const notices=[rows.length+'건 인식 · 저장할 거래를 선택해 주세요.'];
+  if(!cardReview&&isPersonalFundAccount(account))notices.push('개인 장부 · 식당 보유자금 제외 · 개인 거래는 선택하지 마세요.');
   if(cardReview){notices.push(new Set(rows.map(r=>r.cardLast4)).size+'개 카드 · 기존 증빙과 대조 후 선택 · 불명확한 거래는 미분류로 저장 가능');if(reviewNotice)notices.push(reviewNotice);}
   if(sheetInfo){
    const review=rows.filter(r=>!r.name||!r.kind||!r.amount||r.date>today()).length;
@@ -540,10 +542,11 @@ function addRow(r){
    const opt=new Option(types[k],k);opt.disabled=(k==='expense'||k==='purchase')&&!db;type.add(opt);
   }
   const bill=cardBillWithdrawal({...r,kind:kind.value,name:original,memo:memo.value});
-  const code=bill?'transfer':['expense','purchase'].includes(proposed.code)&&!db?'out':proposed.code;
+  const funding=personalFundingSuggestion(books.find(a=>a.id===$('scan-account').value),{kind:kind.value,name:original});
+  const code=bill||funding?'transfer':['expense','purchase'].includes(proposed.code)&&!db?'out':proposed.code;
   type.value=code;
-  suggestion=bill?'카드대금 납부 제안 · 비용을 다시 등록하지 않습니다.':proposed.reason;
-  confirmCategory=!!code&&['in','out'].includes(code);
+  suggestion=bill?'카드대금 납부 제안 · 비용을 다시 등록하지 않습니다.':funding?'개인자금 투입 제안 · 실제 입금 장부와 기존 입금 여부를 확인하세요.':proposed.reason;
+  confirmCategory=!!code&&(funding||['in','out'].includes(code));
   name.value=original;refresh();caption();
   if(bill){
    fillAccountSelect(other,books.filter(a=>a.kind==='card'));
@@ -551,6 +554,7 @@ function addRow(r){
    // Even a single card account must be confirmed by the user.
    confirmCategory=true;
   }
+  if(funding)fillAccountSelect(other,books.filter(a=>a.kind!=='card'&&!isPersonalFundAccount(a)&&a.id!==$('scan-account').value));
   if(code==='expense'){
    if(proposed.expenseGroup&&[...expenseGroup.options].some(o=>o.value===proposed.expenseGroup))expenseGroup.value=proposed.expenseGroup;
    expenseItem.value=proposed.expenseItem||'';refreshExpense();
@@ -583,7 +587,9 @@ function addRow(r){
   row.dataset.duplicate=String(!!reason);
   check.disabled=!!reason||alreadySaved||excluded;
   if(reason)check.checked=false;
-  note.textContent=reason==='existing'?'중복 의심 · 날짜·금액과 거래시간이 같거나 거래시간을 확인할 수 없습니다.':reason==='file'?'중복 의심 · 같은 파일의 날짜·금액과 거래시간이 같거나 거래시간을 확인할 수 없습니다.':historicalScanNote(date.value,books.find(a=>a.id===$('scan-account').value),type.value==='transfer'?books.find(a=>a.id===other.value):null);
+  const selected=books.find(a=>a.id===$('scan-account').value),opposite=type.value==='transfer'?books.find(a=>a.id===other.value):null;
+  const purpose=kind.value==='in'?personalTransferLabel(opposite,selected):personalTransferLabel(selected,opposite);
+  note.textContent=reason==='existing'?'중복 의심 · 날짜·금액과 거래시간이 같거나 거래시간을 확인할 수 없습니다.':reason==='file'?'중복 의심 · 같은 파일의 날짜·금액과 거래시간이 같거나 거래시간을 확인할 수 없습니다.':[historicalScanNote(date.value,selected,opposite),purpose?purpose+' · 이체는 양쪽에 한 번만 등록':'' ].filter(Boolean).join(' · ');
  };
  row.select=value=>{if(!check.disabled)check.checked=value;};
  row.exclude=value=>{excluded=value;check.checked=false;check.disabled=value;row.classList.toggle('excluded',value);};
@@ -816,14 +822,14 @@ function mountScanAccounts(accounts){
  selected.value='';
  choices.replaceChildren();
  for(const a of accounts.filter(a=>!a.archived)){
-  const button=el('button',a.name+(a.kind==='card'?' · 카드':''));
+  const button=el('button',a.name+(a.kind==='card'?' · 카드':isPersonalFundAccount(a)?' · 보유자금 제외':''));
   button.type='button';
   button.setAttribute('aria-pressed','false');
   button.onclick=()=>{
    if(busy)return;
    selected.value=String(a.id);
    for(const candidate of buttons)candidate.setAttribute('aria-pressed',String(candidate===button));
-   status.textContent='';
+   status.textContent=isPersonalFundAccount(a)?'개인 장부 · 식당 보유자금 제외. 식당과 주고받은 금액은 계좌이체, 개인 결제한 식당 비용은 매입·지출로 분류하세요.':'';
   };
   buttons.push(button);choices.append(button);
  }
@@ -875,6 +881,8 @@ export async function startScan(snapshot,commit,complete=()=>{},pendingOnly=fals
     }
     seen.push(payload(r,account));
    }
+   const possibleCounterparts=rows.filter(r=>r.code==='transfer'&&personalTransferCounterpart(current.entries||[],current.accounts,payload(r,account),account).length);
+   if(possibleCounterparts.length&&!confirm('개인자금 이체 '+possibleCounterparts.length+'건의 반대쪽 장부에 같은 날짜·금액이 있습니다. 이미 등록된 동일 거래라면 저장하지 말고 기존 입출금을 확인하세요. 서로 다른 거래임을 확인하고 진행할까요?')){status.textContent='개인자금 이체 중복 확인 필요 · 기존 장부를 확인해 주세요.';return}
    validatePurchaseBatch(rows,current,transactions);
    const sum=kind=>won(rows.filter(r=>r.kind===kind).reduce((n,r)=>n+r.amount,0));
    const unknown=rows.filter(r=>r.confirmCategory).length;

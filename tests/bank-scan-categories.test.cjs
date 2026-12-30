@@ -3,6 +3,7 @@ const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {classifyBankRow,codesForKind,summarizeBankRows,bankScanTypes}=require('../js/bank-scan-categories.js');
+const personalFunds=require('../js/restaurant-capital-calc.js');
 const XLSX=require('../js/vendor/xlsx.full.min.js');
 const {readBankSpreadsheet}=require('../js/bank-spreadsheet-parser.js');
 const code=(row,parties)=>classifyBankRow(row,parties).code;
@@ -205,11 +206,11 @@ test('bank selection buttons work without a native select popup; card account av
  const src=fs.readFileSync('js/bank-scan.js','utf8')
   .replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function')
   .replace(/import\.meta\.url/g,'"file:///bank-scan.js"');
- const context=vm.createContext({document,el:node});
+ const context=vm.createContext({document,el:node,...personalFunds});
  vm.runInContext(src,context);
- vm.runInContext(`books=[{id:'bank1',name:'테스트국민통장',kind:'bank'},{id:'bank2',name:'테스트신한통장',kind:'bank'},{id:'cash1',name:'테스트현금',kind:'cash'},{id:'card1',name:'카드',kind:'card'},{id:'archived1',name:'삭제 통장',kind:'bank',archived:true}];mountScanAccounts(books)`,context);
+ vm.runInContext(`books=[{id:'bank1',name:'테스트국민통장',kind:'bank'},{id:'bank2',name:'테스트신한통장',kind:'bank'},{id:'cash1',name:'테스트현금',kind:'cash'},{id:'card1',name:'카드',kind:'card'},{id:'personal1',name:'개인통장(개인)',kind:'bank'},{id:'archived1',name:'삭제 통장',kind:'bank',archived:true}];mountScanAccounts(books)`,context);
  const choices=document.getElementById('scan-account-choices'),selected=document.getElementById('scan-account'),status=document.getElementById('scan-status');
- assert.deepEqual(choices.children.map(b=>b.textContent),['테스트국민통장','테스트신한통장','테스트현금','카드 · 카드']);
+ assert.deepEqual(choices.children.map(b=>b.textContent),['테스트국민통장','테스트신한통장','테스트현금','카드 · 카드','개인통장(개인) · 보유자금 제외']);
  assert.equal(selected.value,'');
  await document.getElementById('scan-run').onclick();
  assert.match(status.textContent,/장부를 선택하세요/);
@@ -218,6 +219,7 @@ test('bank selection buttons work without a native select popup; card account av
  assert.equal(choices.children[1].attrs['aria-pressed'],'true');
  assert.equal(choices.children[0].attrs['aria-pressed'],'false');
  assert.equal(status.textContent,'');
+ choices.children[4].onclick();assert.equal(selected.value,'personal1');assert.match(status.textContent,/식당 보유자금 제외/);
  await document.getElementById('scan-run').onclick();
  assert.match(status.textContent,/파일을 선택하거나/);
  choices.children[0].onclick();
@@ -293,7 +295,7 @@ function scanTestHarness(entries=[],failAt=0){
  }
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)}};
  const src=fs.readFileSync('js/bank-scan.js','utf8').replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function').replace(/import\.meta\.url/g,'"file:///bank-scan.js"');
- const c=vm.createContext({document,el:node,summarizeBankRows,won:n=>n+'원',confirm:m=>{confirmations.push(m);return true},
+ const c=vm.createContext({document,el:node,...personalFunds,summarizeBankRows,won:n=>n+'원',confirm:m=>{confirmations.push(m);return true},
   loadFunds:async()=>live,validatePurchaseBatch:()=>{},bankScanMemo:r=>r.name,bankScanItem:()=>'',isHallaSupplier:()=>false,hallaSupplier:'halla-butcher',
   fundWrite:async(action,data)=>{if(fail&&writes.length+1===fail)throw Error('테스트 저장 실패');writes.push(data);live={...live,entries:[...live.entries,data]};return live;}});
  vm.runInContext(src,c);

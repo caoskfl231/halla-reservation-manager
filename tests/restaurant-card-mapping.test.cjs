@@ -19,6 +19,7 @@ test('no inferred mapping from chosen account or only one card account',()=>{
 test('first import asks for missing mapping, second import routes both without selection',async()=>{
  const fs=require('node:fs'),vm=require('node:vm');
  const {cardGroups}=require('../js/restaurant-card-import.js');
+ const personalFunds=require('../js/restaurant-capital-calc.js');
  const nodes=new Map(),routed=[],writes=[],state={accounts,entries:[],card_mappings:[]};
  function node(tag='',text=''){
   return {tag,textContent:text,value:'',children:[],hidden:false,attrs:{},classList:{toggle(){}},
@@ -26,7 +27,7 @@ test('first import asks for missing mapping, second import routes both without s
  }
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)},createTextNode:s=>s};
  const rows=['9889','3818'].map((last4)=>({...make(last4),source:'cardApproval',date:'2026-12-26',name:'테스트',cardReference:'12345678'}));
- const context=vm.createContext({document,el:node,Option:function(text,value){this.text=text;this.value=value},cardGroups,mappedAccount,routeCardRows,
+ const context=vm.createContext({document,el:node,...personalFunds,Option:function(text,value){this.text=text;this.value=value},cardGroups,mappedAccount,routeCardRows,
   won:n=>String(n),today:()=> '2026-12-27',confirm:()=>true,loadFunds:async()=>state,
   fundWrite:async(action,data)=>{writes.push({action,data});for(const m of data.mappings)state.card_mappings.push({last4:m.last4,account_id:m.account_id,kind:'card'});return state},routed,rows,state});
  const src=fs.readFileSync('js/bank-scan.js','utf8').replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function').replace(/import\.meta\.url/g,'"file:///bank-scan.js"');

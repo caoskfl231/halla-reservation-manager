@@ -1,3 +1,4 @@
+import {fundAccountTotals,isPersonalFundAccount,fundAccountName,personalTransferLabel,personalTransferCounterpart} from './restaurant-capital-calc.js?v=capital-01-personal-01';
 import {isContributionMemo,stripContributionMemo,contributionMemo,manualFundKind} from './bank-scan-categories.js?v=online-purchase-01-contribution-01';
 import {isCardApprovalEntry} from './restaurant-card-import.js?v=pending-02';
 import {enableAllDates} from './restaurant-all-dates.js';
@@ -15,8 +16,7 @@ const accountIcons = {
 function draw(){
  drawDeposits();
 
- const available=state.accounts.filter(a=>a.kind!=='card').reduce((s,a)=>s+Number(a.balance),0);
- const debt=state.accounts.filter(a=>a.kind==='card').reduce((s,a)=>s+Math.max(0,-Number(a.balance)),0);
+ const {cash:available,cardDebt:debt}=fundAccountTotals(state.accounts);
  $('fund-available').textContent=won(available);$('fund-debt').textContent=won(-debt);$('fund-debt').classList.toggle('negative',debt>0);
  const pending=state.pending_cards||[];
  $('card-pending-open').hidden=!pending.length;
@@ -26,14 +26,16 @@ function draw(){
  $('fund-accounts').replaceChildren();
 
  const list=$('fund-accounts');
- const ordered=[...state.accounts].sort((a,b)=>Number(a.kind==='card')-Number(b.kind==='card'));
+ const accountOrder=a=>a.kind==='card'?2:isPersonalFundAccount(a)?1:0;
+ const ordered=[...state.accounts].sort((a,b)=>accountOrder(a)-accountOrder(b));
  for(const a of ordered){
   const icon=el('span','','account-icon');
   icon.innerHTML=accountIcons[a.kind]||accountIcons.bank;
   const row=el('article','','fund-account-row'),front=el('button','','fund-account-front');
   front.type='button';front.setAttribute('aria-haspopup','dialog');const name=el('span','','fund-account-name');name.append(el('b',a.name+(a.archived?' · 사용 중지':'')));
-  const amount=el('span','','fund-account-amount');amount.append(el('strong',won(a.balance),a.kind==='card'&&Number(a.balance)<0?'negative':''));
+  const amount=el('span','','fund-account-amount');amount.append(el('strong',won(a.balance),(a.kind==='card'||isPersonalFundAccount(a))&&Number(a.balance)<0?'negative':''));
   if(a.kind==='card')amount.append(el('small',Number(a.balance)>0?'선납금':'미결제금'));
+  if(isPersonalFundAccount(a))amount.append(el('small','보유자금 제외'));
   front.append(icon,name,amount);const edit=el('button','수정','fund-account-edit');edit.type='button';edit.inert=true;edit.onclick=()=>openAccount(a);
   const remove=el('button','삭제','fund-account-delete');remove.type='button';remove.inert=true;remove.onclick=()=>deleteAccount(a);
   row.append(edit,remove,front);list.append(row);
@@ -182,11 +184,11 @@ function renderRows(target,entries,accounts,ledger){
  target.replaceChildren();
  for(const e of entries){
   const row=el('article','','fund-row');
-  const label=e.kind==='transfer'?(accounts.get(e.to_account_id)?.kind==='card'?'카드대금 납부':'계좌이체'):
+  const label=e.kind==='transfer'?(personalTransferLabel(accounts.get(e.account_id),accounts.get(e.to_account_id))||(accounts.get(e.to_account_id)?.kind==='card'?'카드대금 납부':'계좌이체')):
    e.kind==='out'?(accounts.get(e.account_id)?.kind==='card'?'카드사용':isContributionMemo(e.memo)?'공제·적립금':'출금'):kinds[e.kind];
   const name=el('div',ledger&&e.memo?e.memo:label);
   if(ledger){
-   if(e.to_account_id)name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+' → '+(accounts.get(e.to_account_id)?.name||'계좌')));
+   if(e.to_account_id)name.append(el('small',(personalTransferLabel(accounts.get(e.account_id),accounts.get(e.to_account_id))?label+' · ':'')+(accounts.get(e.account_id)?.name||'계좌')+' → '+(accounts.get(e.to_account_id)?.name||'계좌')));
    else if(e.memo&&label!==e.memo&&label!=='입금'&&label!=='출금')name.append(el('small',label));
   }else name.append(el('small',(accounts.get(e.account_id)?.name||'계좌')+(e.to_account_id?' → '+(accounts.get(e.to_account_id)?.name||'계좌'):'')+(e.memo?' · '+e.memo:'')));
   if(e.kind==='purchase')name.append(el('small',e.linked_source==='butcher'?'정육점 수금 자동 반영':e.linked_source==='butcher-payment'?'정육점 수금 연동':e.linked_source==='supplier-payment'?(allocationPending(e)?'실제 지불 · 매입 연결 확인 필요':'매입 미지급금 차감'):'이전 지불 기록'));
@@ -330,7 +332,7 @@ async function deleteAccount(a){
  finally{busy=false;}
 }
 const kindSelect=$('account-kind');
-const baseOptions=Array.from(kindSelect.options,option=>({name:option.text,base:option.value}));
+const baseOptions=Array.from(kindSelect.options,option=>({name:option.text,value:option.value,base:option.dataset.base||option.value}));
 const kindButton=el('button','+ 추가');
 kindButton.type='button';
 kindButton.setAttribute('aria-label','종류 추가');
@@ -344,7 +346,7 @@ kindLabel.style.flex='1';
 function kindKey(){return 'halla.restaurant.fundKinds:'+sessionIdentity()}
 function customKinds(){return JSON.parse(localStorage.getItem(kindKey())||'[]')}
 function showKinds(){
- kindSelect.replaceChildren(...baseOptions.map(k=>new Option(k.name,k.base)));
+ kindSelect.replaceChildren(...baseOptions.map(k=>{const option=new Option(k.name,k.value);option.dataset.base=k.base;return option}));
  for(const k of customKinds()){
   const option=new Option(k.name,'custom:'+k.id);
   option.dataset.base=k.base;
@@ -353,6 +355,7 @@ function showKinds(){
 }
 function baseKind(){return kindSelect.selectedOptions[0].dataset.base||kindSelect.value}
 kindButton.onclick=()=>{
+ if(kindSelect.value==='personal'){alert('개인통장은 장부명을 바꾸어 구분할 수 있습니다.');return}
  const base=baseKind();
  const baseName=baseOptions.find(k=>k.base===base).name;
  const name=prompt(baseName+' 방식으로 관리할 새 종류 이름을 입력하세요.')?.trim();
@@ -367,16 +370,20 @@ kindButton.onclick=()=>{
   showKinds();kindSelect.value='custom:'+id;
  }catch{alert('종류를 저장할 수 없습니다. 브라우저 저장 공간을 확인해 주세요.')}
 };
+function showPersonalAccountHint(){
+ $('account-personal-note').hidden=kindSelect.value!=='personal';
+}
+kindSelect.addEventListener('change',showPersonalAccountHint);
 function openAccount(a=null){
  if(busy)return;editing=a;accountId=a?.id||crypto.randomUUID();$('account-form').reset();
  $('account-title').textContent=a?'장부 수정':'장부 등록';
  $('account-name').value=a?.name||'';$('account-kind').value=a?.kind||'bank';$('account-date').value=a?.opening_date||today();$('account-date').max=today();
  showKinds();
- kindSelect.value=a?.kind||'bank';
+ kindSelect.value=isPersonalFundAccount(a)?'personal':a?.kind||'bank';
  const savedKind=a&&localStorage.getItem(kindKey()+':'+a.id);
- if(savedKind&&Array.from(kindSelect.options).some(o=>o.value===savedKind&&o.dataset.base===a.kind))kindSelect.value=savedKind;
+ if(!isPersonalFundAccount(a)&&savedKind&&Array.from(kindSelect.options).some(o=>o.value===savedKind&&o.dataset.base===a.kind))kindSelect.value=savedKind;
  $('account-opening').value=a?.opening_balance||0;$('account-active').value=a?.archived?'archived':'active';
- $('account-active').disabled=!a;$('account-error').textContent='';$('account-editor').showModal();
+ $('account-active').disabled=!a;$('account-error').textContent='';showPersonalAccountHint();$('account-editor').showModal();
 }
 const weekdays='일월화수목금토';
 let ledgerId,dayKey,detailMode='',monthRows=[];
@@ -548,6 +555,10 @@ function showDebt(){
  box.classList.toggle('negative',!box.hidden&&Number(card?.balance)<0);
  const source=state.accounts.find(a=>a.id===$('fund-source').value),date=$('fund-date').value;
  const destination=$('fund-destination-label').hidden?null:card;
+ if($('fund-kind').value==='transfer'){
+  const label=personalTransferLabel(source,destination);
+  $('fund-entry-hint').textContent=label?label+' · 양쪽 장부에 이체 1건만 기록합니다. 매입·지출은 다시 등록하지 않습니다.':modes.transfer[2];
+ }
  const before=[source,destination].filter(a=>a?.opening_date&&date&&date<a.opening_date);
  const note=$('fund-history-note');note.hidden=!before.length;
  note.textContent=before.length?'시작일 이전 거래 · '+before.map(a=>a.name).join(', ')+' 현재 잔액에서 제외됩니다. 거래내역은 등록됩니다.':'';
@@ -638,7 +649,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
@@ -771,7 +782,7 @@ $('card-cost-editor').addEventListener('cancel',event=>{if(busy)event.preventDef
 $('card-pending-open').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 비용 분류 완료 · 카드 잔액 중복 반영 없음';$('scan-result').hidden=false;
@@ -782,8 +793,8 @@ $('card-pending-open').onclick=async()=>{
 $('fund-kind').onchange=updateKind;
 $('account-close').onclick=()=>{if(!busy)$('account-editor').close()};$('fund-close').onclick=()=>{if(!busy)$('fund-editor').close()};
 for(const id of ['account-editor','fund-editor'])$(id).addEventListener('cancel',e=>{if(busy)e.preventDefault()});
-$('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name:$('account-name').value.trim(),kind:baseKind(),opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
-$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const mode=$('fund-kind').value;const kind=manualFundKind(mode);save($('fund-form'),'fund-error',editingEntry?'edit_entry':'post',{id:entryId,...(editingEntry?{original:editingEntry.id}:{}),kind,...(kind==='out'&&mode!=='contribution'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:mode==='contribution'?contributionMemo($('fund-memo').value):$('fund-memo').value.trim()},$('fund-editor'))};
+$('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;const personal=kindSelect.value==='personal';const name=baseKind()==='bank'?fundAccountName($('account-name').value,personal):$('account-name').value.trim();if(!name||name.length>100){$('account-error').textContent='장부명을 100자 이내로 입력해 주세요.';return}if(personal&&editing?.receipt_method){$('account-error').textContent='정육점 수금에 연결된 장부는 개인통장으로 변경할 수 없습니다.';return}save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name,kind:baseKind(),opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
+$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const mode=$('fund-kind').value;const kind=manualFundKind(mode);if(kind==='transfer'){const move={kind,account_id:$('fund-source').value,to_account_id:$('fund-destination').value,date:$('fund-date').value,amount:Number($('fund-amount').value)};const sourceMatch=personalTransferCounterpart(state.entries,state.accounts,move,move.to_account_id,editingEntry?.id),destinationMatch=personalTransferCounterpart(state.entries,state.accounts,move,move.account_id,editingEntry?.id);if((sourceMatch.length||destinationMatch.length)&&!confirm('같은 날짜·금액이 다른 이체·입출금으로 이미 기록되어 있습니다. 동일 거래라면 중복 등록하지 마세요. 서로 다른 거래임을 확인하고 진행할까요?'))return;}save($('fund-form'),'fund-error',editingEntry?'edit_entry':'post',{id:entryId,...(editingEntry?{original:editingEntry.id}:{}),kind,...(kind==='out'&&mode!=='contribution'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:mode==='contribution'?contributionMemo($('fund-memo').value):$('fund-memo').value.trim()},$('fund-editor'))};
 $('fund-filter').onsubmit=e=>{
  e.preventDefault();
  const from=$('fund-from').value,to=$('fund-to').value;

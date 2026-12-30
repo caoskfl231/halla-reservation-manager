@@ -98,8 +98,8 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 
 <dialog data-save-dialog id="account-editor" class="fund-dialog"><form id="account-form"><div class="save-dialog-content"><h2 id="account-title" tabindex="-1" autofocus>장부 등록</h2><div class="fund-fields">
 <label>장부명<input id="account-name" required maxlength="100" placeholder="예: 국민통장, 매장현금, 국민카드"></label>
-<label>종류<select id="account-kind"><option value="bank">은행통장</option><option value="cash">현금</option><option value="card">신용카드</option></select></label>
-<label>시작일<input id="account-date" type="date" required></label>
+<label>종류<select id="account-kind"><option value="bank">은행통장</option><option value="personal" data-base="bank">개인통장 (보유자금 제외)</option><option value="cash">현금</option><option value="card">신용카드</option></select></label>
+<p id="account-personal-note" class="fund-note" hidden>개인통장은 식당 보유자금 합계에서 제외됩니다. 개인 부담금만 관리하려면 시작잔액 0원, 시작일은 첫 개인자금 거래일 이전으로 설정하세요. 장부명 끝에 (개인)이 표시됩니다.</p><label>시작일<input id="account-date" type="date" required></label>
 <label>시작잔액(원)<input id="account-opening" type="number" required step="1" min="-999999999999" max="999999999999" value="0"></label>
 <p class="fund-note">시작일 직전 잔액을 입력하세요. 시작일 이전 거래는 내역에만 기록하고 현재 잔액에서 제외합니다. 카드의 미결제금은 음수로 입력합니다. 예: 미결제금 30만원 → -300000</p>
 <label>사용 상태<select id="account-active"><option value="active">사용</option><option value="archived">사용 중지</option></select></label>
@@ -152,7 +152,7 @@ td.num,th.num{text-align:right;white-space:nowrap}td:last-child{font-weight:600}
 <label>거래명세 / 품목<input id="card-cost-item" maxlength="120" list="card-cost-suggestions" placeholder="실제 구입 품목"></label><datalist id="card-cost-suggestions"></datalist>
 </div><p class="fund-note">카드 승인일·승인금액·결제 연결은 그대로 유지합니다. 매입·지출만 수정되며 카드 잔액과 미지급금은 중복 반영되지 않습니다.</p>
 <p id="card-cost-error" role="alert"></p></div><div class="fund-actions save-dialog-actions"><button id="card-cost-save">저장</button><button id="card-cost-close" type="button" class="secondary">닫기</button></div></form></dialog>
-<script type="module" src="js/restaurant-funds.js?v=supplier-pending-01-contribution-01"></script><dialog id="bank-scan" class="fund-dialog" aria-labelledby="scan-title">
+<script type="module" src="js/restaurant-funds.js?v=supplier-pending-01-contribution-01-personal-01"></script><dialog id="bank-scan" class="fund-dialog" aria-labelledby="scan-title">
 <header><h2 id="scan-title">거래 인식</h2><button id="scan-close" aria-label="닫기">×</button></header>
 <div id="scan-scroll" tabindex="0" role="region" aria-label="거래 인식 입력 및 확인"><fieldset id="scan-fields">
 <div id="scan-first">
