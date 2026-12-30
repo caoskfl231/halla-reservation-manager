@@ -43,3 +43,21 @@
 #home-capital-error{color:#ae3333}
 #home-capital-edit[hidden]{display:none}
 .home-cash-hero strong.negative{color:#ffd3d3!important}
+
+/* Native disclosures keep the key figures visible while the full ledger detail is folded. */
+.home-finance-details>summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) 12px;align-items:center;gap:10px;cursor:pointer;list-style:none;min-height:46px;padding:4px 0;color:var(--ink)}
+.home-finance-details>summary::-webkit-details-marker{display:none}
+.home-finance-details>summary::marker{content:""}
+.home-finance-details>summary::after{content:"";width:8px;height:8px;justify-self:center;border:solid #456454;border-width:0 2px 2px 0;transform:rotate(45deg);margin-top:-4px}
+.home-finance-details[open]>summary::after{transform:rotate(225deg);margin-top:4px}
+.home-finance-details>summary:focus-visible{outline:2px solid var(--green);outline-offset:4px;border-radius:6px}
+.home-fold-title{font-weight:650;font-size:15px;overflow-wrap:anywhere}
+.home-capital-fold .home-fold-title{font-size:18px}
+.home-fold-amount{display:grid;gap:3px;text-align:right;min-width:0}
+.home-fold-amount small{font-size:12px;line-height:1.3;color:#607568}
+.home-fold-amount strong{font-size:clamp(16px,4.4vw,20px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--green)}
+.home-funds-fold{margin-top:8px}
+.home-finance-details[open]>summary{border-bottom:1px solid var(--line);padding-bottom:10px}
+.home-capital-edit-row{justify-content:flex-end;margin:8px 0 0}
+.home-capital-edit-row:has(>button[hidden]){display:none}
+@media(max-width:360px){.home-finance-details>summary{gap:6px}.home-fold-title{font-size:14px}.home-capital-fold .home-fold-title{font-size:17px}.home-fold-amount small{font-size:11px}}
