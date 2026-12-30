@@ -1,0 +1,23 @@
+main .ledger-overview-total, main .ledger-overview-result {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  margin: 10px 0;
+  border-radius: 10px;
+  background: #2e6047;
+  color: white;
+}
+main .ledger-overview-total strong, main .ledger-overview-result strong {
+  color: inherit;
+  font-size: 1.2rem;
+  font-variant-numeric: tabular-nums;
+}
+main .ledger-overview-result {
+  background: #edf5ef;
+  color: #205039;
+}
+main .ledger-overview-result[hidden] { display: none; }
+.ledger-adjustments { margin: 12px 0; }
+.ledger-adjustments > div { display: flex; justify-content: space-between; padding: 6px 12px; }
