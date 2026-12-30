@@ -95,11 +95,7 @@ function render(){
  const days=new Map();for(const r of rows){if(!days.has(r.date))days.set(r.date,[]);days.get(r.date).push(r)}
  for(const [date,list] of days){const d=element('details','','purchase-day');d.dataset.date=date;d.open=opened.has(date);const s=element('summary','');s.append(element('span',date,'day-date'),element('span',list.length+'건','day-count'),element('span',money(list.reduce((n,r)=>n+Number(r.amount),0)),'day-total'));d.append(s);
  for(const r of list){const row=element('div','','expense-row'),name=element('div',r.itemName||r.expenseItemName||r.memo||r.supplierName||groupLabel(groupOf(r)));name.append(element('small',groupLabel(r.expenseGroup||'기타')+' · ' +(r.paymentMethod||'기타')+(r.memo&&r.memo!==r.itemName?' · '+r.memo:'')));const edit=element('button','수정·결제');edit.type='button';edit.onclick=()=>open(r);row.append(element('div',groupLabel(r.expenseGroup||'기타'),'classification'),name,element('div',r.paymentMethod||'기타','payment'),amountCell(r),edit);d.append(row)}$('rows').append(d)}
- const totals=paymentTotals(rows);
- $('paid-total').textContent=money(totals.paid);
- $('due-total').textContent=money(-totals.due);$('due-total').classList.toggle('negative',totals.due>0);
- $('unconfirmed').hidden=!totals.pending;
- $('unconfirmed').textContent='기존 지출 '+totals.pending+'건은 결제 확인 후 총결제와 미지급 잔액에 포함됩니다.';
+ renderPaymentSummary(rows);
  $('total').textContent=money(rows.reduce((n,r)=>n+Number(r.amount),0));$('count').textContent=rows.length+'건';$('empty').hidden=!!rows.length;$('status').textContent='날짜를 누르면 상세내역이 펼쳐집니다.';
 }
 let accounts = null;
@@ -108,14 +104,24 @@ function paidAmount(row) {
  return row.expensePayments.reduce((sum,p)=>sum+Number(p.amount),Number(row.priorPaid||0));
 }
 function paymentTotals(rows) {
- let paid=0, due=0, pending=0;
+ let paid=0, due=0, pending=0, outstanding=0;
  for (const row of rows) {
   if (!Array.isArray(row.expensePayments)) { pending++; continue; }
   const amount=paidAmount(row);
   paid+=amount;
-  due+=Number(row.amount)-amount;
+  const remaining=Number(row.amount)-amount;
+  due+=remaining;outstanding+=Math.max(0,remaining);
  }
- return {paid,due,pending};
+ return {paid,due,pending,outstanding};
+}
+function renderPaymentSummary(rows){
+ const totals=paymentTotals(rows);
+ // Match the home dashboard: an unrelated overpayment must not hide a real unpaid amount.
+ $('expense-due-row').hidden=!(totals.outstanding>0);
+ $('due-total').textContent=money(-totals.outstanding);
+ $('due-total').classList.toggle('negative',totals.outstanding>0);
+ $('unconfirmed').hidden=!totals.pending;
+ $('unconfirmed').textContent='결제 확인이 필요한 지출 '+totals.pending+'건은 미지급금에 포함되지 않았습니다.';
 }
 function amountCell(row) {
  const cell=element('div',money(row.amount),'amount');
