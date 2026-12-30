@@ -1,3 +1,4 @@
+import {ledgerRange} from './restaurant-home-range.js?v=home-clean-01';
 import {purchaseGroupChoices,purchaseItemSuggestions} from './restaurant-bank-purchase.js?v=category-catalog-01';
 import {enableAllDates} from './restaurant-all-dates.js';
 import {business} from './business-context.js';
@@ -11,7 +12,7 @@ const linkedPurchase=r=>Boolean(r&&funds&&paidFor(funds,r.id)>0);
 const editableLinkedPurchase=r=>linkedPurchase(r)&&!r.receiptFundEntryId&&(funds.allocations||[]).filter(a=>String(a.purchase_id)===String(r.id)).every(a=>a.entry_id&&funds.entries.some(e=>e.id===a.entry_id&&!e.cancelled_at&&e.linked_source==='supplier-payment'));
 const reserved=name=>/^할라(?:축산|정육점|정육식당|정육|주식회사)/.test(String(name||'').replace(/\s|\(주\)|㈜|주식회사/g,''));
 const today=new Date(),date=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(today);
-$('from').value=date.slice(0,7)+'-01';$('to').value=date;
+[$('from').value,$('to').value]=ledgerRange(location.search,date);
 const groupOf=r=>r.itemGroup||items.get(String(r.itemId))?.group||'미분류';
 const keyOf=r=>r.source==='butcher-sales'?'halla-butcher':String(r.supplierId||'legacy:'+String(r.supplierName||'미등록'));
 const sum=(rows,fn)=>rows.reduce((n,r)=>n+fn(r),0);
