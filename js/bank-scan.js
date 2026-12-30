@@ -263,6 +263,26 @@ function storedBankClock(e){
  const legacy=[...new Set(parts.map(p=>bankClock(p,/\:00$/.test(p))).filter(Boolean))];
  return legacy.length===1?legacy[0]:'';
 }
+// When the personal funding withdrawal and an already posted restaurant
+// deposit match the original payer, second-level clock, date and amount,
+// propose the missing personal side only. Do not silently change the deposit.
+const matchedFundingItem='운영자금 투입 (기존 식당 입금 확인)';
+function exactPersonalFundingDeposit(entries,accounts,row,account){
+ const source=accounts.find(a=>String(a.id)===String(account));
+ if(!personalFundingSuggestion(source,row))return null;
+ const raw=String(row.name||'').normalize('NFKC');
+ const payer=normalizedParty(raw.includes('(')?raw.split('(')[0]:'');
+ const clock=scanClock(row);
+ if(!payer||!clock||clock.length!==8||!row.date||!(Number(row.amount)>0))return null;
+ const byId=new Map(accounts.map(a=>[String(a.id),a]));
+ const matches=entries.filter(e=>{
+  const target=byId.get(String(e.account_id));
+  if(!target||target.kind==='card'||isPersonalFundAccount(target)||e.cancelled_at||e.kind!=='in'||e.to_account_id||e.date!==row.date||Number(e.amount)!==Number(row.amount)||storedBankClock(e)!==clock)return false;
+  const labels=[e.bankParty?.name,e.request_data?.bankParty?.name,...String(e.memo||'').split(/\s+·\s+/)].filter(Boolean);
+  return labels.some(label=>normalizedParty(label)===payer);
+ });
+ return matches.length===1?matches[0]:null;
+}
 function overlappingBankClocks(a,b){
  if(!a||!b)return true;
  return a.length===5||b.length===5?a.slice(0,5)===b.slice(0,5):a===b;
@@ -542,10 +562,12 @@ function addRow(r){
    const opt=new Option(types[k],k);opt.disabled=(k==='expense'||k==='purchase')&&!db;type.add(opt);
   }
   const bill=cardBillWithdrawal({...r,kind:kind.value,name:original,memo:memo.value});
-  const funding=personalFundingSuggestion(books.find(a=>a.id===$('scan-account').value),{kind:kind.value,name:original});
-  const code=bill||funding?'transfer':['expense','purchase'].includes(proposed.code)&&!db?'out':proposed.code;
+  const fundingRow={...r,kind:kind.value,name:original,date:date.value,amount:Number(amount.value)};
+  const funding=personalFundingSuggestion(books.find(a=>a.id===$('scan-account').value),fundingRow);
+  const matchedFunding=funding?exactPersonalFundingDeposit(scanEntries,fundState?.accounts||books,fundingRow,$('scan-account').value):null;
+  const code=matchedFunding?'out':bill||funding?'transfer':['expense','purchase'].includes(proposed.code)&&!db?'out':proposed.code;
   type.value=code;
-  suggestion=bill?'카드대금 납부 제안 · 비용을 다시 등록하지 않습니다.':funding?'개인자금 투입 제안 · 실제 입금 장부와 기존 입금 여부를 확인하세요.':proposed.reason;
+  suggestion=matchedFunding?'이미 등록된 식당 입금과 일치 · 개인 장부 출금만 등록합니다. 식당 잔액은 변하지 않습니다.':bill?'카드대금 납부 제안 · 비용을 다시 등록하지 않습니다.':funding?'개인자금 투입 제안 · 실제 입금 장부와 기존 입금 여부를 확인하세요.':proposed.reason;
   confirmCategory=!!code&&(funding||['in','out'].includes(code));
   name.value=original;refresh();caption();
   if(bill){
@@ -554,16 +576,18 @@ function addRow(r){
    // Even a single card account must be confirmed by the user.
    confirmCategory=true;
   }
-  if(funding)fillAccountSelect(other,books.filter(a=>a.kind!=='card'&&!isPersonalFundAccount(a)&&a.id!==$('scan-account').value));
+  if(funding&&!matchedFunding)fillAccountSelect(other,books.filter(a=>a.kind!=='card'&&!isPersonalFundAccount(a)&&a.id!==$('scan-account').value));
   if(code==='expense'){
    if(proposed.expenseGroup&&[...expenseGroup.options].some(o=>o.value===proposed.expenseGroup))expenseGroup.value=proposed.expenseGroup;
    expenseItem.value=proposed.expenseItem||'';refreshExpense();
-  }else if(code!=='purchase'&&proposed.detailItem&&!entryItem.value)entryItem.value=proposed.detailItem;
+  }else if(matchedFunding)entryItem.value=matchedFundingItem;
+  else if(code!=='purchase'&&proposed.detailItem&&!entryItem.value)entryItem.value=proposed.detailItem;
   syncDescription();
   hint.textContent=suggestion+(r.sourceCategory?' · 원본 분류: '+r.sourceCategory:'');
  }
  kind.onchange=()=>{chooseKind();check.checked=false;updateCount()};
  type.onchange=()=>{
+  if(type.value!=='out'&&entryItem.value===matchedFundingItem)entryItem.value='';
   name.value=original;refresh();caption();
   if(type.value==='transfer'&&cardBillWithdrawal({...r,kind:kind.value,name:original,memo:memo.value}))fillAccountSelect(other,books.filter(a=>a.kind==='card'));
   if(type.value==='expense'&&!expenseItem.value)expenseItem.value=r.sourceItem||'';
@@ -879,6 +903,13 @@ export async function startScan(snapshot,commit,complete=()=>{},pendingOnly=fals
      r.row.scrollIntoView({block:'center'});
      throw Error(r.date+' '+r.name+' '+won(r.amount)+' · 새로 발견된 중복 의심 거래입니다. 하단의 중복 제외 버튼으로 제외한 후 다시 저장하세요.');
     }
+    const existingFunding=exactPersonalFundingDeposit(current.entries||[],current.accounts,r,account);
+    if(r.code==='transfer'&&existingFunding){
+     throw Error(r.date+' '+won(r.amount)+' · 동일한 식당 입금이 이미 등록되어 있습니다. 계좌이체 대신 기타 출금으로 변경하고 개인 장부에만 등록해 주세요.');
+    }
+    if(r.code==='out'&&r.detailItem===matchedFundingItem&&!existingFunding){
+     throw Error(r.date+' '+won(r.amount)+' · 기존 식당 입금 일치 여부가 변경됐습니다. 다시 인식하거나 항목과 거래 정보를 확인해 주세요.');
+    }
     seen.push(payload(r,account));
    }
    const possibleCounterparts=rows.filter(r=>r.code==='transfer'&&personalTransferCounterpart(current.entries||[],current.accounts,payload(r,account),account).length);
@@ -887,7 +918,9 @@ export async function startScan(snapshot,commit,complete=()=>{},pendingOnly=fals
    const sum=kind=>won(rows.filter(r=>r.kind===kind).reduce((n,r)=>n+r.amount,0));
    const unknown=rows.filter(r=>r.confirmCategory).length;
    const newPurchases=rows.filter(r=>r.code==='purchase'&&r.purchaseRegistration==='new');
+   const personalHistorical=isPersonalFundAccount(a)?rows.filter(r=>a.opening_date&&r.date<a.opening_date).length:0;
    const message=a.name+' · '+rows.length+'건\n입금 '+sum('in')+' / 출금 '+sum('out')+
+    (personalHistorical?'\n개인 장부 시작일 이전 '+personalHistorical+'건은 현재 개인 잔액에 반영되지 않습니다. 잔액 반영을 원하면 취소하고 시작일을 먼저 수정해 주세요.':'')+
     (unknown?'\n용도를 확인하지 않은 기타 입출금 '+unknown+'건은 자금 장부에만 반영됩니다.':'')+
     (rows.some(r=>r.code==='purchase'&&r.purchaseRegistration!=='new')?'\n기존 매입처 지불은 미지급금에서 차감됩니다. 할라축산은 정육점 수금도 등록됩니다.':'')+
     (newPurchases.length?'\n신규 매입 '+newPurchases.length+'건 '+won(newPurchases.reduce((sum,r)=>sum+r.amount,0))+'을 실제 매입과 지불로 동시에 등록합니다. 기존 매입내역과 중복되지 않는지 확인하세요.':'')+

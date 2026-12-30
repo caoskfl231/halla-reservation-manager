@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {classifyBankRow,codesForKind,summarizeBankRows,bankScanTypes}=require('../js/bank-scan-categories.js');
+const {classifyBankRow,codesForKind,summarizeBankRows,bankScanTypes,normalizedParty}=require('../js/bank-scan-categories.js');
 const personalFunds=require('../js/restaurant-capital-calc.js');
 const XLSX=require('../js/vendor/xlsx.full.min.js');
 const {readBankSpreadsheet}=require('../js/bank-spreadsheet-parser.js');
@@ -283,9 +283,9 @@ test('new purchase mode is an explicit choice with separate registration confirm
  assert.match(src,/구입|신규 매입 .*실제 매입과 지불로 동시에 등록합니다/);
 });
 
-function scanTestHarness(entries=[],failAt=0){
+function scanTestHarness(entries=[],failAt=0,accounts=[{id:'bank1',name:'테스트 통장',kind:'bank'}]){
  const vm=require('node:vm'),nodes=new Map(),writes=[],confirmations=[],completed=[];
- let live={accounts:[{id:'bank1',name:'테스트 통장',kind:'bank'}],entries:[...entries]};
+ let live={accounts,entries:[...entries]};
  let fail=failAt;
  function node(tag='',text=''){
   return {tag,textContent:text,value:'',children:[],attrs:{},classList:{toggle(){}},open:false,
@@ -295,7 +295,7 @@ function scanTestHarness(entries=[],failAt=0){
  }
  const document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)}};
  const src=fs.readFileSync('js/bank-scan.js','utf8').replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function').replace(/import\.meta\.url/g,'"file:///bank-scan.js"');
- const c=vm.createContext({document,el:node,...personalFunds,summarizeBankRows,won:n=>n+'원',confirm:m=>{confirmations.push(m);return true},
+ const c=vm.createContext({document,el:node,...personalFunds,normalizedParty,summarizeBankRows,won:n=>n+'원',confirm:m=>{confirmations.push(m);return true},
   loadFunds:async()=>live,validatePurchaseBatch:()=>{},bankScanMemo:r=>r.name,bankScanItem:()=>'',isHallaSupplier:()=>false,hallaSupplier:'halla-butcher',
   fundWrite:async(action,data)=>{if(fail&&writes.length+1===fail)throw Error('테스트 저장 실패');writes.push(data);live={...live,entries:[...live.entries,data]};return live;}});
  vm.runInContext(src,c);
@@ -435,4 +435,43 @@ test('Yellow Umbrella contributions are ordinary fund withdrawals, not new expen
  assert.match(html,/<option value="contribution">공제·적립금<\/option>/);
  assert.match(src,/const kind=manualFundKind\(mode\)/);
  assert.match(src,/mode==='contribution'\?contributionMemo/);
+});
+
+test('matching personal funding deposit uses exact payer, date, amount, full clock and unique active shop entry',async()=>{
+ const accounts=[{id:'bank1',name:'개인통장(개인)',kind:'bank'},{id:'shop',name:'식당 통장',kind:'bank'},{id:'personal2',name:'다른 통장(개인)',kind:'bank'}];
+ const row={date:'2026-12-24',kind:'out',name:'테스트입금자(할라정육식당',time:'12:34:56',amount:98765};
+ const entry={id:'existing',account_id:'shop',date:row.date,kind:'in',amount:row.amount,memo:'기타 입금 · 테스트입금자 · 12:34:56 · 스마트입금'};
+ const h=scanTestHarness([entry],0,accounts);await h.start();
+ const match=vm.runInContext('exactPersonalFundingDeposit',h.c);
+ assert.equal(match([entry],accounts,row,'bank1').id,'existing');
+ assert.equal(match([{...entry,memo:'기타 입금 · 다른입금자 · 12:34:56'}],accounts,row,'bank1'),null);
+ assert.equal(match([entry],accounts,{...row,time:'12:34',timePrecision:'minute'},'bank1'),null);
+ assert.equal(match([entry],accounts,{...row,time:'12:34:57'},'bank1'),null);
+ assert.equal(match([entry],accounts,{...row,amount:98766},'bank1'),null);
+ assert.equal(match([entry,{...entry,id:'second'}],accounts,row,'bank1'),null);
+ assert.equal(match([{...entry,kind:'transfer',to_account_id:'shop'}],accounts,row,'bank1'),null);
+ assert.equal(match([{...entry,cancelled_at:row.date}],accounts,row,'bank1'),null);
+ assert.equal(match([{...entry,account_id:'personal2'}],accounts,row,'bank1'),null);
+ assert.equal(match([entry],accounts,row,'shop'),null);
+ const src=fs.readFileSync('js/bank-scan.js','utf8');
+ assert.match(src,/const code=matchedFunding\?'out':/);
+ assert.match(src,/else if\(matchedFunding\)entryItem.value=matchedFundingItem/);
+ assert.match(src,/식당 잔액은 변하지 않습니다/);
+});
+
+test('already posted owner funding deposit blocks a second transfer but allows exactly one personal-side withdrawal',async()=>{
+ const accounts=[{id:'bank1',name:'개인통장(개인)',kind:'bank',opening_date:'2026-12-25'},{id:'shop',name:'식당통장',kind:'bank'}];
+ const amount=98765,date='2026-12-24',time='12:34:56';
+ const entry={id:'existing',account_id:'shop',date,kind:'in',amount,memo:'기타 입금 · 테스트입금자 · '+time+' · 스마트입금'};
+ const h=scanTestHarness([entry],0,accounts);await h.start();
+ const r=h.makeRow('personal-withdrawal',amount,'out',true,date);
+ Object.assign(r.info,{name:'테스트입금자(할라정육식당',time,code:'transfer',other:'shop'});
+ h.$('scan-list').children=[r];
+ await h.$('scan-save').onclick();
+ assert.equal(h.writes.length,0);assert.match(h.$('scan-status').textContent,/동일한 식당 입금이 이미 등록/);
+ r.info.code='out';r.info.detailItem='운영자금 투입 (기존 식당 입금 확인)';r.info.other='';
+ await h.$('scan-save').onclick();
+ assert.equal(h.writes.length,1);
+ assert.equal(h.writes[0].kind,'out');assert.equal(h.writes[0].account_id,'bank1');assert.equal(h.writes[0].to_account_id,null);
+ assert.ok(h.confirmations.some(m=>m.includes('현재 개인 잔액에 반영되지 않습니다')));
 });
