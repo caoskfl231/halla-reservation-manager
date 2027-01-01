@@ -8,6 +8,7 @@ export function periodRange(mode,anchor,step=0,limit=today()){
  if(first>limit)return periodRange(mode,limit,0,limit);
  return [first,last>limit?limit:last];
 }
+export function monthShortcutRange(offset,limit=today()){return periodRange('month',limit,offset,limit)}
 function calendarRange(mode,anchor,step){
  if(mode==='day'){const day=shiftDay(anchor,step);return [day,day]}
  if(mode==='week'){
@@ -50,11 +51,11 @@ export function installRestaurantPeriod(){
   title.before(heading);heading.append(title,controls);
  }else form.before(controls);
  const dialog=document.createElement('dialog');dialog.className='restaurant-period-dialog';dialog.setAttribute('aria-label','기간 선택');
- dialog.innerHTML='<header><h2>기간 선택</h2><button type="button" data-period-close aria-label="닫기">×</button></header><div class="view-content"><div class="period-presets"><button type="button" data-period="day">일별</button><button type="button" data-period="week">주별</button><button type="button" data-period="month">월별</button><button type="button" data-period="year">년별</button><button type="button" data-all>전체보기</button></div><form class="period-custom"><label>시작일<input type="date" required name="start"></label><label>종료일<input type="date" required name="end"></label><button type="submit">조회하기</button><p role="alert"></p></form></div>';
+ dialog.innerHTML='<header><h2>기간 선택</h2><button type="button" data-period-close aria-label="닫기">×</button></header><div class="view-content"><div class="period-presets"><button type="button" data-period="day">일별</button><button type="button" data-period="week">주별</button><button type="button" data-period="month">월별</button><button type="button" data-period="year">년별</button><button type="button" data-month-shortcut="-1">지난달</button><button type="button" data-month-shortcut="0">이번달</button><button type="button" data-all>전체보기</button></div><form class="period-custom"><label>시작일<input type="date" required name="start"></label><label>종료일<input type="date" required name="end"></label><button type="submit">조회하기</button><p role="alert"></p></form></div>';
  document.body.append(dialog);
  const trigger=controls.querySelector('button'),caption=controls.querySelector('.restaurant-period-range small'),dates=controls.querySelector('.restaurant-period-range strong'),custom=dialog.querySelector('form'),start=custom.elements.start,end=custom.elements.end,all=dialog.querySelector('[data-all]');
  let mode='month';
- const steps=controls.querySelectorAll('[data-step]'),presets=dialog.querySelectorAll('[data-period]');
+ const steps=controls.querySelectorAll('[data-step]'),presets=dialog.querySelectorAll('[data-period]'),monthShortcuts=dialog.querySelectorAll('[data-month-shortcut]');
  const navigation=controls.querySelector('.period-navigation');
  if(!funds)document.querySelector('.app-header').append(navigation);
  function sync(){
@@ -68,6 +69,11 @@ export function installRestaurantPeriod(){
    if(button.disabled!==atLimit)button.disabled=atLimit;
   }
   for(const button of presets)button.setAttribute('aria-pressed',String(button.dataset.period===mode));
+  const now=today();
+  for(const button of monthShortcuts){
+   const [first,last]=monthShortcutRange(Number(button.dataset.monthShortcut),now);
+   button.setAttribute('aria-pressed',String(mode==='month'&&from.value===first&&to.value===last));
+  }
   all.setAttribute('aria-pressed',String(mode==='all'));
   const disabled=!refresh||refresh.disabled;
   if(all.disabled!==disabled)all.disabled=disabled;
@@ -80,6 +86,7 @@ export function installRestaurantPeriod(){
  trigger.onclick=()=>{start.value=from.value||today();end.value=to.value||today();custom.querySelector('[role=alert]').textContent='';sync();dialog.showModal()};
  dialog.querySelector('[data-period-close]').onclick=()=>dialog.close();
  for(const button of presets)button.onclick=()=>apply(periodRange(button.dataset.period,today()),button.dataset.period);
+ for(const button of monthShortcuts)button.onclick=()=>apply(monthShortcutRange(Number(button.dataset.monthShortcut)),'month');
  for(const button of steps)button.onclick=()=>apply(periodRange(mode,from.value,Number(button.dataset.step)),mode);
  all.onclick=()=>{if(!all.disabled){mode='all';refresh.click();dialog.close();sync()}};
  custom.onsubmit=e=>{
