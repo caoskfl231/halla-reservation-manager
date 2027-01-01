@@ -67,7 +67,6 @@ function syncLedgerLinks(){
  if(!from.value||!to.value||from.value>to.value)return;
  for(const link of document.querySelectorAll('[data-home-ledger]'))link.href=ledgerHref(link.dataset.homeLedger,from.value,to.value);
  $('home-period-title').textContent=monthHeading(from.value,to.value,today);
- $('home-settlement-link').href='restaurant-settlement.html?'+new URLSearchParams({business:'restaurant',year:to.value.slice(0,4)}).toString();
  const url=new URL(location.href);url.searchParams.set('from',from.value);url.searchParams.set('to',to.value);history.replaceState(null,'',url);
 }
 syncLedgerLinks();

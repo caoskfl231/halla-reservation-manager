@@ -67,12 +67,13 @@ test('monthly and daily records, supplier and expense breakdowns reconcile to su
  assert.equal(result.suppliers.reduce((sum,x)=>sum+x.amount,0),result.purchase);
 });
 
-test('settlement route is restaurant-only and the shared menu plus home link are wired',()=>{
+test('settlement route is restaurant-only and opens from the shared menu, not the home dashboard',()=>{
  const html=read('restaurant-settlement.html'),home=read('restaurant-home.html'),shell=read('js/restaurant-shell.js');
  const src=read('js/restaurant-settlement.js');
  assert.match(html,/id="settlement-year"/);assert.match(html,/id="settlement-months"/);assert.match(html,/id="settlement-days"/);
- assert.match(home,/id="home-settlement-link"[^>]*restaurant-settlement\.html/);
- assert.match(read('js/restaurant-home.js'),/year:to.value.slice\(0,4\)/);
+ assert.doesNotMatch(home,/home-settlement-link|restaurant-settlement\.html/);
+ assert.doesNotMatch(read('js/restaurant-home.js'),/home-settlement-link|restaurant-settlement\.html/);
+ assert.match(home,/restaurant-shell\.js\?v=settlement-01/);
  assert.match(shell,/월별·연도별 결산','restaurant-settlement\.html/);
  assert.match(src,/db\.getTransactions\(\)/);
  assert.doesNotMatch(src,/db\.(?:add|update|delete|save)\w*\(/);
