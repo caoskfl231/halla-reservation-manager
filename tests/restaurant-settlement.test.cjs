@@ -111,3 +111,13 @@ test('select a historic year, drill into its month and daily entries, and open e
  assert.match($('settlement-year-range').textContent,/2027\.01\.01 ~ 2027\.01\.01/);
  assert.equal($('settlement-year-summary').children[0].children[1].textContent,'100,000원');
 });
+
+test('monthly overview is a closed native disclosure, preserving the existing month list and drill-down',()=>{
+ const html=read('restaurant-settlement.html');
+ const fold=html.match(/<details id="settlement-month-fold" class="settlement-fold">([\s\S]*?)<\/details>/);
+ assert.ok(fold);
+ assert.match(fold[1],/^<summary>월별 상세 내역<\/summary>/);
+ assert.match(fold[1],/id="settlement-months"/);
+ assert.match(html,/<details class="settlement-fold"><summary>연도별 합계 비교<\/summary>/);
+ assert.match(html,/<details class="settlement-fold"><summary>연간 매입처·지출구분 상세<\/summary>/);
+});
