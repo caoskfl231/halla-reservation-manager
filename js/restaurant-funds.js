@@ -637,7 +637,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02-manual-cost-01');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02-manual-cost-01-compact-import-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
@@ -770,7 +770,7 @@ $('card-cost-editor').addEventListener('cancel',event=>{if(busy)event.preventDef
 $('card-pending-open').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02-manual-cost-01');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02-manual-cost-01-compact-import-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 비용 분류 완료 · 카드 잔액 중복 반영 없음';$('scan-result').hidden=false;
@@ -790,7 +790,7 @@ async function openManualCostRegistration(mode){
  if(!draft.date||draft.date>today()||!Number.isSafeInteger(draft.amount)||draft.amount<=0||draft.amount>999999999999){$('fund-error').textContent='날짜와 금액을 확인해 주세요.';return}
  busy=true;$('fund-submit').disabled=true;const editor=$('fund-editor');
  try{
-  const {startManualCostEntry}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02-manual-cost-01');
+  const {startManualCostEntry}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02-manual-cost-01-compact-import-01');
   editor.close();
   await startManualCostEntry(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 매입·지출과 지급 등록 완료';$('scan-result').hidden=false;
