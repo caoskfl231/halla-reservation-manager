@@ -284,7 +284,7 @@ test('new purchase mode is an explicit choice with separate registration confirm
 });
 
 function scanTestHarness(entries=[],failAt=0,accounts=[{id:'bank1',name:'테스트 통장',kind:'bank'}]){
- const vm=require('node:vm'),nodes=new Map(),writes=[],confirmations=[],completed=[];
+ const vm=require('node:vm'),nodes=new Map(),writes=[],actions=[],confirmations=[],completed=[];
  let live={accounts,entries:[...entries]};
  let fail=failAt;
  function node(tag='',text=''){
@@ -297,7 +297,7 @@ function scanTestHarness(entries=[],failAt=0,accounts=[{id:'bank1',name:'테스�
  const src=fs.readFileSync('js/bank-scan.js','utf8').replace(/^import .*;$/gm,'').replace(/\bexport (async )?function/g,'$1function').replace(/import\.meta\.url/g,'"file:///bank-scan.js"');
  const c=vm.createContext({document,el:node,...personalFunds,normalizedParty,summarizeBankRows,won:n=>n+'원',confirm:m=>{confirmations.push(m);return true},
   loadFunds:async()=>live,validatePurchaseBatch:()=>{},bankScanMemo:r=>r.name,bankScanItem:()=>'',isHallaSupplier:()=>false,hallaSupplier:'halla-butcher',
-  fundWrite:async(action,data)=>{if(fail&&writes.length+1===fail)throw Error('테스트 저장 실패');writes.push(data);live={...live,entries:[...live.entries,data]};return live;}});
+  fundWrite:async(action,data)=>{if(fail&&writes.length+1===fail)throw Error('테스트 저장 실패');writes.push(data);actions.push(action);live={...live,entries:[...live.entries,data]};return live;}});
  vm.runInContext(src,c);
  const $=id=>document.getElementById(id);
  const makeRow=(id,amount,kind='out',selected=true,date='2026-12-24')=>{
@@ -306,7 +306,8 @@ function scanTestHarness(entries=[],failAt=0,accounts=[{id:'bank1',name:'테스�
    read(){return info.selected?{...info,row}:undefined},done(){info.saved=true;info.selected=false},querySelector(){return {}},scrollIntoView(){}};
   return row;
  };
- return {c,$,makeRow,writes,completed,confirmations,setLive:e=>{live={...live,entries:e}},allowWrites:()=>{fail=0},
+ return {c,$,makeRow,writes,actions,completed,confirmations,setLive:e=>{live={...live,entries:e}},allowWrites:()=>{fail=0},
+  async startManual(code,amount=100000){c.snapshot=live;c.commit=()=>{};c.complete=n=>completed.push(n);c.today=()=>'2027-01-01';c.draft={accountId:'bank1',code,date:'2027-01-01',amount,memo:'테스트'};c.seed=null;vm.runInContext('loadChoices=async()=>{db={};return ""};addRow=r=>{seed=r}',c);await vm.runInContext('startManualCostEntry(snapshot,commit,complete,draft)',c);},
   async start(){c.snapshot=live;c.commit=()=>{};c.complete=n=>completed.push(n);await vm.runInContext('startScan(snapshot,commit,complete)',c);$('scan-account').value='bank1';}};
 }
 
@@ -454,7 +455,7 @@ test('matching personal funding deposit uses exact payer, date, amount, full clo
  assert.equal(match([{...entry,account_id:'personal2'}],accounts,row,'bank1'),null);
  assert.equal(match([entry],accounts,row,'shop'),null);
  const src=fs.readFileSync('js/bank-scan.js','utf8');
- assert.match(src,/const code=matchedFunding\?'out':/);
+ assert.match(src,/const code=manualCost\?r.manualCost:matchedFunding\?'out':/);
  assert.match(src,/else if\(matchedFunding\)entryItem.value=matchedFundingItem/);
  assert.match(src,/식당 잔액은 변하지 않습니다/);
 });
@@ -474,4 +475,54 @@ test('already posted owner funding deposit blocks a second transfer but allows e
  assert.equal(h.writes.length,1);
  assert.equal(h.writes[0].kind,'out');assert.equal(h.writes[0].account_id,'bank1');assert.equal(h.writes[0].to_account_id,null);
  assert.ok(h.confirmations.some(m=>m.includes('현재 개인 잔액에 반영되지 않습니다')));
+});
+
+test('manual purchase or expense prepares the selected cash account without posting an independent withdrawal',async()=>{
+ for(const code of ['purchase','expense']){
+  const h=scanTestHarness([],0,[{id:'bank1',name:'매장현금',kind:'cash'}]);
+  await h.startManual(code);
+  assert.equal(h.$('scan-title').textContent,'매입·지출 등록');
+  assert.equal(h.$('scan-account').value,'bank1');
+  assert.equal(h.$('scan-book').textContent,'매장현금');
+  assert.equal(h.$('scan-filters').hidden,true);
+  assert.equal(h.c.seed.manualCost,code);
+  assert.equal(h.c.seed.kind,'out');
+  assert.equal(h.c.seed.date,'2027-01-01');
+  assert.equal(h.c.seed.amount,100000);
+  assert.equal(h.c.seed.memo,'테스트');
+  assert.equal(h.writes.length,0);
+ }
+});
+
+test('manual cash purchase dispatches exactly one purchase payment operation, both new purchase and existing debt',async()=>{
+ for(const mode of ['new','existing']){
+  const h=scanTestHarness([],0,[{id:'bank1',name:'매장현금',kind:'cash'}]);await h.startManual('purchase');
+  vm.runInContext('purchasePayload=(r,data)=>({...data,purchaseRegistration:r.purchaseRegistration})',h.c);
+  const row=h.makeRow('cash-purchase',100000,'out',true,'2027-01-01');
+  Object.assign(row.info,{code:'purchase',purchaseRegistration:mode});
+  h.$('scan-list').children=[row];await h.$('scan-save').onclick();
+  assert.deepEqual(h.actions,['bank_purchase']);
+  assert.equal(h.writes[0].amount,100000);assert.equal(h.writes[0].purchaseRegistration,mode);
+  assert.deepEqual(h.completed,[1]);
+ }
+});
+
+test('manual cash expense uses the expense payment route once and never posts a second withdrawal',async()=>{
+ const h=scanTestHarness([],0,[{id:'bank1',name:'매장현금',kind:'cash'}]);await h.startManual('expense');
+ h.c.expenseCalls=[];
+ vm.runInContext('expense=async(r,a,data)=>{expenseCalls.push({r,a,data});return snapshot}',h.c);
+ const row=h.makeRow('cash-expense',50000,'out',true,'2027-01-01');row.info.code='expense';
+ h.$('scan-list').children=[row];await h.$('scan-save').onclick();
+ assert.equal(h.c.expenseCalls.length,1);
+ assert.equal(h.c.expenseCalls[0].a.id,'bank1');
+ assert.equal(h.c.expenseCalls[0].data.amount,50000);
+ assert.deepEqual(h.actions,[]);assert.deepEqual(h.completed,[1]);
+});
+
+test('manual cost registration is available in new entry, not on editing existing withdrawals',()=>{
+ const html=fs.readFileSync('restaurant-funds.html','utf8'),src=fs.readFileSync('js/restaurant-funds.js','utf8');
+ assert.match(html,/<option value="purchaseCost">매입·지불 등록<\/option>/);
+ assert.match(html,/<option value="expenseCost">지출·결제 등록<\/option>/);
+ assert.match(src,/if\(isManualCost\(option.value\)\)\{option.disabled=!!e;option.hidden=!!e;/);
+ assert.match(src,/if\(isManualCost\(mode\)\)\{void openManualCostRegistration\(mode\);return\}/);
 });

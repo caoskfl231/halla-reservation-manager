@@ -8,6 +8,7 @@ import {hallaSupplier,isHallaSupplier,purchaseChoices,purchaseDue,purchasePayloa
 const $=id=>document.getElementById(id);
 const dialog=$('bank-scan'), list=$('scan-list'), status=$('scan-status');
 let busy=false,db,fundState,parties=[],items=[],books=[],transactions=[],expenseGroups=[],archivedExpenseGroups=new Set(),scanEntries=[],flowFilter='all';
+let manualCostEntry=false;
 export function historicalScanNote(date,source,destination){
  const before=a=>!!(date&&a?.opening_date&&date<a.opening_date);
  const earlier=[source,destination].filter(before);
@@ -98,7 +99,7 @@ function stage(review){
  dialog.classList.toggle('scan-reviewing',review);
  $('scan-first').hidden=$('scan-run').hidden=review;
  $('scan-review').hidden=$('scan-save').hidden=!review;
- $('scan-title').textContent=review?'거래 확인':'거래 인식';
+ $('scan-title').textContent=review?(manualCostEntry?'매입·지출 등록':'거래 확인'):'거래 인식';
  $('scan-scroll').scrollTop=0;
  flowFilter='all';updateCount();
  status.textContent='';
@@ -330,7 +331,7 @@ function updateCount(){
  $('scan-select-all').disabled=busy||!eligible.length;
  $('scan-select-all').textContent=all?'현재 목록 선택 해제':'현재 목록 선택';
  $('scan-selection').textContent=summary.selected+'건 선택'+(summary.selected?' · 전체 목록 기준':'');
- $('scan-save').textContent=summary.selected?'선택한 '+summary.selected+'건 저장':'선택한 거래 저장';
+ $('scan-save').textContent=manualCostEntry?'매입·지출 및 지급 저장':summary.selected?'선택한 '+summary.selected+'건 저장':'선택한 거래 저장';
 }
 $('scan-filters').onclick=e=>{
  const button=e.target.closest('button[data-flow]');
@@ -400,6 +401,8 @@ function addRow(r){
  const purchaseBalance=row.querySelector('.scan-purchase-balance'),butcherAccount=row.querySelector('.scan-butcher-account select');
  const hint=row.querySelector('.scan-category-hint'),note=row.querySelector('small.wide');
  date.max=today();date.value=r.date;amount.value=r.amount;kind.value=r.kind;name.value=r.name;memo.value=[r.time,r.memo].filter(Boolean).join(' · ').slice(0,300);
+ const manualCost=r.manualCost==='purchase'||r.manualCost==='expense';
+ if(manualCost){kind.disabled=true;check.checked=true;purchaseRegistration.value='new';}
  const id=crypto.randomUUID();
  const suggestions=row.querySelector('.scan-expense-item-suggestions');
  suggestions.id='scan-items-'+id;expenseItem.setAttribute('list',suggestions.id);
@@ -423,9 +426,9 @@ function addRow(r){
   value.className=kind.value==='in'?'flow-in':'flow-out';
   value.textContent=(kind.value==='in'?'입금 ':kind.value==='out'?'출금 ':'')+(amount.value?won(amount.value):'금액 확인');
  }
- function mark(){confirmCategory=false;check.checked=row.review().ready;updateCount();status.textContent=''}
+ function mark(){confirmCategory=false;check.checked=manualCost||row.review().ready;updateCount();status.textContent=''}
  check.onchange=()=>{updateCount();status.textContent=''};
- date.oninput=amount.oninput=()=>{caption();updateCount()};
+ date.oninput=amount.oninput=()=>{if(manualCost)check.checked=true;caption();updateCount()};
  memo.oninput=()=>{syncDescription();refreshPurchaseFields(true);updateCount()};
  entryItem.onchange=()=>{updateCount();status.textContent=''};
  detailMemo.oninput=()=>{descriptionEdited=true;updateCount();status.textContent=''};
@@ -547,7 +550,7 @@ function addRow(r){
  let original=name.value;
  name.oninput=()=>{original=name.value;syncDescription();refreshPurchaseFields(true);expenseName.value=name.value;if(categories[type.value]&&type.value!=='purchase')party.value=name.value.trim()?'manual':'';caption();updateCount()};
  expenseName.oninput=()=>{name.value=expenseName.value;original=name.value;syncDescription();party.value=name.value.trim()?'manual':'';caption();};
- expenseName.onchange=()=>{updateCount();status.textContent=''};
+ expenseName.onchange=()=>{if(manualCost)mark();else{updateCount();status.textContent=''}};
  expenseMode.onchange=()=>{refreshExpense();mark()};
  date.addEventListener('change',refreshExpense);amount.addEventListener('change',refreshExpense);
  expenseGroup.onchange=()=>{expenseItem.value=r.sourceItem||'';refreshExpense();mark()};
@@ -558,16 +561,16 @@ function addRow(r){
   const proposed=bankScanMetadata({...r,kind:kind.value,name:original,memo:memo.value},
    {parties,groups:expenseGroups,items,records:transactions,entries:scanEntries});
   type.replaceChildren(new Option('구분 선택',''));
-  for(const k of codesForKind(kind.value)){
+  for(const k of (manualCost?['purchase','expense']:codesForKind(kind.value))){
    const opt=new Option(types[k],k);opt.disabled=(k==='expense'||k==='purchase')&&!db;type.add(opt);
   }
-  const bill=cardBillWithdrawal({...r,kind:kind.value,name:original,memo:memo.value});
+  const bill=!manualCost&&cardBillWithdrawal({...r,kind:kind.value,name:original,memo:memo.value});
   const fundingRow={...r,kind:kind.value,name:original,date:date.value,amount:Number(amount.value)};
-  const funding=personalFundingSuggestion(books.find(a=>a.id===$('scan-account').value),fundingRow);
+  const funding=!manualCost&&personalFundingSuggestion(books.find(a=>a.id===$('scan-account').value),fundingRow);
   const matchedFunding=funding?exactPersonalFundingDeposit(scanEntries,fundState?.accounts||books,fundingRow,$('scan-account').value):null;
-  const code=matchedFunding?'out':bill||funding?'transfer':['expense','purchase'].includes(proposed.code)&&!db?'out':proposed.code;
+  const code=manualCost?r.manualCost:matchedFunding?'out':bill||funding?'transfer':['expense','purchase'].includes(proposed.code)&&!db?'out':proposed.code;
   type.value=code;
-  suggestion=matchedFunding?'이미 등록된 식당 입금과 일치 · 개인 장부 출금만 등록합니다. 식당 잔액은 변하지 않습니다.':bill?'카드대금 납부 제안 · 비용을 다시 등록하지 않습니다.':funding?'개인자금 투입 제안 · 실제 입금 장부와 기존 입금 여부를 확인하세요.':proposed.reason;
+  suggestion=manualCost?'직접 등록 · 신규 매입·지출 또는 기존 결제 연결을 확인해 주세요.':matchedFunding?'이미 등록된 식당 입금과 일치 · 개인 장부 출금만 등록합니다. 식당 잔액은 변하지 않습니다.':bill?'카드대금 납부 제안 · 비용을 다시 등록하지 않습니다.':funding?'개인자금 투입 제안 · 실제 입금 장부와 기존 입금 여부를 확인하세요.':proposed.reason;
   confirmCategory=!!code&&(funding||['in','out'].includes(code));
   name.value=original;refresh();caption();
   if(bill){
@@ -859,13 +862,20 @@ function mountScanAccounts(accounts){
  }
  if(!buttons.length)choices.append(el('p','등록된 자금 장부가 없습니다.'));
 }
-export async function startScan(snapshot,commit,complete=()=>{},pendingOnly=false){
+export async function startManualCostEntry(snapshot,commit,complete=()=>{},draft){
+ const account=snapshot.accounts.find(a=>String(a.id)===String(draft?.accountId)&&!a.archived&&['bank','cash'].includes(a.kind));
+ if(!account||!['purchase','expense'].includes(draft?.code)||!draft.date||draft.date>today()||!Number.isSafeInteger(draft.amount)||draft.amount<=0||draft.amount>999999999999)throw Error('매입·지출 장부, 날짜, 금액을 확인해 주세요.');
+ if(dialog.open||busy)throw Error('열려 있는 거래 등록 화면을 먼저 닫아 주세요.');
+ return startScan(snapshot,commit,complete,false,draft);
+}
+export async function startScan(snapshot,commit,complete=()=>{},pendingOnly=false,manualDraft=null){
  if(dialog.open||busy)return;
+ manualCostEntry=!!manualDraft;
  fundState=snapshot;scanCommit=commit;
  books=snapshot.accounts.filter(a=>!a.archived);
  scanEntries=snapshot.entries||[];
  mountScanAccounts(books);
- lock(false);list.replaceChildren();stage(false);prepare([]);$('scan-back').hidden=!!pendingOnly;dialog.showModal();
+ lock(false);list.replaceChildren();stage(false);prepare([]);$('scan-back').hidden=!!pendingOnly||manualCostEntry;$('scan-filters').hidden=manualCostEntry;$('scan-select-all').hidden=manualCostEntry;$('scan-manual').hidden=manualCostEntry;dialog.showModal();
  $('scan-save').onclick=async()=>{
   if(busy)return;
   let done=0,success=false;
@@ -940,7 +950,19 @@ export async function startScan(snapshot,commit,complete=()=>{},pendingOnly=fals
    if(success){dialog.close();complete(done);}
   }
  };
- if(pendingOnly){
+ if(manualDraft){
+  lock(true);status.textContent='매입처·지출 구분 불러오는 중…';
+  try{
+   const warning=await loadChoices();
+   if(!db)throw Error(warning||'매입·지출 자료를 불러오지 못했습니다.');
+   $('scan-account').value=String(manualDraft.accountId);
+   const account=books.find(a=>String(a.id)===String(manualDraft.accountId));
+   addRow({date:manualDraft.date,amount:manualDraft.amount,kind:'out',name:'',memo:String(manualDraft.memo||'').slice(0,300),manualCost:manualDraft.code});
+   $('scan-book').textContent=account.name;$('scan-card-info').hidden=true;
+   stage(true);status.textContent='거래처와 세부 구분을 확인해 저장하세요. 매입·지출과 자금 장부를 함께 반영합니다.';
+  }catch(error){dialog.close();throw error}
+  finally{lock(false);updateCount()}
+ }else if(pendingOnly){
   lock(true);status.textContent='저장된 미분류 카드 거래를 불러오는 중…';
   try{
    fundState=await loadFunds();commit(fundState);books=fundState.accounts.filter(a=>!a.archived);scanEntries=fundState.entries||[];
@@ -969,4 +991,4 @@ function canClose(){
 }
 dialog.addEventListener('cancel',e=>{if(!canClose())e.preventDefault()});
 $('scan-close').onclick=()=>{if(canClose())dialog.close()};
-dialog.onclose=()=>{list.replaceChildren();scanEntries=[];stage(false);prepare([]);$('scan-save').onclick=null};
+dialog.onclose=()=>{manualCostEntry=false;list.replaceChildren();scanEntries=[];stage(false);prepare([]);$('scan-save').onclick=null;$('scan-filters').hidden=false;$('scan-select-all').hidden=false;$('scan-manual').hidden=false};

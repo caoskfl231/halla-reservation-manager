@@ -522,7 +522,9 @@ for(const button of document.querySelectorAll('[data-close]')){
 }
 const modes={
  in:['입금 계좌·현금 또는 환불 카드','운영자금 입금','입금받은 통장이나 현금을 선택하세요. 카드 환불은 해당 카드를 선택하세요.'],
- out:['출금 통장·현금','운영자금 인출','지출내역에 이미 결제를 등록했다면 다시 출금하지 마세요.'],
+ out:['출금 통장·현금','운영자금 인출','일반 출금은 자금 장부에만 반영됩니다. 식당 비용은 매입·지출 등록을 선택하세요.'],
+ purchaseCost:['지급 장부','구입한 식자재 또는 업체','신규 매입과 지불을 함께 등록하거나 기존 미지급금을 지불합니다.'],
+ expenseCost:['결제 장부','택배비, 소모품, 인건비','신규 지출과 결제를 함께 등록하거나 기존 지출 결제와 연결합니다.'],
  contribution:['출금 통장·현금','노란우산 공제부금','식당 자금에서 납입한 경우에만 기록하세요. 통장 잔액만 차감하고 식당 영업 지출에는 반영하지 않습니다.'],
  card:['사용한 카드','비품 구입','지출내역에서 카드로 결제한 건은 다시 등록하지 마세요.'],
  transfer:['보내는 통장·현금','매장현금을 통장에 입금','식당 통장·현금 사이에서 옮긴 금액을 기록합니다.'],
@@ -558,15 +560,18 @@ function updateDestination(){
 }
 $('fund-source').onchange=updateDestination;
 $('fund-destination').onchange=showDebt;$('fund-date').oninput=$('fund-date').onchange=showDebt;
+const isManualCost=mode=>mode==='purchaseCost'||mode==='expenseCost';
 function updateKind(){
- const kind=$('fund-kind').value,move=kind==='transfer'||kind==='payment';
+ const kind=$('fund-kind').value,move=kind==='transfer'||kind==='payment',cost=isManualCost(kind);
  const [source,example,hint]=modes[kind];
  $('fund-error').textContent='';
  $('fund-source-label').textContent=source;
  $('fund-entry-hint').textContent=hint;
+ $('fund-entry-note').textContent=cost?'다음 화면에서 거래처·세부 구분을 확인한 후 저장하세요. 자금 장부와 매입·지출에 한 번만 반영합니다.':'저장하면 자금 장부에만 기록됩니다.';
+ $('fund-submit').textContent=cost?'다음 · 분류 확인':'저장';
  $('fund-memo').placeholder='예: '+example;
  $('fund-memo').required=kind==='contribution';
- $('fund-memo').maxLength=kind==='contribution'?990:1000;
+ $('fund-memo').maxLength=cost?300:kind==='contribution'?990:1000;
  $('payee-label').hidden=kind!=='out'&&kind!=='card';
  $('fund-payee').value='';
  $('fund-destination-label').hidden=!move;
@@ -574,8 +579,9 @@ function updateKind(){
  $('fund-destination').required=move;
  $('fund-destination').value='';
  const sources=state.accounts.filter(a=>kind==='in'||(kind==='card'?a.kind==='card':kind==='payment'?a.kind==='bank':a.kind!=='card'));
- const select=$('fund-source');
+ const select=$('fund-source'),previous=select.value;
  fillAccountSelect(select,sources);
+ if(previous&&sources.some(a=>a.id===previous&&!a.archived))select.value=previous;
  if(select.options.length===1)select.options[0].textContent=kind==='card'?'장부목록에서 카드를 등록하세요':'계좌를 먼저 등록하세요';
  updateDestination();
 }
@@ -588,6 +594,7 @@ function openEntry(e=null){
  $('fund-date').value=today();$('fund-date').max=today();
  $('fund-title').textContent=e?'입출금 수정':'입출금 등록';
  $('fund-kind').disabled=!!e?.depositPayment;
+ for(const option of $('fund-kind').options)if(isManualCost(option.value)){option.disabled=!!e;option.hidden=!!e;}
  if(e){
   const isCard=id=>state.accounts.some(a=>a.id===id&&a.kind==='card');
   $('fund-kind').value=e.kind==='transfer'&&isCard(e.to_account_id)?'payment':e.kind==='out'&&isCard(e.account_id)?'card':e.kind==='out'&&!e.depositPayment&&isContributionMemo(e.memo)?'contribution':e.kind;
@@ -630,7 +637,7 @@ async function cancelEntry(e){
 $('account-new').onclick=()=>openAccount();$('entry-new').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02-manual-cost-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 거래 저장 완료';$('scan-result').hidden=false;
@@ -763,7 +770,7 @@ $('card-cost-editor').addEventListener('cancel',event=>{if(busy)event.preventDef
 $('card-pending-open').onclick=async()=>{
  if(busy)return;
  try{
-  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02');
+  const {startScan}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02-manual-cost-01');
   $('scan-result').hidden=true;
   await startScan(state,next=>{state=next;draw()},count=>{
    $('scan-result').textContent=count+'건 비용 분류 완료 · 카드 잔액 중복 반영 없음';$('scan-result').hidden=false;
@@ -775,7 +782,23 @@ $('fund-kind').onchange=updateKind;
 $('account-close').onclick=()=>{if(!busy)$('account-editor').close()};$('fund-close').onclick=()=>{if(!busy)$('fund-editor').close()};
 for(const id of ['account-editor','fund-editor'])$(id).addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 $('account-form').onsubmit=e=>{e.preventDefault();if(!$('account-form').reportValidity())return;const personal=kindSelect.value==='personal';const name=baseKind()==='bank'?fundAccountName($('account-name').value,personal):$('account-name').value.trim();if(!name||name.length>100){$('account-error').textContent='장부명을 100자 이내로 입력해 주세요.';return}if(personal&&editing?.receipt_method){$('account-error').textContent='정육점 수금에 연결된 장부는 개인통장으로 변경할 수 없습니다.';return}save($('account-form'),'account-error','account',{id:accountId,version:editing?.version,name,kind:baseKind(),opening_date:$('account-date').value,opening_balance:Number($('account-opening').value),archived:$('account-active').value==='archived'},$('account-editor'))};
-$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const mode=$('fund-kind').value;const kind=manualFundKind(mode);if(kind==='transfer'){const move={kind,account_id:$('fund-source').value,to_account_id:$('fund-destination').value,date:$('fund-date').value,amount:Number($('fund-amount').value)};const sourceMatch=personalTransferCounterpart(state.entries,state.accounts,move,move.to_account_id,editingEntry?.id),destinationMatch=personalTransferCounterpart(state.entries,state.accounts,move,move.account_id,editingEntry?.id);if((sourceMatch.length||destinationMatch.length)&&!confirm('같은 날짜·금액이 다른 이체·입출금으로 이미 기록되어 있습니다. 동일 거래라면 중복 등록하지 마세요. 서로 다른 거래임을 확인하고 진행할까요?'))return;}save($('fund-form'),'fund-error',editingEntry?'edit_entry':'post',{id:entryId,...(editingEntry?{original:editingEntry.id}:{}),kind,...(kind==='out'&&mode!=='contribution'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:mode==='contribution'?contributionMemo($('fund-memo').value):$('fund-memo').value.trim()},$('fund-editor'))};
+async function openManualCostRegistration(mode){
+ if(busy||editingEntry||!isManualCost(mode))return;
+ const account=state.accounts.find(a=>a.id===$('fund-source').value&&!a.archived&&a.kind!=='card');
+ if(!account){$('fund-error').textContent='매입·지출을 지급할 통장 또는 현금 장부를 선택해 주세요.';return}
+ const draft={accountId:account.id,code:mode==='purchaseCost'?'purchase':'expense',date:$('fund-date').value,amount:Number($('fund-amount').value),memo:$('fund-memo').value.trim()};
+ if(!draft.date||draft.date>today()||!Number.isSafeInteger(draft.amount)||draft.amount<=0||draft.amount>999999999999){$('fund-error').textContent='날짜와 금액을 확인해 주세요.';return}
+ busy=true;$('fund-submit').disabled=true;const editor=$('fund-editor');
+ try{
+  const {startManualCostEntry}=await import('./bank-scan.js?v=bank-time-duplicate-01-contribution-01-personal-02-manual-cost-01');
+  editor.close();
+  await startManualCostEntry(state,next=>{state=next;draw()},count=>{
+   $('scan-result').textContent=count+'건 매입·지출과 지급 등록 완료';$('scan-result').hidden=false;
+  },draft);
+ }catch(error){if(!editor.open)editor.showModal();$('fund-error').textContent=error.message||'매입·지출 등록을 열 수 없습니다.'}
+ finally{busy=false;$('fund-submit').disabled=false}
+}
+$('fund-form').onsubmit=e=>{e.preventDefault();if(!$('fund-form').reportValidity())return;const mode=$('fund-kind').value;if(isManualCost(mode)){void openManualCostRegistration(mode);return}const kind=manualFundKind(mode);if(kind==='transfer'){const move={kind,account_id:$('fund-source').value,to_account_id:$('fund-destination').value,date:$('fund-date').value,amount:Number($('fund-amount').value)};const sourceMatch=personalTransferCounterpart(state.entries,state.accounts,move,move.to_account_id,editingEntry?.id),destinationMatch=personalTransferCounterpart(state.entries,state.accounts,move,move.account_id,editingEntry?.id);if((sourceMatch.length||destinationMatch.length)&&!confirm('같은 날짜·금액이 다른 이체·입출금으로 이미 기록되어 있습니다. 동일 거래라면 중복 등록하지 마세요. 서로 다른 거래임을 확인하고 진행할까요?'))return;}save($('fund-form'),'fund-error',editingEntry?'edit_entry':'post',{id:entryId,...(editingEntry?{original:editingEntry.id}:{}),kind,...(kind==='out'&&mode!=='contribution'?{restaurantPayee:$('fund-payee').value}:{}),date:$('fund-date').value,account_id:$('fund-source').value,to_account_id:kind==='transfer'?$('fund-destination').value:null,amount:Number($('fund-amount').value),memo:mode==='contribution'?contributionMemo($('fund-memo').value):$('fund-memo').value.trim()},$('fund-editor'))};
 $('fund-filter').onsubmit=e=>{
  e.preventDefault();
  const from=$('fund-from').value,to=$('fund-to').value;
