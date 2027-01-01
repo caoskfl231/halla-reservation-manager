@@ -57,3 +57,5 @@
 #home-capital-error{color:#ae3333}
 #home-capital-edit[hidden]{display:none}
 .home-cash-hero strong.negative{color:#ffd3d3!important}
+
+.home-compact .home-settlement-link{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:10px 0 2px;min-height:42px;font-weight:650;font-size:15px;color:var(--green);text-decoration:none}.home-settlement-link span{font-size:22px;line-height:1}
