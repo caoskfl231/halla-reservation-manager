@@ -1,5 +1,5 @@
 <!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>식당장부 홈</title><script type="importmap">{"imports":{"./js/cloud-session.js?v=app-20261018-working-mobile-02":"./js/cloud-session.js?v=business-01","./js/cloud-session.js":"./js/cloud-session.js?v=business-01","./js/ledger-read-cache.js?v=app-20261018-working-mobile-02":"./js/ledger-read-cache.js?v=business-01","./js/ledger-read-cache.js":"./js/ledger-read-cache.js?v=business-01","./js/db-cloud-cache.js?v=app-20261018-working-mobile-02":"./js/db-cloud-cache.js?v=evidence-supplier-01","./js/db-cloud-cache.js":"./js/db-cloud-cache.js?v=evidence-supplier-01","./js/common/app-events.js?v=app-20261018-working-mobile-02":"./js/common/app-events.js?v=business-01","./js/common/app-events.js":"./js/common/app-events.js?v=business-01","./js/db-cloud.js?v=app-20261018-working-mobile-02":"./js/db-cloud.js?v=evidence-supplier-01","./js/db-cloud.js":"./js/db-cloud.js?v=evidence-supplier-01","./js/indexeddb-adapter.js?v=app-20261018-working-mobile-02":"./js/indexeddb-adapter.js?v=evidence-supplier-01","./js/indexeddb-adapter.js":"./js/indexeddb-adapter.js?v=evidence-supplier-01","./js/business-context.js":"./js/business-context.js?v=layout-20261122-01"}}</script><script type="module">import {installBusinessSwitch} from './js/business-context.js';installBusinessSwitch();</script>
-<link rel="stylesheet" href="css/restaurant-shell.css?v=compact-header-01"><script type="module" src="js/restaurant-shell.js?v=period-icons-02"></script><link rel="stylesheet" href="css/restaurant-home-compact.css?v=home-clean-01"><link rel="stylesheet" href="css/restaurant-purchase-scan.css?v=2"><link rel="stylesheet" href="css/restaurant-evidence-scan.css?v=1"></head><body class="home-compact"><main class="home-main">
+<link rel="stylesheet" href="css/restaurant-shell.css?v=compact-header-01"><script type="module" src="js/restaurant-shell.js?v=settlement-01"></script><link rel="stylesheet" href="css/restaurant-home-compact.css?v=home-clean-01-settlement-01"><link rel="stylesheet" href="css/restaurant-purchase-scan.css?v=2"><link rel="stylesheet" href="css/restaurant-evidence-scan.css?v=1"></head><body class="home-compact"><main class="home-main">
 <section class="home-cash-section" aria-labelledby="cash-title">
  <a class="home-hero home-cash-hero" href="restaurant-funds.html?business=restaurant">
   <span id="cash-title">현재 보유자금</span><strong id="home-cash">—</strong>
@@ -30,6 +30,7 @@
   <a data-home-ledger="restaurant-purchases.html" href="restaurant-purchases.html?business=restaurant&amp;v=home-clean-01"><span>매입</span><strong id="home-purchase">—</strong></a>
   <a data-home-ledger="restaurant-expenses.html" href="restaurant-expenses.html?business=restaurant&amp;v=home-clean-01"><span>지출</span><strong id="home-expense">—</strong></a>
  </div>
+ <a id="home-settlement-link" class="home-settlement-link" href="restaurant-settlement.html?business=restaurant">월별·연도별 결산 <span aria-hidden="true">›</span></a>
  <p id="home-status" role="status">이번 달 자료를 불러오는 중입니다.</p>
 </section>
 <button id="evidence-scan-open" type="button" disabled>영수증·거래명세서 인식</button><p id="evidence-scan-result" role="status" hidden></p>
@@ -87,4 +88,4 @@
  <p id="home-capital-error" role="alert"></p>
  <div class="home-capital-actions"><button id="home-capital-cancel" type="button">취소</button><button id="home-capital-save" type="submit">저장</button></div>
  </form>
-</dialog><script type="module" src="js/restaurant-home.js?v=home-clean-01-personal-01"></script></body></html>
+</dialog><script type="module" src="js/restaurant-home.js?v=home-clean-01-personal-01-settlement-01"></script></body></html>

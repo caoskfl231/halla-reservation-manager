@@ -1,0 +1,79 @@
+/* Read-only annual/monthly close: amounts remain legible on a narrow phone. */
+.restaurant-app .settlement-main{max-width:940px;padding:18px}
+.settlement-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.restaurant-app .settlement-head h1{margin:0;font-size:23px}
+.settlement-year-select{display:flex;align-items:center;gap:7px;font-weight:650;white-space:nowrap}
+.restaurant-app #settlement-year{border:1px solid #bed0c4;padding:6px 30px 6px 12px;background:white;color:var(--ink);font-weight:650;min-width:116px;min-height:40px}
+.settlement-range{font-size:13px;color:#537061;margin:8px 0 12px}
+.settlement-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.settlement-stat{display:grid;align-content:start;gap:3px;min-width:0;min-height:68px;border:1px solid #dbe7df;background:#f5f9f6;border-radius:10px;padding:11px 12px;text-decoration:none;color:var(--ink)}
+.settlement-stat span{font-size:13px;color:#537061}
+.settlement-stat strong{font-size:clamp(17px,3.7vw,24px);overflow-wrap:anywhere;line-height:1.3}
+.settlement-stat.gross{grid-column:1/-1;background:#14593e;color:#fff;border:0;padding:14px}
+.settlement-stat.gross span{color:#e5f3eb}.settlement-stat.gross strong{font-size:clamp(25px,5vw,33px)}
+.settlement-stat .profit,.settlement-number.profit{color:#176344}
+.settlement-stat .loss,.settlement-number.loss{color:#ac383b}
+.settlement-adjustment{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin:0 0 12px;display:grid;gap:6px;background:#fff;font-size:13px;color:#51675a}
+.settlement-adjustment div{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.settlement-adjustment strong{text-align:right;color:var(--ink);overflow-wrap:anywhere}
+.settlement-note{font-size:12px;color:#5e7164;line-height:1.55;margin:8px 0 16px}
+.settlement-section{margin:18px 0 0}
+.restaurant-app .settlement-section h2{margin:0 0 9px;font-size:18px}
+.settlement-table-head,.settlement-row{display:grid;grid-template-columns:minmax(72px,.8fr) repeat(4,minmax(0,1fr)) 12px;gap:10px;align-items:center}
+.settlement-table-head{padding:5px 10px 8px;color:#597164;font-size:12px;text-align:right}
+.settlement-table-head span:first-child{text-align:left}
+.restaurant-app .settlement-row{width:100%;height:auto;min-height:52px;text-align:left;border:1px solid #dce5df;border-radius:9px;background:#fff;color:var(--ink);padding:10px;margin:0;cursor:pointer;font:inherit}
+.settlement-row:hover{background:#f0f7f2}
+.settlement-row:focus-visible,.settlement-stat:focus-visible{outline:2px solid #156143;outline-offset:2px}
+.settlement-row-label{font-weight:700;min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.3}
+.settlement-row-label small{display:block;font-size:11px;font-weight:400;color:#687b70;margin-top:3px}
+.settlement-metric{display:grid;min-width:0;text-align:right}
+.settlement-metric>small{display:none}
+.settlement-number{font-size:14px;font-weight:650;overflow-wrap:anywhere;line-height:1.35}
+.settlement-arrow{width:7px;height:7px;border:solid #52715f;border-width:0 2px 2px 0;transform:rotate(-45deg);justify-self:center}
+.settlement-list{display:grid;gap:6px}
+.settlement-fold{border:1px solid var(--line);border-radius:10px;margin-top:12px;padding:10px 12px}
+.settlement-fold>summary{font-weight:650;cursor:pointer;min-height:34px;padding:4px 0}
+.settlement-fold[open]>summary{margin-bottom:6px}
+.settlement-breakdown{display:grid;gap:0}
+.settlement-breakdown h3{font-size:14px;margin:12px 0 4px}
+.settlement-breakdown-row{display:flex;justify-content:space-between;gap:8px;align-items:baseline;border-bottom:1px solid #e3eae5;padding:8px 0;font-size:14px}
+.settlement-breakdown-row:last-child{border-bottom:0}
+.settlement-breakdown-row span{overflow-wrap:anywhere;min-width:0}.settlement-breakdown-row strong{text-align:right;overflow-wrap:anywhere}
+.settlement-empty{color:#687b70;font-size:13px;margin:8px 0}
+.settlement-month-nav{display:flex;align-items:center;gap:6px;justify-content:space-between;margin:0 0 10px}
+.restaurant-app .settlement-month-nav button,.restaurant-app .settlement-back{background:#eef5f0;color:#15593e;border:1px solid #dce7df;min-height:40px;padding:6px 12px;font:inherit;font-size:14px;height:auto}
+.settlement-month-nav button:disabled{opacity:.45}
+.settlement-month-nav strong{font-size:17px}.settlement-back{margin:4px 0 8px}
+.settlement-day{border:0;margin:0}
+.settlement-day summary{list-style:none;cursor:pointer}
+.settlement-day summary::-webkit-details-marker{display:none}
+.settlement-day[open]>.settlement-row{background:#eff7f1}
+.settlement-day[open]>.settlement-row .settlement-arrow{transform:rotate(45deg)}
+.settlement-day-items{padding:4px 10px 12px;border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px}
+.settlement-day-items h3{font-size:14px;margin:10px 0 2px}
+.settlement-record{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #e4ebe5;font-size:14px}
+.settlement-record span{min-width:0;overflow-wrap:anywhere}.settlement-record span small{display:block;color:#5d7164;font-size:12px;margin-top:2px}
+.settlement-record strong{text-align:right;overflow-wrap:anywhere;color:var(--ink)}
+.settlement-ledger-link{display:block;text-align:right;font-size:13px;font-weight:650;color:#156143!important;text-decoration:none;padding:8px 0 4px}
+.settlement-status{color:#52695a;font-size:14px;line-height:1.55;min-height:20px}
+.settlement-status[role=alert]{color:#ac383b}
+@media(max-width:650px){
+ .restaurant-app .settlement-main{width:calc(100% - 16px);margin:8px auto;padding:12px}
+ .settlement-table-head{display:none}
+ .restaurant-app .settlement-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 12px;padding:9px 11px;gap:5px 10px;min-height:0}
+ .settlement-row-label{grid-column:1/3;grid-row:1;display:flex;align-items:baseline;gap:6px}
+ .settlement-row-label small{display:inline;margin:0}
+ .settlement-arrow{grid-column:3;grid-row:1}
+ .settlement-metric{grid-column:auto!important;display:flex;gap:4px;justify-content:space-between;align-items:baseline;text-align:right}
+ .settlement-metric:nth-child(2),.settlement-metric:nth-child(4){grid-column:1!important}
+ .settlement-metric:nth-child(3),.settlement-metric:nth-child(5){grid-column:2!important}
+ .settlement-metric>small{display:block;font-size:11px;flex:none;color:#617568}
+ .settlement-number{font-size:13px}
+ .settlement-stat{padding:10px}
+}
+@media(max-width:370px){
+ .settlement-metric{display:grid;gap:1px;text-align:left}
+ .settlement-metric>small{font-size:10px}
+ .settlement-number{text-align:right}
+}

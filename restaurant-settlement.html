@@ -1,0 +1,27 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>월별·연도별 결산</title><script type="importmap">{"imports":{"./js/cloud-session.js?v=app-20261018-working-mobile-02":"./js/cloud-session.js?v=business-01","./js/cloud-session.js":"./js/cloud-session.js?v=business-01","./js/ledger-read-cache.js?v=app-20261018-working-mobile-02":"./js/ledger-read-cache.js?v=business-01","./js/ledger-read-cache.js":"./js/ledger-read-cache.js?v=business-01","./js/db-cloud-cache.js?v=app-20261018-working-mobile-02":"./js/db-cloud-cache.js?v=business-01","./js/db-cloud-cache.js":"./js/db-cloud-cache.js?v=business-01","./js/common/app-events.js?v=app-20261018-working-mobile-02":"./js/common/app-events.js?v=business-01","./js/common/app-events.js":"./js/common/app-events.js?v=business-01","./js/db-cloud.js?v=app-20261018-working-mobile-02":"./js/db-cloud.js?v=business-01","./js/db-cloud.js":"./js/db-cloud.js?v=business-01","./js/indexeddb-adapter.js?v=app-20261018-working-mobile-02":"./js/indexeddb-adapter.js?v=business-01","./js/indexeddb-adapter.js":"./js/indexeddb-adapter.js?v=business-01","./js/business-context.js":"./js/business-context.js?v=layout-20261122-01-settlement-01"}}</script><script type="module">import {installBusinessSwitch} from './js/business-context.js';installBusinessSwitch();</script>
+<link rel="stylesheet" href="css/restaurant-shell.css?v=compact-header-01">
+<link rel="stylesheet" href="css/restaurant-settlement.css?v=settlement-01">
+<script type="module" src="js/restaurant-shell.js?v=settlement-01"></script></head>
+<body class="settlement-page"><main class="settlement-main">
+ <div class="settlement-head"><h1>영업 결산</h1><label class="settlement-year-select">연도 <select id="settlement-year" disabled aria-label="결산 연도"></select></label></div>
+ <p class="settlement-status" id="settlement-status" role="status">장부를 불러오는 중입니다.</p>
+ <section id="settlement-year-view" hidden aria-label="연간 결산">
+  <p id="settlement-year-range" class="settlement-range"></p>
+  <div id="settlement-year-summary" class="settlement-summary"></div>
+  <div id="settlement-year-adjustment" class="settlement-adjustment"></div>
+  <p class="settlement-note">영업손익은 장부상 추정치입니다. 가게투자비·시설인수비를 제외한 운영 기준이며, 재고 변동과 별도 세금·카드수수료 차감은 반영하지 않습니다. 투자금·임대보증금·계좌이체는 영업손익에 포함하지 않습니다.</p>
+  <section class="settlement-section"><h2>월별 상세 내역</h2><div class="settlement-table-head" aria-hidden="true"><span>월</span><span>매출</span><span>매입</span><span>지출</span><span>영업손익</span><span></span></div><div id="settlement-months" class="settlement-list"></div></section>
+  <details class="settlement-fold"><summary>연도별 합계 비교</summary><div id="settlement-years" class="settlement-list"></div></details>
+  <details class="settlement-fold"><summary>연간 매입처·지출구분 상세</summary><div id="settlement-year-breakdown" class="settlement-breakdown"></div></details>
+ </section>
+ <section id="settlement-month-view" hidden aria-label="월별 결산">
+  <button id="settlement-back" class="settlement-back" type="button">‹ 연간 결산</button>
+  <div class="settlement-month-nav"><button id="settlement-month-prev" type="button" aria-label="이전 달">‹</button><strong id="settlement-month-title"></strong><button id="settlement-month-next" type="button" aria-label="다음 달">›</button></div>
+  <p id="settlement-month-range" class="settlement-range"></p>
+  <div id="settlement-month-summary" class="settlement-summary"></div>
+  <div id="settlement-month-adjustment" class="settlement-adjustment"></div>
+  <p class="settlement-note">영업손익은 초기 시설비가 제외된 장부상 추정 금액입니다. 위 매출·매입·지출을 누르면 선택 월 장부를 조회합니다.</p>
+  <details class="settlement-fold"><summary>월간 매입처·지출구분 상세</summary><div id="settlement-month-breakdown" class="settlement-breakdown"></div></details>
+  <section class="settlement-section"><h2>일별 상세 내역</h2><div class="settlement-table-head" aria-hidden="true"><span>일자</span><span>매출</span><span>매입</span><span>지출</span><span>영업손익</span><span></span></div><div id="settlement-days" class="settlement-list"></div></section>
+ </section>
+</main><script type="module" src="js/restaurant-settlement.js?v=settlement-01"></script></body></html>
