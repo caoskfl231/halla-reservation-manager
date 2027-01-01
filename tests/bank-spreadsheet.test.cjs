@@ -89,7 +89,7 @@ test('limits and integration keep photo OCR and confirmation/duplicate checks in
  assert.throws(()=>readBankSpreadsheet(XLSX,workbook([['거래일','입금','출금','내용'],...huge]),'bank.xlsx'),/최대 1000건/);
  const html=fs.readFileSync('restaurant-funds.html','utf8');
  const scan=fs.readFileSync('js/bank-scan.js','utf8');
- assert.match(html,/accept="image\/\*,\.xlsx,\.xls,\.csv/);
+ assert.match(html,/accept="\.xlsx,\.xls,\.csv/);assert.match(scan,/photo:\{[^}]*accept:\x27image\/\*/);
  assert.match(scan,/await readSpreadsheet\(files\[0\]\)/);
  assert.match(scan,/runOCR\(prepared\)/);
  assert.match(scan,/rows\.forEach\(addRow\)/);
@@ -152,4 +152,34 @@ test('equal-value incoming transfers retain distinct source seconds and minute-o
  const {rows}=readBankSpreadsheet(XLSX,workbook(table,'xls'),'bank.xls');
  assert.deepEqual(rows.map(r=>[r.time,r.timePrecision,r.kind,r.amount]),[
  ['15:44:02',undefined,'in',10000000],['15:43:35',undefined,'in',10000000],['15:43:00','minute','in',10000000],['15:43:00',undefined,'in',10000000]]);
+});
+
+test('copied bank table reads the actual deposit and withdrawal columns, never the balance',()=>{
+ const {readPastedBankTable}=require('../js/bank-spreadsheet-parser.js');
+ const result=readPastedBankTable(XLSX,rows.map(r=>r.join('\t')).join('\r\n'));
+ assert.deepEqual(result.rows,[
+  {date:'2026-12-20',time:'13:02:03',name:'할라축산',kind:'out',amount:100000,memo:'인터넷뱅킹'},
+  {date:'2026-12-21',time:'09:06:00',timePrecision:'minute',name:'코페이',kind:'in',amount:41200,memo:'카드대금'}
+ ]);
+ assert.equal(result.skipped,0);
+});
+
+test('copied table respects reversed column order, separate time, and ambiguous rows',()=>{
+ const {readPastedBankTable}=require('../js/bank-spreadsheet-parser.js');
+ const text=[
+  ['거래일자','거래시간','입금금액','출금금액','상대방','잔액'],
+  ['2026.12.30','12:34:56','0','299,200','대영주류','300,000'],
+  ['2026.12.30','12:35:56','10,000','0','거래처','310,000'],
+  ['2026.12.30','12:37:56','200','500','확인필요','309,500']
+ ].map(r=>r.join('\t')).join('\n');
+ const result=readPastedBankTable(XLSX,text);
+ assert.deepEqual(result.rows.map(r=>[r.time,r.kind,r.amount]),[['12:34:56','out',299200],['12:35:56','in',10000],['12:37:56','','']]);
+ assert.match(result.rows[2].memo,/확인 필요/);
+});
+
+test('copied table without the headings or containing only balance is rejected',()=>{
+ const {readPastedBankTable}=require('../js/bank-spreadsheet-parser.js');
+ assert.throws(()=>readPastedBankTable(XLSX,'2026.12.30\t대영주류\t299,200\t300,000'),/제목 행/);
+ assert.throws(()=>readPastedBankTable(XLSX,'거래일자\t거래처명\t잔액\n2026.12.30\t대영주류\t300,000'),/제목 행/);
+ assert.throws(()=>readPastedBankTable(XLSX,'승인일\t가맹점명\t승인금액\t카드번호\t승인번호\t상태\n2026-12-30\t테스트\t50000\t****1234\t12345678\t정상'),/원본 엑셀/);
 });

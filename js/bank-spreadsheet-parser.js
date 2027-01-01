@@ -198,7 +198,21 @@
   if(!result.rows.length)throw Error('엑셀에서 거래내역을 찾지 못했습니다. 거래일자와 입금액·출금액(또는 거래금액·구분)이 있는 표를 선택해 주세요.');
   return result;
  }
- const api={readBankSpreadsheet,MAX_ROWS,MAX_FILE_BYTES};
+ // Bank web tables are normally copied as tab-separated text. Read headers
+ // exactly as for a spreadsheet; never guess a transaction from the balance.
+ function readPastedBankTable(XLSX,text){
+  if(typeof text!=='string'||!text.includes('\t')||text.length>1000000)throw Error('표의 제목을 포함한 거래내역을 복사해 주세요. 한 번에 최대 100만 글자를 붙여넣을 수 있습니다.');
+  const table=XLSX.read(text,{type:'string',raw:true,FS:'\t',cellHTML:false,cellFormula:false,cellStyles:false,sheetRows:SHEET_ROWS});
+  const result={rows:[],skipped:0,unrecognizedSheets:0};
+  for(const name of table.SheetNames){
+   const sheet=table.Sheets[name];
+   if(sheet&&!parseSheet(XLSX,sheet,false,result)&&sheet['!ref'])result.unrecognizedSheets++;
+  }
+  if(result.rows.some(r=>r.source==='cardApproval'))throw Error('카드 승인내역은 파일 선택에서 원본 엑셀을 사용해 주세요.');
+  if(!result.rows.length)throw Error('붙여넣은 표에서 거래내역을 찾지 못했습니다. 거래일자와 입금액·출금액(또는 거래금액·구분)이 있는 제목 행까지 복사해 주세요.');
+  return result;
+ }
+ const api={readBankSpreadsheet,readPastedBankTable,MAX_ROWS,MAX_FILE_BYTES};
  if(typeof module==='object'&&module.exports)module.exports=api;
  else globalThis.HallaBankSpreadsheet=api;
 })();

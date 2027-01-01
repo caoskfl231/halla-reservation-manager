@@ -221,7 +221,7 @@ test('bank selection buttons work without a native select popup; card account av
  assert.equal(status.textContent,'');
  choices.children[4].onclick();assert.equal(selected.value,'personal1');assert.match(status.textContent,/식당 보유자금 제외/);
  await document.getElementById('scan-run').onclick();
- assert.match(status.textContent,/파일을 선택하거나/);
+ assert.match(status.textContent,/엑셀 또는 CSV 파일을 선택해 주세요/);
  choices.children[0].onclick();
  assert.equal(selected.value,'bank1');
  assert.equal(choices.children[1].attrs['aria-pressed'],'false');
@@ -525,4 +525,46 @@ test('manual cost registration is available in new entry, not on editing existin
  assert.match(html,/<option value="expenseCost">지출·결제 등록<\/option>/);
  assert.match(src,/if\(isManualCost\(option.value\)\)\{option.disabled=!!e;option.hidden=!!e;/);
  assert.match(src,/if\(isManualCost\(mode\)\)\{void openManualCostRegistration\(mode\);return\}/);
+});
+
+test('one compact recognition selector shows only the selected input and clears input on changing methods',async()=>{
+ const h=scanTestHarness();await h.start();
+ const method=h.$('scan-method'),paste=h.$('scan-paste-text');
+ assert.equal(method.value,'file');
+ assert.equal(h.$('scan-upload').hidden,false);
+ assert.equal(h.$('scan-paste-panel').hidden,true);
+ method.value='photo';method.onchange({target:method});
+ assert.equal(h.$('scan-files').multiple,true);
+ assert.match(h.$('scan-files').accept,/image\/\*/);
+ method.value='paste';method.onchange({target:method});
+ assert.equal(h.$('scan-upload').hidden,true);
+ assert.equal(h.$('scan-paste-panel').hidden,false);
+ paste.value='2026-12-30 대영주류 출금 299,200원';paste.oninput({target:paste});
+ assert.equal(vm.runInContext('pasted',h.c),paste.value);
+ method.value='file';method.onchange({target:method});
+ assert.match(h.confirmations.at(-1),/현재 입력한 자료를 지웁니다/);
+ assert.equal(paste.value,'');assert.equal(vm.runInContext('pasted',h.c),'');
+ assert.equal(h.$('scan-files').multiple,false);assert.equal(h.$('scan-paste-panel').hidden,true);
+ assert.equal(h.writes.length,0);
+});
+
+test('unstructured pasted lines auto-classify only labelled amounts, not trailing balances',()=>{
+ const h=scanTestHarness();
+ const parse=vm.runInContext('parsePastedLines',h.c);
+ const rows=parse('2026-12-30 11:11:11 대영주류 출금 299,200원\n2026-12-31 12:00:00 테스트 거래 0 1,000,000');
+ assert.equal(rows[0].kind,'out');assert.equal(rows[0].amount,299200);
+ assert.equal(rows[1].kind,'');assert.equal(rows[1].amount,'');
+ assert.match(rows[1].memo,/원본 확인 필요/);
+});
+
+test('pasted data is sent to the local sheet parser and not image OCR',async()=>{
+ const h=scanTestHarness();await h.start();
+ h.c.today=()=>'2027-01-01';h.c.pasteReads=[];h.c.seed=[];
+ vm.runInContext('readSpreadsheet=async input=>{pasteReads.push(input);return {rows:[{date:"2026-12-30",name:"대영주류",kind:"out",amount:299200}],skipped:0}};loadChoices=async()=>"";addRow=r=>seed.push(r)',h.c);
+ const method=h.$('scan-method');method.value='paste';method.onchange({target:method});
+ const ta=h.$('scan-paste-text');ta.value='거래일자\t출금액\t입금액\t거래처명\n2026-12-30\t299,200\t0\t대영주류';ta.oninput({target:ta});
+ await h.$('scan-run').onclick();
+ assert.equal(h.c.pasteReads.length,1);assert.equal(h.c.pasteReads[0].pastedText,ta.value);
+ assert.equal(h.c.seed.length,1);assert.equal(h.$('scan-review').hidden,false);
+ assert.equal(h.writes.length,0);
 });

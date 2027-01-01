@@ -21,13 +21,18 @@
 #bank-scan footer{border-top:1px solid #dde6df;padding-bottom:max(12px,env(safe-area-inset-bottom))}
 #scan-status:not(:empty){font-size:14px;padding-bottom:8px;max-height:16dvh;overflow:auto;overflow-wrap:anywhere}
 #bank-scan :is(#scan-save,#scan-run){background:#10613d;color:white;height:46px}
-#scan-first{display:grid;gap:16px}
+#scan-first{display:grid;gap:12px}
+#bank-scan .scan-method-row{display:flex;align-items:center;gap:12px;font-weight:650}
+#bank-scan .scan-method-row>span{flex:none}
+#bank-scan #scan-method{flex:1;min-width:0;padding:7px 10px;background:#fff;color:#183d2c;border:1px solid #c0d4c9}
+#bank-scan #scan-paste-text{min-height:120px;max-height:45dvh;resize:vertical;padding:10px;border:1px solid #c0d4c9;font-family:inherit;line-height:1.5;box-sizing:border-box}
+#bank-scan #scan-paste-panel[hidden],#bank-scan #scan-upload[hidden]{display:none!important}
 .scan-account-label{font-size:14px;font-weight:650;margin:0 0 7px}
 #scan-account-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px}
 #bank-scan #scan-account-choices button{background:#fff;color:#234c38;border:1px solid #bfcfc5;padding:10px 8px;min-height:46px;line-height:1.35;overflow-wrap:anywhere;touch-action:manipulation}
 #bank-scan #scan-account-choices button[aria-pressed=true]{background:#10613d;color:#fff;border-color:#10613d}
 #scan-account-choices p{grid-column:1/-1;margin:0;color:#a42f2f;font-size:14px}
-#bank-scan .scan-upload{position:relative;isolation:isolate;overflow:hidden;place-items:center;border:1.5px dashed #8baea0;border-radius:14px;background:#f2f8f5;color:#145939;padding:24px 4px;font-size:17px}
+#bank-scan .scan-upload{position:relative;isolation:isolate;overflow:hidden;place-items:center;border:1.5px dashed #8baea0;border-radius:14px;background:#f2f8f5;color:#145939;padding:12px 6px;font-size:16px}
 #bank-scan .scan-upload:focus-within{outline:2px solid #136444}
 #bank-scan input[type=file]{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
 #scan-preview:empty,.scan-row small:empty{display:none}

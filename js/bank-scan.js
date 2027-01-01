@@ -74,12 +74,12 @@ async function enlarge(file){
   return await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('사진을 줄여 주세요.'))));
  }finally{URL.revokeObjectURL(url)}
 }
-let files=[],pasted='',urls=[],cardSheet=null,cardMapControls=[],cardSkipped=new Set(),cardReview=false,reviewNotice='';
+let files=[],pasted='',urls=[],cardSheet=null,cardMapControls=[],cardSkipped=new Set(),cardReview=false,reviewNotice='',scanMethod='file';
 const isSpreadsheet=file=>/\.(xlsx|xls|csv)$/i.test(file.name||'');
 const isPicture=file=>file.type.startsWith('image/')||/\.(png|jpe?g|webp|bmp|gif|heic|heif|tiff?)$/i.test(file.name||'');
 function readSpreadsheet(file){
  return new Promise((resolve,reject)=>{
-  const worker=new Worker(new URL('./bank-spreadsheet-worker.js?v=bank-time-duplicate-01',import.meta.url));
+  const worker=new Worker(new URL('./bank-spreadsheet-worker.js?v=bank-time-duplicate-01-paste-01',import.meta.url));
   const timer=setTimeout(()=>finish(null,'엑셀 인식 시간이 초과되었습니다. 파일을 나누어 다시 시도해 주세요.'),45000);
   function finish(result,error){
    clearTimeout(timer);worker.terminate();
@@ -104,13 +104,40 @@ function stage(review){
  flowFilter='all';updateCount();
  status.textContent='';
 }
+const scanMethods={
+ file:{label:'＋ 파일 선택',hint:'통장·카드 엑셀 또는 CSV 파일 1개',accept:'.xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv'},
+ photo:{label:'＋ 사진 선택',hint:'통장 거래내역 사진 최대 5장',accept:'image/*,.jpg,.jpeg,.png,.webp,.heic,.heif,.bmp,.gif,.tiff'},
+ paste:{label:'',hint:'',accept:''}
+};
+function setScanMethod(method){
+ if(!Object.hasOwn(scanMethods,method))return;
+ scanMethod=method;$('scan-method').value=method;
+ $('scan-upload').hidden=method==='paste';$('scan-paste-panel').hidden=method!=='paste';
+ const input=$('scan-files');input.accept=scanMethods[method].accept;input.multiple=method==='photo';
+ $('scan-file-label').textContent=scanMethods[method].label;$('scan-file-hint').textContent=scanMethods[method].hint;
+}
+// Without headers, only explicitly labelled amounts can be auto-classified.
+function parsePastedLines(text){
+ const rows=[];
+ for(const line of text.split(/\r?\n/)){
+  const [r]=parseBank(line);
+  if(!r)continue;
+  if(!/\s(?:입금|출금)\s+[\d,]+\s*(?:원)?\s*$/.test(line)){
+   r.kind='';r.amount='';r.memo='원본 확인 필요: '+line.trim().slice(0,250);
+  }
+  rows.push(r);
+  if(rows.length>1000)throw Error('한 번에 최대 1,000건을 인식할 수 있습니다. 거래내역을 나누어 붙여넣으세요.');
+ }
+ return rows;
+}
 function prepare(selected,text=''){
  if(busy||$('scan-first').hidden)return;
  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
  const preview=$('scan-preview');preview.replaceChildren();
  files=[];pasted='';cardSheet=null;cardMapControls=[];cardSkipped=new Set();cardReview=false;reviewNotice='';$('scan-card-mappings').hidden=true;$('scan-card-mappings').replaceChildren();$('scan-run').textContent='인식하기';status.textContent='';
- $('scan-file-label').textContent='＋ 파일 선택';
+ $('scan-paste-text').value=text;
  const sheets=selected.filter(isSpreadsheet);
+ if(text)setScanMethod('paste');else if(selected.length)setScanMethod(sheets.length?'file':'photo');else setScanMethod(scanMethod);
  if(sheets.length&&(selected.length!==1)){status.textContent='엑셀은 한 번에 파일 1개만 선택하고 사진과 따로 인식해 주세요.';return}
  if(sheets.length&&sheets[0].size>15*1024*1024){status.textContent='엑셀 파일은 최대 15MB까지 선택할 수 있습니다.';return}
  if(!sheets.length&&selected.some(file=>!isPicture(file))){status.textContent='엑셀(.xlsx, .xls, .csv) 또는 사진 파일을 선택해 주세요.';return}
@@ -126,8 +153,7 @@ function prepare(selected,text=''){
    img.src=URL.createObjectURL(file);urls.push(img.src);preview.append(img);
   }
  }
- if(text)preview.append(el('pre',text));
- if(files.length||text)$('scan-file-label').textContent=sheets.length?'엑셀 1개 · 다시 선택':files.length?'사진 '+files.length+'장 · 다시 선택':'표 붙여넣기 완료 · 다시 선택';
+ if(files.length)$('scan-file-label').textContent=sheets.length?'파일 1개 · 다시 선택':'사진 '+files.length+'장 · 다시 선택';
 }
 // Explicit first-time mapping; the database persists it for every device.
 function showCardMappings(rows){
@@ -183,7 +209,8 @@ let scanCommit=()=>{};
 $('scan-run').onclick=async()=>{
  if(busy)return;
  const account=books.find(a=>a.id===$('scan-account').value);
- if(!files.length&&!pasted){status.textContent=account?'파일을 선택하거나 거래내역을 붙여넣으세요.':'통장 거래는 장부를 선택하세요. 카드 승인내역은 파일을 먼저 선택하세요.';return}
+ if(!files.length&&!pasted.trim()){status.textContent=!account?'통장·현금 거래는 장부를 선택하세요. 카드 승인내역은 파일을 선택하세요.':scanMethod==='paste'?'복사한 거래내역을 입력창에 붙여넣으세요.':scanMethod==='photo'?'사진을 선택해 주세요.':'엑셀 또는 CSV 파일을 선택해 주세요.';return}
+ if(pasted.length>1000000){status.textContent='한 번에 최대 100만 글자를 붙여넣을 수 있습니다. 거래내역을 나누어 복사해 주세요.';return}
  lock(true);status.textContent='거래내역을 인식하고 있습니다…';
  try{
   let rows,sheetInfo;
@@ -210,9 +237,14 @@ $('scan-run').onclick=async()=>{
   }else{
    if(!account)throw Error('거래를 가져올 장부를 선택하세요.');
    if(account.kind==='card')throw Error('신용카드 장부는 카드 승인내역 엑셀 파일을 선택해 주세요.');
-   const prepared=[];
-   for(const file of files)prepared.push(await enlarge(file));
-   rows=parseBank(pasted||await runOCR(prepared));
+   if(pasted){
+    if(pasted.includes('\t')){sheetInfo=await readSpreadsheet({pastedText:pasted});rows=sheetInfo.rows;}
+    else rows=parsePastedLines(pasted);
+   }else{
+    const prepared=[];
+    for(const file of files)prepared.push(await enlarge(file));
+    rows=parseBank(await runOCR(prepared));
+   }
   }
   if(!rows.length)throw Error('거래를 찾지 못했습니다. 날짜와 입출금액이 보이는 사진이나 엑셀 파일을 선택하거나 표를 붙여넣으세요.');
   list.replaceChildren();
@@ -225,11 +257,11 @@ $('scan-run').onclick=async()=>{
   const notices=[rows.length+'건 인식 · 저장할 거래를 선택해 주세요.'];
   if(!cardReview&&isPersonalFundAccount(account))notices.push('개인 장부 · 식당 보유자금 제외 · 개인 거래는 선택하지 마세요.');
   if(cardReview){notices.push(new Set(rows.map(r=>r.cardLast4)).size+'개 카드 · 기존 증빙과 대조 후 선택 · 불명확한 거래는 미분류로 저장 가능');if(reviewNotice)notices.push(reviewNotice);}
-  if(sheetInfo){
+  if(sheetInfo||pasted){
    const review=rows.filter(r=>!r.name||!r.kind||!r.amount||r.date>today()).length;
    if(review)notices.push(review+'건 정보 확인 필요');
-   if(sheetInfo.skipped)notices.push('날짜를 읽지 못한 '+sheetInfo.skipped+'행 제외');
-   if(sheetInfo.unrecognizedSheets)notices.push('거래 표로 인식하지 못한 시트 '+sheetInfo.unrecognizedSheets+'개 제외');
+   if(sheetInfo?.skipped)notices.push('날짜를 읽지 못한 '+sheetInfo.skipped+'행 제외');
+   if(sheetInfo?.unrecognizedSheets)notices.push('거래 표로 인식하지 못한 시트 '+sheetInfo.unrecognizedSheets+'개 제외');
   }
   const initial=reviewRows();
   const duplicateCount=initial.filter(r=>r.duplicate).length;
@@ -875,7 +907,7 @@ export async function startScan(snapshot,commit,complete=()=>{},pendingOnly=fals
  books=snapshot.accounts.filter(a=>!a.archived);
  scanEntries=snapshot.entries||[];
  mountScanAccounts(books);
- lock(false);list.replaceChildren();stage(false);prepare([]);$('scan-back').hidden=!!pendingOnly||manualCostEntry;$('scan-filters').hidden=manualCostEntry;$('scan-select-all').hidden=manualCostEntry;$('scan-manual').hidden=manualCostEntry;dialog.showModal();
+ lock(false);list.replaceChildren();stage(false);setScanMethod('file');prepare([]);$('scan-back').hidden=!!pendingOnly||manualCostEntry;$('scan-filters').hidden=manualCostEntry;$('scan-select-all').hidden=manualCostEntry;$('scan-manual').hidden=manualCostEntry;dialog.showModal();
  $('scan-save').onclick=async()=>{
   if(busy)return;
   let done=0,success=false;
@@ -974,12 +1006,20 @@ export async function startScan(snapshot,commit,complete=()=>{},pendingOnly=fals
   }catch(e){status.textContent=e.message}finally{lock(false);updateCount()}
  }
 }
-$('scan-files').onchange=e=>{prepare([...e.target.files]);e.target.value=''};
+$('scan-method').onchange=e=>{
+ const mode=e.target.value;
+ if(busy||mode===scanMethod){e.target.value=scanMethod;return}
+ if((files.length||pasted.trim())&&!confirm('인식 방식을 바꾸면 현재 입력한 자료를 지웁니다. 변경할까요?')){e.target.value=scanMethod;return}
+ setScanMethod(mode);prepare([]);
+ if(mode==='paste')$('scan-paste-text').focus();
+};
+$('scan-paste-text').oninput=e=>{if(!busy&&scanMethod==='paste'){pasted=e.target.value;status.textContent=''}};
+$('scan-files').onchange=e=>{if(e.target.files.length)prepare([...e.target.files]);e.target.value=''};
 dialog.addEventListener('paste',e=>{
- if(busy||$('scan-first').hidden)return;
+ if(busy||$('scan-first').hidden||e.target===$('scan-paste-text'))return;
  const pictures=[...e.clipboardData.files].filter(f=>f.type.startsWith('image/'));
  const text=e.clipboardData.getData('text/plain');
- if(pictures.length||text){e.preventDefault();prepare(pictures,pictures.length?'':text)}
+ if(pictures.length||text){e.preventDefault();prepare(pictures,pictures.length?'':text);if(text&&!pictures.length)$('scan-paste-text').focus()}
 });
 $('scan-manual').onclick=()=>{
  if(books.find(a=>a.id===$('scan-account').value)?.kind==='card'){status.textContent='카드 승인내역은 원본 엑셀의 승인번호 기준으로 등록합니다.';return}
@@ -991,4 +1031,4 @@ function canClose(){
 }
 dialog.addEventListener('cancel',e=>{if(!canClose())e.preventDefault()});
 $('scan-close').onclick=()=>{if(canClose())dialog.close()};
-dialog.onclose=()=>{manualCostEntry=false;list.replaceChildren();scanEntries=[];stage(false);prepare([]);$('scan-save').onclick=null;$('scan-filters').hidden=false;$('scan-select-all').hidden=false;$('scan-manual').hidden=false};
+dialog.onclose=()=>{manualCostEntry=false;list.replaceChildren();scanEntries=[];stage(false);setScanMethod('file');prepare([]);$('scan-save').onclick=null;$('scan-filters').hidden=false;$('scan-select-all').hidden=false;$('scan-manual').hidden=false};
